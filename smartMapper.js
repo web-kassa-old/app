@@ -1213,6 +1213,7 @@ window.computeSlotAnchorMeta = function (tokens, selectedUniversalIndices) {
         afterDelimiter: afterDelimiter,
         fromStartValueIdx: valPos >= 0 ? valPos : -1,
         fromEndValueIdx: valPos >= 0 ? valueTokens.length - 1 - valPos : -1,
+        expectedValueCount: valueTokens.length,
         matchedMask: tok.matchedMask || "",
     };
 };
@@ -1226,6 +1227,9 @@ window.extractTokenByRuleOrAnchor = function (tokenObjects, colSplitRules, sig, 
     // 1. Точное совпадение по структурной сигнатуре
     if (sig && colSplitRules[sig] && Object.prototype.hasOwnProperty.call(colSplitRules[sig], primaryKey)) {
         const targetIndices = colSplitRules[sig][primaryKey];
+        if (targetIndices && typeof targetIndices === "object" && !Array.isArray(targetIndices) && targetIndices.skip === true) {
+            return { matched: true, value: "" };
+        }
         if (targetIndices !== undefined && targetIndices !== null) {
             const indicesArray = Array.isArray(targetIndices) ? targetIndices : [targetIndices];
             const resultArr = [];
@@ -1246,6 +1250,13 @@ window.extractTokenByRuleOrAnchor = function (tokenObjects, colSplitRules, sig, 
     }
 
     const valueTokens = tokenObjects.filter((t) => /\d/.test(t.cleanText) || t.isPhrase);
+    const hasDict = Array.isArray(dictArray) && dictArray.length > 0;
+    const isValidForDict = (val) =>
+        !hasDict || window.matchValueInKaspiDict(val, dictArray).matched;
+    const hasFewerValueTokens =
+        typeof anchor.expectedValueCount === "number" &&
+        anchor.expectedValueCount > 0 &&
+        valueTokens.length < anchor.expectedValueCount;
 
     // 2а. Привязка по якорю-разделителю (например, число сразу после R, /, ET, DIA)
     if (anchor.afterDelimiter) {
@@ -1265,18 +1276,37 @@ window.extractTokenByRuleOrAnchor = function (tokenObjects, colSplitRules, sig, 
 
     // 2в. Позиция с конца (последний токен, например диаметр) или с начала (первый токен)
     if (anchor.fromEndValueIdx === 0 && valueTokens.length > 0) {
-        return { matched: true, value: valueTokens[valueTokens.length - 1].text };
+        const cand = valueTokens[valueTokens.length - 1].text;
+        if (isValidForDict(cand)) {
+            return { matched: true, value: cand };
+        }
     }
     if (anchor.fromStartValueIdx === 0 && valueTokens.length > 0) {
-        return { matched: true, value: valueTokens[0].text };
+        const cand = valueTokens[0].text;
+        if ((!hasFewerValueTokens || hasDict) && isValidForDict(cand)) {
+            return { matched: true, value: cand };
+        }
     }
     if (anchor.fromEndValueIdx > 0 && valueTokens.length > anchor.fromEndValueIdx) {
-        return { matched: true, value: valueTokens[valueTokens.length - 1 - anchor.fromEndValueIdx].text };
+        const candIdx = valueTokens.length - 1 - anchor.fromEndValueIdx;
+        const collapsesToFirst = hasFewerValueTokens && anchor.fromStartValueIdx > 0 && candIdx === 0;
+        if (!collapsesToFirst) {
+            const cand = valueTokens[candIdx].text;
+            if (isValidForDict(cand)) {
+                return { matched: true, value: cand };
+            }
+        }
     }
 
-    // 2г. Уникальное совпадение со справочником values этой колонки
-    if (Array.isArray(dictArray) && dictArray.length > 0) {
-        const dictHits = valueTokens.filter((t) => window.matchValueInKaspiDict(t.text, dictArray).matched);
+    // 2г. Уникальное совпадение со справочником values этой колонки (включая одиночные буквенные токены скорости)
+    if (hasDict) {
+        const candidateTokens = tokenObjects.filter(
+            (t) =>
+                /\d/.test(t.cleanText) ||
+                t.isPhrase ||
+                /^[a-zA-Zа-яА-ЯёЁ]+$/.test(String(t.cleanText || "").trim()),
+        );
+        const dictHits = candidateTokens.filter((t) => window.matchValueInKaspiDict(t.text, dictArray).matched);
         if (dictHits.length === 1) {
             return { matched: true, value: dictHits[0].text };
         }
@@ -1483,21 +1513,20 @@ window.startTokenizerQueue = function() {
             const param = String(zone.closest(".match-row").dataset.param).trim();
             const indicesStr = zone.dataset.assignedIndices;
 
-            if (indicesStr !== "") {
-                let sysId = param;
+            let sysId = param;
+            if (window.currentTemplateData && window.currentTemplateData.humanNames && window.currentTemplateData.systemKeys) {
+                const hNames = window.currentTemplateData.humanNames;
+                const sKeys = window.currentTemplateData.systemKeys;
 
-                if (window.currentTemplateData && window.currentTemplateData.humanNames && window.currentTemplateData.systemKeys) {
-                    const hNames = window.currentTemplateData.humanNames;
-                    const sKeys = window.currentTemplateData.systemKeys;
-
-                    for (let i = 0; i < hNames.length; i++) {
-                        if (String(hNames[i]).trim() === param) {
-                            sysId = sKeys[i];
-                            break;
-                        }
+                for (let i = 0; i < hNames.length; i++) {
+                    if (String(hNames[i]).trim() === param) {
+                        sysId = sKeys[i];
+                        break;
                     }
                 }
+            }
 
+            if (indicesStr !== "") {
                 const parsedIndices = indicesStr.split(",").map(Number);
                 ruleMap[sysId] = parsedIndices;
 
@@ -1505,6 +1534,8 @@ window.startTokenizerQueue = function() {
                 if (meta) {
                     anchorMap[sysId] = meta;
                 }
+            } else {
+                ruleMap[sysId] = { skip: true };
             }
         });
 

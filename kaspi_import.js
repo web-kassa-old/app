@@ -4769,15 +4769,27 @@ window.applyMapper2Logic = function () {
             state.splitRules[excelHeader] &&
             typeof window.extractTokenByRuleOrAnchor === "function"
           ) {
+            const colRules = state.splitRules[excelHeader];
             const extracted = window.extractTokenByRuleOrAnchor(
               tokenObjects,
-              state.splitRules[excelHeader],
+              colRules,
               sig,
               primaryKey,
               targetDict,
             );
             if (extracted && extracted.matched) {
               return extracted.value;
+            }
+            const isKeyManagedByColRules =
+              Boolean(colRules.__anchors__ && colRules.__anchors__[primaryKey]) ||
+              Object.keys(colRules).some(
+                (ruleSig) =>
+                  ruleSig !== "__anchors__" &&
+                  colRules[ruleSig] &&
+                  Object.prototype.hasOwnProperty.call(colRules[ruleSig], primaryKey),
+              );
+            if (isKeyManagedByColRules) {
+              return "";
             }
           }
 
@@ -4786,6 +4798,14 @@ window.applyMapper2Logic = function () {
             state.splitRules[primaryKey][sig] !== undefined
           ) {
             const targetIndices = state.splitRules[primaryKey][sig];
+            if (
+              targetIndices &&
+              typeof targetIndices === "object" &&
+              !Array.isArray(targetIndices) &&
+              targetIndices.skip === true
+            ) {
+              return "";
+            }
             if (targetIndices !== undefined && targetIndices !== null) {
               let resultArr = [];
               let indicesArray = Array.isArray(targetIndices)
