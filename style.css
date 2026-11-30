@@ -1507,8 +1507,11 @@ button,
 }
 
 .active-token.assigned {
-    border-style: dashed;
-    opacity: 0.7;
+    background: var(--bg-success-dim);
+    color: var(--accent-green);
+    border: 2px solid var(--accent-green);
+    box-shadow: 0 0 0 2px var(--accent-green);
+    opacity: 1;
 }
 
 .params-match-grid {
@@ -1769,6 +1772,52 @@ button,
 .dict-scope-hint-text {
     color: var(--text-muted);
     font-weight: normal;
+}
+
+.kaspi-raw-source-hint {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-left: 3px solid var(--accent-yellow);
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-muted);
+    box-sizing: border-box;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.kaspi-modal-subheader .kaspi-raw-source-hint {
+    margin-top: 8px;
+}
+
+.kaspi-dict-inner .kaspi-raw-source-hint {
+    margin-bottom: 10px;
+}
+
+.kaspi-raw-source-row {
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.kaspi-raw-source-label {
+    color: var(--text-muted);
+    font-weight: normal;
+}
+
+.kaspi-raw-source-header {
+    color: var(--accent-yellow);
+    font-weight: bold;
+}
+
+.kaspi-raw-source-val {
+    color: var(--text-main);
+    font-weight: bold;
 }
 
 .kaspi-dict-clear-btn {

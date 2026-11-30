@@ -3671,6 +3671,7 @@ window.renderMapper2Cards = function (templateData) {
 
 // 3. ОТКРЫТИЕ ШТОРКИ И ОТРИСОВКА КОЛОНОК
 window.openColumnSelector = function (sysKey, reqName, isKaspi) {
+  window.currentEditIndex = null;
   window.mapper2State.currentSysKey = sysKey;
   window.mapper2State.currentReqName = reqName;
 
@@ -4098,9 +4099,195 @@ window.closeSheet = function () {
   );
 };
 
-window.openKaspiDictSearch = function () {
-  let sysKey = window.mapper2State.currentSysKey;
-  let reqName = window.mapper2State.currentReqName;
+window.resolveItemRawSourceForField = function (item, canonicalKey, sysKey) {
+  if (!item || !item.rawSourceByKey || typeof item.rawSourceByKey !== "object") {
+    return null;
+  }
+  const map = item.rawSourceByKey;
+  const pick = (k) => {
+    if (!k || !Object.prototype.hasOwnProperty.call(map, k)) return null;
+    const entry = map[k];
+    if (!entry || typeof entry !== "object") return null;
+    const value = String(entry.value || "").trim();
+    if (!value) return null;
+    return {
+      header: String(entry.header || "").trim(),
+      value: value,
+    };
+  };
+
+  let found = pick(sysKey) || pick(canonicalKey);
+  if (found) return found;
+
+  const normTarget =
+    typeof window.normalizeParamLabel === "function"
+      ? window.normalizeParamLabel(canonicalKey)
+      : String(canonicalKey || "").trim().toLowerCase();
+
+  const sysToHuman =
+    (window.mapper2State && window.mapper2State.sysToHumanMap) || {};
+  const mapKeys = Object.keys(map);
+  for (let i = 0; i < mapKeys.length; i++) {
+    const mk = mapKeys[i];
+    const hum = sysToHuman[mk];
+    if (!hum) continue;
+    const normHum =
+      typeof window.normalizeParamLabel === "function"
+        ? window.normalizeParamLabel(hum)
+        : String(hum).trim().toLowerCase();
+    if (hum === canonicalKey || (normTarget && normHum === normTarget)) {
+      found = pick(mk);
+      if (found) return found;
+    }
+  }
+
+  if (typeof window.buildEditorFieldCatalog === "function") {
+    const catalog = window.buildEditorFieldCatalog();
+    const catEntry =
+      (canonicalKey && catalog.byHumanExact[canonicalKey]) ||
+      (sysKey && catalog.bySysKey[sysKey]) ||
+      (normTarget && catalog.byNormLabel[normTarget]);
+    if (catEntry) {
+      found = pick(catEntry.sysKey) || pick(catEntry.canonicalKey);
+      if (found) return found;
+    }
+  }
+
+  return null;
+};
+
+window.collectUniqueComplexRawSources = function (item) {
+  if (!item || !item.rawSourceByKey || typeof item.rawSourceByKey !== "object") {
+    return [];
+  }
+  const map = item.rawSourceByKey;
+  const complexHeaders = new Set();
+  const addComplexHeader = (h) => {
+    const clean = String(h || "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    if (clean) complexHeaders.add(clean);
+  };
+
+  if (Array.isArray(window.complexColumnsToTokenize)) {
+    window.complexColumnsToTokenize.forEach((c) => {
+      addComplexHeader(typeof c === "string" ? c : c && c.colName);
+    });
+  }
+  if (window.mapper2State && window.mapper2State.smartRules) {
+    Object.keys(window.mapper2State.smartRules).forEach(addComplexHeader);
+  }
+  if (window.mapper2State && window.mapper2State.splitRules) {
+    Object.keys(window.mapper2State.splitRules).forEach((k) => {
+      if (k !== "__anchors__" && k !== "__rel__") addComplexHeader(k);
+    });
+  }
+
+  // Также считаем сложной любую колонку накладной, которая замаплена сразу на 2+ параметра
+  const headerUseCount = {};
+  Object.keys(map).forEach((k) => {
+    const entry = map[k];
+    if (!entry || !String(entry.value || "").trim()) return;
+    const hNorm = String(entry.header || "").trim().toLowerCase();
+    if (!hNorm) return;
+    headerUseCount[hNorm] = (headerUseCount[hNorm] || 0) + 1;
+    if (headerUseCount[hNorm] >= 2) {
+      complexHeaders.add(hNorm);
+    }
+  });
+
+  const SKIP_PLAIN_KEYS = new Set([
+    "qty",
+    "quantity",
+    "price",
+    "cost",
+    "cbm",
+    "weight",
+    "name",
+    "model",
+    "item_id",
+    "barcode",
+    "merchant_sku",
+  ]);
+
+  const seen = new Set();
+  const uniqueEntries = [];
+  const filterByComplex = complexHeaders.size > 0;
+
+  Object.keys(map).forEach((k) => {
+    const entry = map[k];
+    if (!entry || typeof entry !== "object") return;
+    const value = String(entry.value || "").trim();
+    if (!value) return;
+    const header = String(entry.header || "").trim();
+    const hNorm = header.toLowerCase();
+
+    if (filterByComplex) {
+      if (!hNorm || !complexHeaders.has(hNorm)) return;
+    } else if (SKIP_PLAIN_KEYS.has(String(k).toLowerCase())) {
+      return;
+    }
+
+    const dedupKey = hNorm + "||" + value.toLowerCase();
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
+    uniqueEntries.push({ header, value });
+  });
+
+  return uniqueEntries;
+};
+
+function buildRawSourceHintElement(entries, tObj) {
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+
+  const lang = window.currentLang || localStorage.getItem("pos_lang") || "ru";
+  const dictObj =
+    tObj ||
+    (typeof translations !== "undefined" && (translations[lang] || translations.ru)) ||
+    {};
+  const prefixText =
+    (typeof dictObj === "function"
+      ? dictObj("kaspi_raw_source_hint")
+      : dictObj.kaspi_raw_source_hint) || "Из накладной";
+
+  const box = document.createElement("div");
+  box.className = "kaspi-raw-source-hint";
+  box.setAttribute("role", "note");
+
+  entries.forEach((entry) => {
+    if (!entry || !entry.value) return;
+    const rowEl = document.createElement("div");
+    rowEl.className = "kaspi-raw-source-row";
+
+    const lbl = document.createElement("span");
+    lbl.className = "kaspi-raw-source-label";
+    lbl.setAttribute("data-i18n", "kaspi_raw_source_hint");
+    lbl.textContent = prefixText;
+    rowEl.appendChild(lbl);
+
+    if (entry.header) {
+      const hdrSpan = document.createElement("span");
+      hdrSpan.className = "kaspi-raw-source-header";
+      hdrSpan.textContent = ` (${entry.header}): `;
+      rowEl.appendChild(hdrSpan);
+    } else {
+      rowEl.appendChild(document.createTextNode(": "));
+    }
+
+    const valSpan = document.createElement("span");
+    valSpan.className = "kaspi-raw-source-val";
+    valSpan.textContent = entry.value;
+    rowEl.appendChild(valSpan);
+
+    box.appendChild(rowEl);
+  });
+
+  return box.children.length > 0 ? box : null;
+}
+
+window.openKaspiDictSearch = function (options) {
+  let sysKey =
+    (options && options.sysKey) || window.mapper2State.currentSysKey;
+  let reqName =
+    (options && options.reqName) || window.mapper2State.currentReqName;
   let dict =
     (typeof window.resolveKaspiDictForAttr === "function"
       ? window.resolveKaspiDictForAttr(reqName, sysKey)
@@ -4208,6 +4395,30 @@ window.openKaspiDictSearch = function () {
   `;
 
   document.body.appendChild(modal);
+
+  // Плашка с исходным значением из накладной (при правке конкретной позиции с экрана сверки)
+  const dictEditIdx =
+    options && typeof options.itemIndex === "number"
+      ? options.itemIndex
+      : window.currentEditIndex;
+  const dictEditItem =
+    dictEditIdx !== null &&
+    dictEditIdx !== undefined &&
+    Array.isArray(window.parsedInvoiceData)
+      ? window.parsedInvoiceData[dictEditIdx]
+      : null;
+  if (dictEditItem) {
+    const rawSrc = window.resolveItemRawSourceForField(
+      dictEditItem,
+      reqName,
+      sysKey,
+    );
+    const rawHintEl = rawSrc ? buildRawSourceHintElement([rawSrc], t) : null;
+    const searchInputEl = document.getElementById("dictModalSearch");
+    if (rawHintEl && searchInputEl && searchInputEl.parentNode) {
+      searchInputEl.parentNode.insertBefore(rawHintEl, searchInputEl);
+    }
+  }
 
   // Автовыделение текста при фокусе/клике, если в поле подставлено текущее выбранное значение
   const searchElem = document.getElementById("dictModalSearch");
@@ -4782,9 +4993,21 @@ window.applyMapper2Logic = function () {
             }
             const isKeyManagedByColRules =
               Boolean(colRules.__anchors__ && colRules.__anchors__[primaryKey]) ||
+              Boolean(
+                colRules.__rel__ &&
+                  Object.keys(colRules.__rel__).some(
+                    (ruleSig) =>
+                      colRules.__rel__[ruleSig] &&
+                      Object.prototype.hasOwnProperty.call(
+                        colRules.__rel__[ruleSig],
+                        primaryKey,
+                      ),
+                  ),
+              ) ||
               Object.keys(colRules).some(
                 (ruleSig) =>
                   ruleSig !== "__anchors__" &&
+                  ruleSig !== "__rel__" &&
                   colRules[ruleSig] &&
                   Object.prototype.hasOwnProperty.call(colRules[ruleSig], primaryKey),
               );
@@ -4942,6 +5165,7 @@ window.applyMapper2Logic = function () {
       "export_metadata",
       "supplier",
       "raw_logistics",
+      "rawsourcebykey",
       "staff_id",
       "category",
       "title",
@@ -5110,6 +5334,29 @@ window.applyMapper2Logic = function () {
           ? origItem._sourceRowIndexes.slice()
           : [];
 
+    const rawSourceByKey = {};
+    Object.keys(state.colMap || {}).forEach((sysKey) => {
+      const colIdx = state.colMap[sysKey];
+      if (colIdx === undefined || colIdx === null || colIdx < 0) return;
+      const rawCellVal = String(
+        row[colIdx] === undefined || row[colIdx] === null ? "" : row[colIdx],
+      )
+        .replace(/[\r\n]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!rawCellVal) return;
+      const hdr = String(
+        (state.invoiceHeaders && state.invoiceHeaders[colIdx]) || "",
+      )
+        .replace(/[\r\n]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      rawSourceByKey[sysKey] = {
+        header: hdr,
+        value: rawCellVal,
+      };
+    });
+
     const itemData = {
       doc_no: realDocNo,
       supplier: state.supplier,
@@ -5135,6 +5382,7 @@ window.applyMapper2Logic = function () {
       title: name,
       attributes: finalAttributes,
       sourceRowIndexes: preservedRowIndexes,
+      rawSourceByKey: rawSourceByKey,
       _hasCollisions: itemHasCollisions,
       _collisionsList: itemCollisionsList,
       _attributesObj: attributesObj,
@@ -6407,18 +6655,31 @@ window.renderEditorMainUI = function (item) {
   modalContainer.innerHTML = `
         <div id="editorMainModal" class="kaspi-modal-overlay">
             <div class="kaspi-modal-header">
-                <span onclick="event.stopPropagation(); document.getElementById('modalContainer').innerHTML='';" class="editor-action-cancel" data-i18n="inc_cancel">${t.inc_cancel || "ОТМЕНА"}</span>
+                <span onclick="event.stopPropagation(); window.currentEditIndex = null; document.getElementById('modalContainer').innerHTML='';" class="editor-action-cancel" data-i18n="inc_cancel">${t.inc_cancel || "ОТМЕНА"}</span>
                 <b class="editor-modal-title" data-i18n="inc_item_params">${t.inc_item_params || "Товар и параметры"}</b>
                 <span onclick="event.stopPropagation(); window.saveAllEdits();" class="editor-action-save" data-i18n="inc_ready">${t.inc_ready || "ГОТОВО"}</span>
             </div>
             <div class="kaspi-modal-subheader">
-                <div class="editor-subheader-name">${(item && (item.item_name || item.name)) || ""}</div>
+                <div class="editor-subheader-name"></div>
             </div>
             <div class="editor-modal-body">
                 ${finalHtml || `<div class="editor-empty-state" data-i18n="inc_no_params">${t.inc_no_params || "Нет доступных параметров"}</div>`}
             </div>
         </div>
     `;
+
+  const subheaderNameEl = modalContainer.querySelector(".editor-subheader-name");
+  if (subheaderNameEl) {
+    subheaderNameEl.textContent = String((item && (item.item_name || item.name)) || "");
+  }
+  const subheaderEl = modalContainer.querySelector(".kaspi-modal-subheader");
+  if (subheaderEl && item) {
+    const complexSources = window.collectUniqueComplexRawSources(item);
+    const rawHintEl = buildRawSourceHintElement(complexSources, t);
+    if (rawHintEl) {
+      subheaderEl.appendChild(rawHintEl);
+    }
+  }
 };
 
 window.saveAllEdits = function () {
@@ -6475,6 +6736,7 @@ window.saveAllEdits = function () {
     "cbm",
     "weight",
     "raw_logistics",
+    "rawSourceByKey",
     "staff_id",
     "id",
     "name",
@@ -6537,6 +6799,7 @@ window.saveAllEdits = function () {
     }
   }
 
+  window.currentEditIndex = null;
   document.getElementById("modalContainer").innerHTML = "";
   window.renderPreviewTable();
 };
@@ -6694,6 +6957,7 @@ window.openEditorField = function (canonicalKey, options = {}) {
   backSpan.addEventListener("click", () => {
     fieldModal.remove();
     if (directSave) {
+      window.currentEditIndex = null;
       const mc = document.getElementById("modalContainer");
       if (mc) mc.textContent = "";
     }
@@ -6746,6 +7010,26 @@ window.openEditorField = function (canonicalKey, options = {}) {
   // Controls
   const controlsDiv = document.createElement("div");
   controlsDiv.className = "editor-field-controls";
+
+  const activeEditItem =
+    window.parsedInvoiceData &&
+    window.currentEditIndex !== null &&
+    window.currentEditIndex !== undefined
+      ? window.parsedInvoiceData[window.currentEditIndex]
+      : null;
+  if (activeEditItem) {
+    const fieldRawSrc = window.resolveItemRawSourceForField(
+      activeEditItem,
+      resolvedKey,
+      sysKey,
+    );
+    const fieldRawHintEl = fieldRawSrc
+      ? buildRawSourceHintElement([fieldRawSrc], tr)
+      : null;
+    if (fieldRawHintEl) {
+      controlsDiv.appendChild(fieldRawHintEl);
+    }
+  }
 
   let searchInput = null;
   if (isDictField) {

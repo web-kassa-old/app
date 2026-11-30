@@ -638,6 +638,7 @@ const translations = {
     notice_title_error: "Ошибка",
     notice_title_warning: "Внимание",
     notice_title_success: "Готово",
+    kaspi_raw_source_hint: "Из накладной",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1278,5 +1279,6 @@ const translations = {
     notice_title_error: "Қате",
     notice_title_warning: "Назар аударыңыз",
     notice_title_success: "Дайын",
+    kaspi_raw_source_hint: "Жүкқұжаттан",
   },
 };

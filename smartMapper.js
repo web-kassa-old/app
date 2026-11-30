@@ -1002,7 +1002,7 @@ function parseAndMatchTokens(rawString, colName, explicitParams) {
         const inferred = new Set();
         const sysToHuman = window.mapper2State.sysToHumanMap || {};
         const addParam = (k) => {
-            if (!k || k === "__anchors__") return;
+            if (!k || k === "__anchors__" || k === "__rel__") return;
             inferred.add(sysToHuman[k] || k);
         };
         const colRules = window.mapper2State.splitRules && window.mapper2State.splitRules[colName];
@@ -1010,8 +1010,16 @@ function parseAndMatchTokens(rawString, colName, explicitParams) {
             if (colRules.__anchors__ && typeof colRules.__anchors__ === "object") {
                 Object.keys(colRules.__anchors__).forEach(addParam);
             }
+            if (colRules.__rel__ && typeof colRules.__rel__ === "object") {
+                Object.keys(colRules.__rel__).forEach((sigKey) => {
+                    const relObj = colRules.__rel__[sigKey];
+                    if (relObj && typeof relObj === "object") {
+                        Object.keys(relObj).forEach(addParam);
+                    }
+                });
+            }
             Object.keys(colRules).forEach((sigKey) => {
-                if (sigKey === "__anchors__") return;
+                if (sigKey === "__anchors__" || sigKey === "__rel__") return;
                 const ruleObj = colRules[sigKey];
                 if (ruleObj && typeof ruleObj === "object") {
                     Object.keys(ruleObj).forEach(addParam);
@@ -1169,8 +1177,17 @@ function parseAndMatchTokens(rawString, colName, explicitParams) {
                         ...maskParams,
                         ...outsideNumAtoms.flatMap((an) => findDictMatches(an.text)),
                     ]);
-                    if (allSubMatchSomeParam && unionParams.size >= subNums.length && coveredAfterMerge.size < totalUnionParams.size) {
-                        continue; // Оставляем раздельными (205 и 55 для разных колонок)
+                    const maskParamSet = new Set(maskParams);
+                    const hasSubExclusiveOutsideMask = distinctSubParamSets.some(
+                        (arr) => arr.length > 0 && arr.every((p) => !maskParamSet.has(p)),
+                    );
+                    if (
+                        allSubMatchSomeParam &&
+                        ((unionParams.size >= subNums.length && coveredAfterMerge.size < totalUnionParams.size) ||
+                            coveredAfterMerge.size < totalUnionParams.size ||
+                            hasSubExclusiveOutsideMask)
+                    ) {
+                        continue; // Оставляем раздельными (например, 205/55 или 104/102 для разных колонок)
                     }
                 }
 
@@ -1227,13 +1244,255 @@ function parseAndMatchTokens(rawString, colName, explicitParams) {
     return processedTokens;
 }
 
-// Расчёт якорных метаданных слота (якорь-разделитель вроде R, позиция с конца / с начала среди числовых токенов)
+function isSmartValueToken(t) {
+    return Boolean(t && (/\d/.test(t.cleanText) || t.isPhrase));
+}
+
+function isSmartLetterToken(t) {
+    return Boolean(
+        t &&
+        !t.isPhrase &&
+        /^[a-zA-Zа-яА-ЯёЁ]+$/.test(String(t.cleanText || "").trim()),
+    );
+}
+
+function computeLetterRelativeBinding(tokens, valueTokens, tokIdx) {
+    let leftValTokIdx = -1;
+    for (let k = tokIdx - 1; k >= 0; k--) {
+        if (isSmartValueToken(tokens[k])) {
+            leftValTokIdx = k;
+            break;
+        }
+    }
+    if (leftValTokIdx !== -1) {
+        const afterValueIdx = valueTokens.indexOf(tokens[leftValTokIdx]);
+        const afterValueFromEnd =
+            afterValueIdx >= 0 ? valueTokens.length - 1 - afterValueIdx : -1;
+        let letterOffsetAfterValue = 0;
+        for (let k = leftValTokIdx + 1; k < tokIdx; k++) {
+            if (isSmartLetterToken(tokens[k])) {
+                letterOffsetAfterValue++;
+            }
+        }
+        return {
+            afterValueIdx: afterValueIdx,
+            afterValueFromEnd: afterValueFromEnd,
+            letterOffsetAfterValue: letterOffsetAfterValue,
+        };
+    }
+
+    let letterOffsetBeforeFirst = 0;
+    for (let k = 0; k < tokIdx; k++) {
+        if (isSmartLetterToken(tokens[k])) {
+            letterOffsetBeforeFirst++;
+        }
+    }
+    return {
+        afterValueIdx: -1,
+        afterValueFromEnd: -1,
+        letterOffsetAfterValue: letterOffsetBeforeFirst,
+    };
+}
+
+// Расчёт относительной привязки слота (__rel__) — устойчива к сдвигу ±1 из-за букв C/W/LT/P
+window.computeSlotRelativeRule = function (tokens, selectedUniversalIndices) {
+    if (
+        !Array.isArray(tokens) ||
+        tokens.length === 0 ||
+        !Array.isArray(selectedUniversalIndices) ||
+        selectedUniversalIndices.length === 0
+    ) {
+        return null;
+    }
+
+    const valueTokens = tokens.filter(isSmartValueToken);
+    const selectedEntries = selectedUniversalIndices
+        .map((u) => {
+            const idx = tokens.findIndex((t) => t.universalIndex === u);
+            return idx >= 0 ? { tok: tokens[idx], idx } : null;
+        })
+        .filter(Boolean);
+
+    if (selectedEntries.length === 0) return null;
+
+    if (selectedEntries.length === 1) {
+        const { tok, idx } = selectedEntries[0];
+        if (isSmartValueToken(tok)) {
+            const valPos = valueTokens.indexOf(tok);
+            if (valPos === -1) return null;
+            return {
+                kind: "value",
+                valueIdx: valPos,
+                valueFromEnd: valueTokens.length - 1 - valPos,
+                matchedMask: tok.matchedMask || "",
+            };
+        }
+        if (isSmartLetterToken(tok)) {
+            const binding = computeLetterRelativeBinding(tokens, valueTokens, idx);
+            return {
+                kind: "letter",
+                afterValueIdx: binding.afterValueIdx,
+                afterValueFromEnd: binding.afterValueFromEnd,
+                letterOffsetAfterValue: binding.letterOffsetAfterValue,
+            };
+        }
+        return null;
+    }
+
+    const parts = [];
+    const valueIndices = [];
+    const separators = [];
+
+    selectedEntries.forEach(({ tok, idx }) => {
+        if (isSmartValueToken(tok)) {
+            const valPos = valueTokens.indexOf(tok);
+            if (valPos >= 0) {
+                valueIndices.push(valPos);
+                parts.push({
+                    type: "value",
+                    valueIdx: valPos,
+                    valueFromEnd: valueTokens.length - 1 - valPos,
+                });
+            }
+        } else if (isSmartLetterToken(tok)) {
+            const binding = computeLetterRelativeBinding(tokens, valueTokens, idx);
+            parts.push({
+                type: "letter",
+                afterValueIdx: binding.afterValueIdx,
+                afterValueFromEnd: binding.afterValueFromEnd,
+                letterOffsetAfterValue: binding.letterOffsetAfterValue,
+            });
+        } else {
+            separators.push(tok.text);
+            parts.push({
+                type: "literal",
+                text: tok.text,
+            });
+        }
+    });
+
+    if (parts.length === 0) return null;
+    return {
+        kind: "multi",
+        valueIndices: valueIndices,
+        separators: separators,
+        parts: parts,
+    };
+};
+
+function resolveLetterByRelativeRule(tokenObjects, valueTokens, rel, dictArray, preferFromEnd) {
+    if (!rel || !Array.isArray(tokenObjects) || tokenObjects.length === 0) {
+        return { matched: false, value: "" };
+    }
+
+    const hasDict = Array.isArray(dictArray) && dictArray.length > 0;
+    const isValidForDict = (val) =>
+        !hasDict || window.matchValueInKaspiDict(val, dictArray).matched;
+
+    const offset =
+        typeof rel.letterOffsetAfterValue === "number" && rel.letterOffsetAfterValue >= 0
+            ? rel.letterOffsetAfterValue
+            : 0;
+
+    let lettersSegment = [];
+
+    if (rel.afterValueIdx === -1 && rel.afterValueFromEnd === -1) {
+        // Буквенный префикс до первого числового токена
+        for (let k = 0; k < tokenObjects.length; k++) {
+            if (isSmartValueToken(tokenObjects[k])) break;
+            if (isSmartLetterToken(tokenObjects[k])) {
+                lettersSegment.push(tokenObjects[k]);
+            }
+        }
+    } else {
+        let anchorValTok = null;
+        if (
+            preferFromEnd &&
+            typeof rel.afterValueFromEnd === "number" &&
+            rel.afterValueFromEnd >= 0 &&
+            valueTokens.length > rel.afterValueFromEnd
+        ) {
+            anchorValTok = valueTokens[valueTokens.length - 1 - rel.afterValueFromEnd];
+        } else if (
+            typeof rel.afterValueIdx === "number" &&
+            rel.afterValueIdx >= 0 &&
+            rel.afterValueIdx < valueTokens.length
+        ) {
+            anchorValTok = valueTokens[rel.afterValueIdx];
+        } else if (
+            typeof rel.afterValueFromEnd === "number" &&
+            rel.afterValueFromEnd >= 0 &&
+            valueTokens.length > rel.afterValueFromEnd
+        ) {
+            anchorValTok = valueTokens[valueTokens.length - 1 - rel.afterValueFromEnd];
+        }
+
+        if (!anchorValTok) {
+            return { matched: false, value: "" };
+        }
+
+        const anchorPos = tokenObjects.indexOf(anchorValTok);
+        if (anchorPos === -1) {
+            return { matched: false, value: "" };
+        }
+
+        for (let k = anchorPos + 1; k < tokenObjects.length; k++) {
+            if (isSmartValueToken(tokenObjects[k])) break;
+            if (isSmartLetterToken(tokenObjects[k])) {
+                lettersSegment.push(tokenObjects[k]);
+            }
+        }
+    }
+
+    if (lettersSegment.length === 0) {
+        return { matched: false, value: "" };
+    }
+
+    const directCand = offset < lettersSegment.length ? lettersSegment[offset] : null;
+    if (directCand && isValidForDict(directCand.text)) {
+        return { matched: true, value: directCand.text };
+    }
+
+    if (hasDict) {
+        const validHit = lettersSegment.find((t) => isValidForDict(t.text));
+        if (validHit) {
+            return { matched: true, value: validHit.text };
+        }
+        return { matched: false, value: "" };
+    }
+
+    if (directCand) {
+        return { matched: true, value: directCand.text };
+    }
+
+    return { matched: false, value: "" };
+}
+
+// Автоподбор предложенного токена для параметра в Токенизаторе 2.0 (строго при единственном однозначном совпадении)
+window.selectSuggestedTokenForParam = function (tokens, paramName) {
+    if (!Array.isArray(tokens) || tokens.length === 0 || !paramName) return null;
+
+    const allMatches = tokens.filter(
+        (t) =>
+            t.isActive &&
+            Array.isArray(t.matchedParams) &&
+            t.matchedParams.includes(paramName),
+    );
+
+    if (allMatches.length === 1 && allMatches[0].matchedParams.length === 1) {
+        return allMatches[0];
+    }
+
+    return null;
+};
+
+// Расчёт якорных метаданных слота (якорь-разделитель вроде R, позиция с конца / с начала среди числовых токенов, относительная привязка букв)
 window.computeSlotAnchorMeta = function (tokens, selectedUniversalIndices) {
     if (!Array.isArray(tokens) || tokens.length === 0 || !Array.isArray(selectedUniversalIndices) || selectedUniversalIndices.length === 0) {
         return null;
     }
 
-    const valueTokens = tokens.filter((t) => /\d/.test(t.cleanText) || t.isPhrase);
+    const valueTokens = tokens.filter(isSmartValueToken);
     const targetUni = selectedUniversalIndices[0];
     const tokIdx = tokens.findIndex((t) => t.universalIndex === targetUni);
     if (tokIdx === -1) return null;
@@ -1241,7 +1500,7 @@ window.computeSlotAnchorMeta = function (tokens, selectedUniversalIndices) {
     const tok = tokens[tokIdx];
     const prevTok = tokIdx > 0 ? tokens[tokIdx - 1] : null;
     let afterDelimiter = "";
-    if (prevTok && !/\d/.test(prevTok.cleanText) && !prevTok.isPhrase) {
+    if (prevTok && !isSmartValueToken(prevTok)) {
         const cleanPrev = String(prevTok.cleanText || "").trim().toUpperCase();
         if (cleanPrev && cleanPrev.length <= 4) {
             afterDelimiter = cleanPrev;
@@ -1260,27 +1519,122 @@ window.computeSlotAnchorMeta = function (tokens, selectedUniversalIndices) {
                 .join("");
         }
     }
-    return {
+
+    const meta = {
         afterDelimiter: afterDelimiter,
         fromStartValueIdx: valPos >= 0 ? valPos : -1,
         fromEndValueIdx: valPos >= 0 ? valueTokens.length - 1 - valPos : -1,
         expectedValueCount: valueTokens.length,
         matchedMask: derivedMask,
     };
+
+    if (selectedUniversalIndices.length === 1 && isSmartLetterToken(tok)) {
+        const letterBinding = computeLetterRelativeBinding(tokens, valueTokens, tokIdx);
+        meta.isLetter = true;
+        meta.afterValueIdx = letterBinding.afterValueIdx;
+        meta.afterValueFromEnd = letterBinding.afterValueFromEnd;
+        meta.letterOffsetAfterValue = letterBinding.letterOffsetAfterValue;
+    }
+
+    return meta;
 };
 
-// Извлечение значения токена по точному правилу сигнатуры или по якорю-разделителю / позиции с конца
+// Извлечение значения токена по относительному правилу (__rel__), точному правилу сигнатуры или по якорю
 window.extractTokenByRuleOrAnchor = function (tokenObjects, colSplitRules, sig, primaryKey, dictArray) {
     if (!Array.isArray(tokenObjects) || tokenObjects.length === 0 || !colSplitRules) {
         return { matched: false, value: "" };
     }
 
-    // 1. Точное совпадение по структурной сигнатуре
-    if (sig && colSplitRules[sig] && Object.prototype.hasOwnProperty.call(colSplitRules[sig], primaryKey)) {
-        const targetIndices = colSplitRules[sig][primaryKey];
-        if (targetIndices && typeof targetIndices === "object" && !Array.isArray(targetIndices) && targetIndices.skip === true) {
+    const valueTokens = tokenObjects.filter(isSmartValueToken);
+
+    // 0. Проверяем явный пропуск { skip: true } в сигнатуре или __rel__
+    const hasExactSigRule = Boolean(
+        sig &&
+        colSplitRules[sig] &&
+        Object.prototype.hasOwnProperty.call(colSplitRules[sig], primaryKey),
+    );
+    const hasRelSigRule = Boolean(
+        sig &&
+        colSplitRules.__rel__ &&
+        colSplitRules.__rel__[sig] &&
+        Object.prototype.hasOwnProperty.call(colSplitRules.__rel__[sig], primaryKey),
+    );
+
+    if (hasExactSigRule) {
+        const rawRule = colSplitRules[sig][primaryKey];
+        if (rawRule && typeof rawRule === "object" && !Array.isArray(rawRule) && rawRule.skip === true) {
             return { matched: true, value: "" };
         }
+    }
+
+    // 1. Приоритет: относительное правило (__rel__[sig][primaryKey]) — исключает сдвиг ±1 от букв C/W/LT/P
+    if (hasRelSigRule) {
+        const relRule = colSplitRules.__rel__[sig][primaryKey];
+        if (relRule && typeof relRule === "object") {
+            if (relRule.skip === true) {
+                return { matched: true, value: "" };
+            }
+            if (relRule.kind === "value") {
+                const targetTok =
+                    typeof relRule.valueIdx === "number" &&
+                    relRule.valueIdx >= 0 &&
+                    relRule.valueIdx < valueTokens.length
+                        ? valueTokens[relRule.valueIdx]
+                        : null;
+                return { matched: true, value: targetTok ? targetTok.text : "" };
+            }
+            if (relRule.kind === "letter") {
+                const resolved = resolveLetterByRelativeRule(
+                    tokenObjects,
+                    valueTokens,
+                    relRule,
+                    dictArray,
+                    false,
+                );
+                return { matched: true, value: resolved.matched ? resolved.value : "" };
+            }
+            if (relRule.kind === "multi" && Array.isArray(relRule.parts)) {
+                const partsOut = [];
+                let allResolved = true;
+                for (let p = 0; p < relRule.parts.length; p++) {
+                    const part = relRule.parts[p];
+                    if (part.type === "value") {
+                        const tok =
+                            typeof part.valueIdx === "number" &&
+                            part.valueIdx >= 0 &&
+                            part.valueIdx < valueTokens.length
+                                ? valueTokens[part.valueIdx]
+                                : null;
+                        if (!tok) {
+                            allResolved = false;
+                            break;
+                        }
+                        partsOut.push(tok.text);
+                    } else if (part.type === "letter") {
+                        const res = resolveLetterByRelativeRule(
+                            tokenObjects,
+                            valueTokens,
+                            part,
+                            dictArray,
+                            false,
+                        );
+                        if (!res.matched) {
+                            allResolved = false;
+                            break;
+                        }
+                        partsOut.push(res.value);
+                    } else if (part.type === "literal") {
+                        partsOut.push(String(part.text || ""));
+                    }
+                }
+                return { matched: true, value: allResolved ? partsOut.join("") : "" };
+            }
+        }
+    }
+
+    // 1б. Обратная совместимость со старыми правилами mapper_memory (абсолютный universalIndex)
+    if (hasExactSigRule) {
+        const targetIndices = colSplitRules[sig][primaryKey];
         if (targetIndices !== undefined && targetIndices !== null) {
             const indicesArray = Array.isArray(targetIndices) ? targetIndices : [targetIndices];
             const resultArr = [];
@@ -1300,7 +1654,6 @@ window.extractTokenByRuleOrAnchor = function (tokenObjects, colSplitRules, sig, 
         return { matched: false, value: "" };
     }
 
-    const valueTokens = tokenObjects.filter((t) => /\d/.test(t.cleanText) || t.isPhrase);
     const hasDict = Array.isArray(dictArray) && dictArray.length > 0;
     const isValidForDict = (val) =>
         !hasDict || window.matchValueInKaspiDict(val, dictArray).matched;
@@ -1309,12 +1662,40 @@ window.extractTokenByRuleOrAnchor = function (tokenObjects, colSplitRules, sig, 
         anchor.expectedValueCount > 0 &&
         valueTokens.length < anchor.expectedValueCount;
 
+    // 2.0. Относительный якорь для буквенных слотов (например, индекс скорости после последнего числа)
+    if (anchor.isLetter) {
+        const letterRes = resolveLetterByRelativeRule(
+            tokenObjects,
+            valueTokens,
+            anchor,
+            dictArray,
+            true,
+        );
+        if (letterRes.matched) {
+            return letterRes;
+        }
+        return { matched: false, value: "" };
+    }
+
     // 2а. Привязка по якорю-разделителю (например, число сразу после R, /, ET, DIA)
     if (anchor.afterDelimiter) {
         for (let i = 1; i < tokenObjects.length; i++) {
             const prevClean = String(tokenObjects[i - 1].cleanText || "").trim().toUpperCase();
-            if (prevClean === anchor.afterDelimiter && (/\d/.test(tokenObjects[i].cleanText) || tokenObjects[i].isPhrase)) {
-                return { matched: true, value: tokenObjects[i].text };
+            if (prevClean === anchor.afterDelimiter && isSmartValueToken(tokenObjects[i])) {
+                const candTok = tokenObjects[i];
+                const candValPos = valueTokens.indexOf(candTok);
+                if (
+                    hasFewerValueTokens &&
+                    anchor.afterDelimiter === "/" &&
+                    typeof anchor.fromStartValueIdx === "number" &&
+                    anchor.fromStartValueIdx >= 0 &&
+                    candValPos > anchor.fromStartValueIdx
+                ) {
+                    continue;
+                }
+                if (isValidForDict(candTok.text)) {
+                    return { matched: true, value: candTok.text };
+                }
             }
         }
     }
@@ -1350,12 +1731,9 @@ window.extractTokenByRuleOrAnchor = function (tokenObjects, colSplitRules, sig, 
     }
 
     // 2г. Уникальное совпадение со справочником values этой колонки (включая одиночные буквенные токены скорости)
-    if (hasDict) {
+    if (hasDict && !(hasFewerValueTokens && anchor.afterDelimiter)) {
         const candidateTokens = tokenObjects.filter(
-            (t) =>
-                /\d/.test(t.cleanText) ||
-                t.isPhrase ||
-                /^[a-zA-Zа-яА-ЯёЁ]+$/.test(String(t.cleanText || "").trim()),
+            (t) => isSmartValueToken(t) || isSmartLetterToken(t),
         );
         const dictHits = candidateTokens.filter((t) => window.matchValueInKaspiDict(t.text, dictArray).matched);
         if (dictHits.length === 1) {
@@ -1487,9 +1865,7 @@ window.startTokenizerQueue = function() {
     paramsGrid.className = "params-match-grid";
 
     targetParams.forEach((paramName) => {
-        const suggestedToken = tokens.find(
-            (t) => t.isActive && t.matchedParams.includes(paramName) && t.matchedParams.length === 1,
-        );
+        const suggestedToken = window.selectSuggestedTokenForParam(tokens, paramName);
         const defaultVal = suggestedToken ? suggestedToken.text : "";
         const defaultIndices = suggestedToken ? String(suggestedToken.universalIndex) : "";
 
@@ -1531,6 +1907,29 @@ window.startTokenizerQueue = function() {
 
     let selectedTokenBtn = null;
     const tokenBtns = tokensContainer.querySelectorAll(".active-token");
+    const dropzones = paramsGrid.querySelectorAll(".match-dropzone");
+
+    const syncAssignedTokenChips = () => {
+        const assignedSet = new Set();
+        dropzones.forEach((z) => {
+            const raw = String(z.dataset.assignedIndices || "").trim();
+            if (!raw) return;
+            raw.split(",").forEach((part) => {
+                const clean = part.trim();
+                if (clean) assignedSet.add(clean);
+            });
+        });
+        tokenBtns.forEach((btn) => {
+            const isAssigned = assignedSet.has(String(btn.dataset.indices || "").trim());
+            btn.classList.toggle("assigned", isAssigned);
+            if (isAssigned) {
+                btn.setAttribute("aria-pressed", "true");
+            } else {
+                btn.removeAttribute("aria-pressed");
+            }
+        });
+    };
+
     tokenBtns.forEach((btn) => {
         btn.addEventListener("click", function () {
             tokenBtns.forEach((b) => b.classList.remove("selected"));
@@ -1539,7 +1938,6 @@ window.startTokenizerQueue = function() {
         });
     });
 
-    const dropzones = paramsGrid.querySelectorAll(".match-dropzone");
     dropzones.forEach((zone) => {
         zone.addEventListener("click", function () {
             if (selectedTokenBtn) {
@@ -1548,18 +1946,21 @@ window.startTokenizerQueue = function() {
                 this.classList.add("filled");
 
                 selectedTokenBtn.classList.remove("selected");
-                selectedTokenBtn.classList.add("assigned");
                 selectedTokenBtn = null;
             } else {
                 this.textContent = placeholderText;
                 this.dataset.assignedIndices = "";
                 this.classList.remove("filled");
             }
+            syncAssignedTokenChips();
         });
     });
 
+    syncAssignedTokenChips();
+
     confirmBtn.addEventListener("click", () => {
         let ruleMap = {};
+        let relRuleMap = {};
         let anchorMap = {};
 
         dropzones.forEach((zone) => {
@@ -1583,18 +1984,26 @@ window.startTokenizerQueue = function() {
                 const parsedIndices = indicesStr.split(",").map(Number);
                 ruleMap[sysId] = parsedIndices;
 
+                const relMeta = window.computeSlotRelativeRule(tokens, parsedIndices);
+                if (relMeta) {
+                    relRuleMap[sysId] = relMeta;
+                }
+
                 const meta = window.computeSlotAnchorMeta(tokens, parsedIndices);
                 if (meta) {
                     anchorMap[sysId] = meta;
                 }
             } else {
                 ruleMap[sysId] = { skip: true };
+                relRuleMap[sysId] = { skip: true };
             }
         });
 
         window.mapper2State.splitRules = window.mapper2State.splitRules || {};
         window.mapper2State.splitRules[colName] = window.mapper2State.splitRules[colName] || {};
         window.mapper2State.splitRules[colName][sig] = ruleMap;
+        window.mapper2State.splitRules[colName].__rel__ = window.mapper2State.splitRules[colName].__rel__ || {};
+        window.mapper2State.splitRules[colName].__rel__[sig] = relRuleMap;
         window.mapper2State.splitRules[colName].__anchors__ = Object.assign(
             {},
             window.mapper2State.splitRules[colName].__anchors__ || {},
