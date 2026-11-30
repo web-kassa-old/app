@@ -749,10 +749,11 @@ window.canonicalizeForDictCompare = function (rawValue) {
 };
 
 window.resolveKaspiDictForAttr = function (attrKey, sysKey) {
+    const hasKeys = (obj) => obj && typeof obj === "object" && Object.keys(obj).length > 0;
     const dicts =
-        window.kaspiDicts ||
-        (window.currentTemplateData && window.currentTemplateData.dictionary) ||
-        (window.mapper2State && window.mapper2State.dictionary) ||
+        (hasKeys(window.kaspiDicts) && window.kaspiDicts) ||
+        (window.currentTemplateData && hasKeys(window.currentTemplateData.dictionary) && window.currentTemplateData.dictionary) ||
+        (window.mapper2State && hasKeys(window.mapper2State.dictionary) && window.mapper2State.dictionary) ||
         {};
     const sysToHuman =
         (window.mapper2State && window.mapper2State.sysToHumanMap) || {};
@@ -989,11 +990,47 @@ window.computeSmartTokenSignature = function (tokens) {
 
 // Главная функция пре-матчинга: Longest-Match масочная и фразовая склейка + сверка с values выбранных колонок
 function parseAndMatchTokens(rawString, colName, explicitParams) {
-    const selectedParams = Array.isArray(explicitParams)
+    let selectedParams = Array.isArray(explicitParams)
         ? explicitParams
         : (window.mapper2State && window.mapper2State.smartRules
             ? window.mapper2State.smartRules[colName] || []
             : []);
+
+    // Фоллбэк: если smartRules не заполнены (например, правила подгружены из mapper_memory._splitRules или в режиме экспорта),
+    // восстанавливаем целевые параметры колонки из splitRules[colName] и colMap, чтобы масочная склейка (N/N и др.) работала стабильно
+    if (selectedParams.length === 0 && colName && window.mapper2State) {
+        const inferred = new Set();
+        const sysToHuman = window.mapper2State.sysToHumanMap || {};
+        const addParam = (k) => {
+            if (!k || k === "__anchors__") return;
+            inferred.add(sysToHuman[k] || k);
+        };
+        const colRules = window.mapper2State.splitRules && window.mapper2State.splitRules[colName];
+        if (colRules && typeof colRules === "object") {
+            if (colRules.__anchors__ && typeof colRules.__anchors__ === "object") {
+                Object.keys(colRules.__anchors__).forEach(addParam);
+            }
+            Object.keys(colRules).forEach((sigKey) => {
+                if (sigKey === "__anchors__") return;
+                const ruleObj = colRules[sigKey];
+                if (ruleObj && typeof ruleObj === "object") {
+                    Object.keys(ruleObj).forEach(addParam);
+                }
+            });
+        }
+        const headers = Array.isArray(window.mapper2State.invoiceHeaders) ? window.mapper2State.invoiceHeaders : [];
+        const colMap = window.mapper2State.colMap || {};
+        const targetColLower = String(colName).trim().toLowerCase();
+        Object.keys(colMap).forEach((sysKey) => {
+            const idx = colMap[sysKey];
+            if (idx !== undefined && headers[idx] !== undefined && String(headers[idx]).trim().toLowerCase() === targetColLower) {
+                addParam(sysKey);
+            }
+        });
+        if (inferred.size > 0) {
+            selectedParams = Array.from(inferred);
+        }
+    }
 
     const index = buildMaskAndPhraseIndex(selectedParams);
     const atoms = tokenizeAtomStream(rawString);
@@ -1118,19 +1155,22 @@ function parseAndMatchTokens(rawString, colName, explicitParams) {
                 const exactParams = findDictMatches(gluedRaw);
                 const maskParams = Array.from(index.maskToParams.get(mask));
 
-                // Защита от пересклейки (например, 205/55R16 при 3 выбранных числовых параметрах Ширина+Высота+Диаметр):
-                // если точного совпадения в values нет, проверяем, не "съедает" ли склейка раздельные валидные параметры
-                if (exactParams.length === 0 && index.numericParamCount >= 3) {
-                    const gluedNumericCount = sliceAtoms.filter((a) => a.type === "N").length;
-                    const projectedTotalNumeric = totalNumericAtoms - gluedNumericCount + 1;
-                    if (projectedTotalNumeric < index.numericParamCount) {
-                        const subNums = sliceAtoms.filter((a) => a.type === "N");
-                        const distinctSubParamSets = subNums.map((sn) => findDictMatches(sn.text));
-                        const allSubMatchSomeParam = distinctSubParamSets.every((arr) => arr.length > 0);
-                        const unionParams = new Set(distinctSubParamSets.flat());
-                        if (allSubMatchSomeParam && unionParams.size >= subNums.length) {
-                            continue; // Оставляем раздельными (205 и 55 для разных колонок)
-                        }
+                // Защита от пересклейки (например, 205/55R16 при Ширина+Высота[+Диаметр]):
+                // если точного совпадения в values нет, блокируем склейку только если она реально теряет покрытие параметров
+                if (exactParams.length === 0 && index.numericParamCount >= 2) {
+                    const subNums = sliceAtoms.filter((a) => a.type === "N");
+                    const distinctSubParamSets = subNums.map((sn) => findDictMatches(sn.text));
+                    const allSubMatchSomeParam = distinctSubParamSets.every((arr) => arr.length > 0);
+                    const unionParams = new Set(distinctSubParamSets.flat());
+                    const allNumAtoms = atoms.filter((a) => a.type === "N");
+                    const totalUnionParams = new Set(allNumAtoms.flatMap((an) => findDictMatches(an.text)));
+                    const outsideNumAtoms = atoms.filter((a, idx) => a.type === "N" && (idx < i || idx >= cursor));
+                    const coveredAfterMerge = new Set([
+                        ...maskParams,
+                        ...outsideNumAtoms.flatMap((an) => findDictMatches(an.text)),
+                    ]);
+                    if (allSubMatchSomeParam && unionParams.size >= subNums.length && coveredAfterMerge.size < totalUnionParams.size) {
+                        continue; // Оставляем раздельными (205 и 55 для разных колонок)
                     }
                 }
 
@@ -1209,12 +1249,23 @@ window.computeSlotAnchorMeta = function (tokens, selectedUniversalIndices) {
     }
 
     const valPos = valueTokens.indexOf(tok);
+    let derivedMask = tok.matchedMask || "";
+    if (!derivedMask && selectedUniversalIndices.length >= 3) {
+        const selectedToks = selectedUniversalIndices
+            .map((u) => tokens.find((t) => t.universalIndex === u))
+            .filter(Boolean);
+        if (selectedToks.length >= 3 && selectedToks.some((t) => /\d/.test(t.cleanText))) {
+            derivedMask = selectedToks
+                .map((t) => (/\d/.test(t.cleanText) ? "N" : t.cleanText === "×" || t.cleanText === "*" ? "x" : t.cleanText.toLowerCase()))
+                .join("");
+        }
+    }
     return {
         afterDelimiter: afterDelimiter,
         fromStartValueIdx: valPos >= 0 ? valPos : -1,
         fromEndValueIdx: valPos >= 0 ? valueTokens.length - 1 - valPos : -1,
         expectedValueCount: valueTokens.length,
-        matchedMask: tok.matchedMask || "",
+        matchedMask: derivedMask,
     };
 };
 
@@ -1331,7 +1382,9 @@ window.startTokenizerQueue = function() {
     const currentItem = window.mapper2State.quarantine[0];
     const colName = currentItem.excelColumnName;
     const rawString = currentItem.rawString;
-    const targetParams = window.mapper2State.smartRules[colName] || [];
+    const targetParams =
+        (window.mapper2State.smartRules && window.mapper2State.smartRules[colName]) ||
+        (currentItem.humanName ? [currentItem.humanName] : []);
 
     // 🔥 ШАГ 4.1: Вызываем умное ядро с масочной и фразовой склейкой
     let tokens = typeof parseAndMatchTokens === "function" 
