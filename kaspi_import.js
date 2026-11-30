@@ -3018,6 +3018,50 @@ window.renderMapper2Cards = function (templateData) {
   }
   window.mapper2State.appliedTemplateHash = currentTplIdentity;
 
+  const rawHeaders = window.mapper2State.invoiceHeaders || [];
+  const headersLower = rawHeaders.map((h) =>
+    String(h || "")
+      .trim()
+      .toLowerCase(),
+  );
+
+  // Правило 1: карта колонок, явно разобранных в Сите текущей сессии (colLower -> Set<sysKey|humanName>)
+  const activeSieveAllowedKeysByCol = new Map();
+  if (
+    window.isKaspiExportMode !== true &&
+    window.mapper2State.smartRules &&
+    typeof window.mapper2State.smartRules === "object" &&
+    useKaspiTemplate
+  ) {
+    const tplHumans =
+      templateData && Array.isArray(templateData.humanNames)
+        ? templateData.humanNames
+        : [];
+    const tplSys =
+      templateData && Array.isArray(templateData.systemKeys)
+        ? templateData.systemKeys
+        : [];
+
+    Object.keys(window.mapper2State.smartRules).forEach((invoiceColName) => {
+      const selectedParams = window.mapper2State.smartRules[invoiceColName];
+      if (!Array.isArray(selectedParams) || selectedParams.length === 0) return;
+      const colLower = String(invoiceColName || "").trim().toLowerCase();
+      if (!colLower) return;
+
+      const allowed = new Set();
+      selectedParams.forEach((paramName) => {
+        const cleanParam = String(paramName || "").trim();
+        if (!cleanParam) return;
+        allowed.add(cleanParam);
+        const pIdx = tplHumans.indexOf(cleanParam);
+        if (pIdx !== -1 && tplSys[pIdx]) {
+          allowed.add(tplSys[pIdx]);
+        }
+      });
+      activeSieveAllowedKeysByCol.set(colLower, allowed);
+    });
+  }
+
   // Применяем умные правила «Сита» однократно за проход (не перетираем ручные правки в Маппере-2 при возврате «НАЗАД»)
   if (
     !window.mapper2State.smartRulesApplied &&
@@ -3027,15 +3071,25 @@ window.renderMapper2Cards = function (templateData) {
     templateData.systemKeys &&
     useKaspiTemplate
   ) {
-    const headers = window.mapper2State.invoiceHeaders || [];
-
     Object.keys(window.mapper2State.smartRules).forEach((invoiceColName) => {
-      const colIndex = headers.findIndex(
-        (h) => String(h).trim() === invoiceColName,
-      );
+      const colLower = String(invoiceColName || "").trim().toLowerCase();
+      const colIndex = headersLower.findIndex((h) => h === colLower);
 
       if (colIndex !== -1) {
         const selectedParams = window.mapper2State.smartRules[invoiceColName];
+        const allowed = activeSieveAllowedKeysByCol.get(colLower);
+
+        // Очищаем устаревшие привязки colMap к этой колонке для параметров, не входящих в текущий состав Сита
+        if (allowed) {
+          Object.keys(window.mapper2State.colMap).forEach((existingKey) => {
+            if (
+              window.mapper2State.colMap[existingKey] === colIndex &&
+              !allowed.has(existingKey)
+            ) {
+              delete window.mapper2State.colMap[existingKey];
+            }
+          });
+        }
 
         selectedParams.forEach((paramName) => {
           const pIdx = templateData.humanNames.indexOf(paramName);
@@ -3061,14 +3115,56 @@ window.renderMapper2Cards = function (templateData) {
           : templateData.memoryJson;
       window.mapper2State.rawMemoryJson = JSON.stringify(learnedSynonyms);
       if (learnedSynonyms._splitRules && !window.mapper2State.memorySplitsLoaded) {
-        // ⚡ Загружаем сохранённые правила из памяти один раз на сессию, чтобы не воскрешать удалённые при возврате «НАЗАД»
+        // ⚡ Загружаем сохранённые правила из памяти один раз на сессию,
+        // НО не подмешиваем старые splitRules для колонок, явно разобранных в Сите текущей сессии (с учётом регистра SIZE/Size)
         const memorySplits = JSON.parse(
           JSON.stringify(learnedSynonyms._splitRules),
         );
-        window.mapper2State.splitRules = {
-          ...memorySplits,
-          ...window.mapper2State.splitRules,
+        const currentSplits = window.mapper2State.splitRules || {};
+        const currentSplitLowerSet = new Set(
+          Object.keys(currentSplits).map((k) => String(k || "").trim().toLowerCase()),
+        );
+        const filteredMemSplits = {};
+
+        const mergeColSplitRuleObj = (baseObj, extraObj) => {
+          if (!baseObj || typeof baseObj !== "object") return extraObj;
+          if (!extraObj || typeof extraObj !== "object") return baseObj;
+          const out = Object.assign({}, baseObj, extraObj);
+          out.__anchors__ = Object.assign(
+            {},
+            baseObj.__anchors__ || {},
+            extraObj.__anchors__ || {},
+          );
+          out.__rel__ = Object.assign(
+            {},
+            baseObj.__rel__ || {},
+            extraObj.__rel__ || {},
+          );
+          return out;
         };
+
+        Object.keys(memorySplits).forEach((memColName) => {
+          const memColLower = String(memColName || "").trim().toLowerCase();
+          if (!memColLower) return;
+          if (activeSieveAllowedKeysByCol.has(memColLower)) return;
+          if (currentSplitLowerSet.has(memColLower)) return;
+
+          // Выравниваем регистр ключа под фактический заголовок колонки текущего файла (SIZE <-> Size)
+          // и объединяем правила по сигнатурам, чтобы варианты регистра не затирали друг друга
+          const matchedHeaderIdx = headersLower.findIndex((h) => h === memColLower);
+          const targetColKey =
+            matchedHeaderIdx !== -1 ? rawHeaders[matchedHeaderIdx] : memColName;
+          filteredMemSplits[targetColKey] = mergeColSplitRuleObj(
+            filteredMemSplits[targetColKey],
+            memorySplits[memColName],
+          );
+        });
+
+        window.mapper2State.splitRules = Object.assign(
+          {},
+          filteredMemSplits,
+          currentSplits,
+        );
         window.mapper2State.memorySplitsLoaded = true;
       }
     } catch (e) {
@@ -3214,12 +3310,115 @@ window.renderMapper2Cards = function (templateData) {
 
   const globalSynonyms =
     typeof invoiceSynonyms !== "undefined" ? invoiceSynonyms : {};
-  const rawHeaders = window.mapper2State.invoiceHeaders || [];
-  const headersLower = rawHeaders.map((h) =>
-    String(h || "")
-      .trim()
-      .toLowerCase(),
-  );
+  const invoiceRowsForValidation = Array.isArray(window.mapper2State.invoiceRows)
+    ? window.mapper2State.invoiceRows
+    : [];
+
+  const getColSplitRulesForHeader = (excelHeader) => {
+    const sr = window.mapper2State && window.mapper2State.splitRules;
+    if (!sr || !excelHeader) return null;
+    if (sr[excelHeader]) return sr[excelHeader];
+    const targetLower = String(excelHeader).trim().toLowerCase();
+    const matchedKey = Object.keys(sr).find(
+      (k) => String(k || "").trim().toLowerCase() === targetLower,
+    );
+    return matchedKey ? sr[matchedKey] : null;
+  };
+
+  const colRulesManageKey = (colRules, sysKey) => {
+    if (!colRules || typeof colRules !== "object" || !sysKey) return false;
+    if (colRules.__anchors__ && Object.prototype.hasOwnProperty.call(colRules.__anchors__, sysKey)) {
+      return true;
+    }
+    if (
+      colRules.__rel__ &&
+      Object.keys(colRules.__rel__).some(
+        (sig) =>
+          colRules.__rel__[sig] &&
+          Object.prototype.hasOwnProperty.call(colRules.__rel__[sig], sysKey),
+      )
+    ) {
+      return true;
+    }
+    return Object.keys(colRules).some(
+      (sig) =>
+        sig !== "__anchors__" &&
+        sig !== "__rel__" &&
+        colRules[sig] &&
+        Object.prototype.hasOwnProperty.call(colRules[sig], sysKey),
+    );
+  };
+
+  // Правило 2: валидация привязки из mapper_memory по справочнику values (для словарных полей)
+  const validateMemoryColAgainstDict = (colIdx, req) => {
+    if (window.isKaspiExportMode === true) return true;
+    if (colIdx < 0 || colIdx >= rawHeaders.length) return false;
+
+    const reqDict =
+      typeof window.resolveKaspiDictForAttr === "function"
+        ? window.resolveKaspiDictForAttr(req.name, req.sysKey)
+        : null;
+    if (!Array.isArray(reqDict) || reqDict.length === 0) return true;
+    if (typeof window.matchValueInKaspiDict !== "function") return true;
+
+    const excelHeader = rawHeaders[colIdx];
+    const colRules = getColSplitRulesForHeader(excelHeader);
+    const hasSplitRuleForKey = colRulesManageKey(colRules, req.sysKey);
+
+    const sampleVals = [];
+    for (let r = 0; r < invoiceRowsForValidation.length && sampleVals.length < 15; r++) {
+      const row = invoiceRowsForValidation[r];
+      if (!row) continue;
+      const cell = String(row[colIdx] === undefined || row[colIdx] === null ? "" : row[colIdx]).trim();
+      if (cell) sampleVals.push(cell);
+    }
+    if (sampleVals.length === 0) return true;
+
+    if (
+      hasSplitRuleForKey &&
+      typeof parseAndMatchTokens === "function" &&
+      typeof window.extractTokenByRuleOrAnchor === "function"
+    ) {
+      // Есть активное правило разбиения для (col, sysKey): проверяем, что извлечение на сэмпле реально даёт валидные значения словаря
+      for (let s = 0; s < sampleVals.length; s++) {
+        const toks = parseAndMatchTokens(sampleVals[s], excelHeader);
+        if (!toks || toks.length === 0) continue;
+        let anchorIndex = toks.findIndex((t) => /\d/.test(t.cleanText) || t.isPhrase);
+        if (anchorIndex === -1) anchorIndex = 0;
+        toks.forEach((tok, ti) => {
+          tok.universalIndex = 100 + (ti - anchorIndex);
+        });
+        const sig =
+          typeof window.computeSmartTokenSignature === "function"
+            ? window.computeSmartTokenSignature(toks)
+            : "";
+        const extracted = window.extractTokenByRuleOrAnchor(
+          toks,
+          colRules,
+          sig,
+          req.sysKey,
+          reqDict,
+        );
+        if (
+          extracted &&
+          extracted.matched &&
+          String(extracted.value || "").trim() !== "" &&
+          window.matchValueInKaspiDict(extracted.value, reqDict).matched
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Нет активного правила разбиения для (col, sysKey): проверяем сырой сэмпл колонки по каноническому словарю values
+    for (let s = 0; s < sampleVals.length; s++) {
+      if (window.matchValueInKaspiDict(sampleVals[s], reqDict).matched) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   let htmlRequired = "";
   let htmlOptional = "";
@@ -3264,16 +3463,39 @@ window.renderMapper2Cards = function (templateData) {
         ? [learned]
         : [];
 
-    foundIndex = headersLower.findIndex((h) => h && safeLearned.includes(h));
-    if (foundIndex === -1)
-      foundIndex = headersLower.findIndex((h) => h && base.includes(h));
+    const isColBlockedByCurrentSieve = (idx) => {
+      if (idx < 0 || idx >= headersLower.length) return false;
+      const colLower = headersLower[idx];
+      if (!activeSieveAllowedKeysByCol.has(colLower)) return false;
+      const allowed = activeSieveAllowedKeysByCol.get(colLower);
+      return !allowed.has(req.sysKey) && !allowed.has(req.name);
+    };
+
+    const canAutoMapMemoryCol = (idx) =>
+      !isColBlockedByCurrentSieve(idx) && validateMemoryColAgainstDict(idx, req);
+
+    const canAutoMapBaseCol = (idx) => !isColBlockedByCurrentSieve(idx);
+
+    foundIndex = headersLower.findIndex(
+      (h, idx) => h && safeLearned.includes(h) && canAutoMapMemoryCol(idx),
+    );
     if (foundIndex === -1)
       foundIndex = headersLower.findIndex(
-        (h) => h && safeLearned.some((w) => w.length > 2 && h.includes(w)),
+        (h, idx) => h && base.includes(h) && canAutoMapBaseCol(idx),
       );
     if (foundIndex === -1)
       foundIndex = headersLower.findIndex(
-        (h) => h && base.some((w) => w.length > 2 && h.includes(w)),
+        (h, idx) =>
+          h &&
+          safeLearned.some((w) => w.length > 2 && h.includes(w)) &&
+          canAutoMapMemoryCol(idx),
+      );
+    if (foundIndex === -1)
+      foundIndex = headersLower.findIndex(
+        (h, idx) =>
+          h &&
+          base.some((w) => w.length > 2 && h.includes(w)) &&
+          canAutoMapBaseCol(idx),
       );
 
     let rawDictValue =
@@ -4902,13 +5124,36 @@ window.applyMapper2Logic = function () {
         }
       });
 
-      // Безопасный merge _splitRules (не затираем ранее сохранённые правила)
+      // Безопасный merge _splitRules по сигнатурам и без дублей по регистру (SIZE <-> Size)
       if (state.splitRules && Object.keys(state.splitRules).length > 0) {
-        currentMemory._splitRules = Object.assign(
-          {},
-          currentMemory._splitRules || {},
-          state.splitRules,
-        );
+        const mergedMemSplits = Object.assign({}, currentMemory._splitRules || {});
+        Object.keys(state.splitRules).forEach((colKey) => {
+          const incoming = state.splitRules[colKey];
+          if (!incoming || typeof incoming !== "object") return;
+          const colLower = String(colKey || "").trim().toLowerCase();
+          const existingKey =
+            Object.keys(mergedMemSplits).find(
+              (k) => String(k || "").trim().toLowerCase() === colLower,
+            ) || colKey;
+          const prev = mergedMemSplits[existingKey];
+          if (prev && typeof prev === "object") {
+            const combined = Object.assign({}, prev, incoming);
+            combined.__anchors__ = Object.assign(
+              {},
+              prev.__anchors__ || {},
+              incoming.__anchors__ || {},
+            );
+            combined.__rel__ = Object.assign(
+              {},
+              prev.__rel__ || {},
+              incoming.__rel__ || {},
+            );
+            mergedMemSplits[existingKey] = combined;
+          } else {
+            mergedMemSplits[existingKey] = incoming;
+          }
+        });
+        currentMemory._splitRules = mergedMemSplits;
         memoryUpdated = true;
       }
 
