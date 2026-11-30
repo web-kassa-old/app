@@ -8290,6 +8290,8 @@ window.generateExportFile = async function (target = "local") {
         "export_metadata",
         "supplier",
         "raw_logistics",
+        "rawsourcebykey",
+        "__raw_sources__",
         "staff_id",
         "category",
         "title",

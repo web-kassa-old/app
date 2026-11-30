@@ -4121,7 +4121,12 @@ window.resolveItemRawSourceForField = function (item, canonicalKey, sysKey) {
   }
   const map = item.rawSourceByKey;
   const pick = (k) => {
-    if (!k || k === "__raw_logistics__" || !Object.prototype.hasOwnProperty.call(map, k)) {
+    if (
+      !k ||
+      k === "__raw_logistics__" ||
+      k === "__raw_sources__" ||
+      !Object.prototype.hasOwnProperty.call(map, k)
+    ) {
       return null;
     }
     const entry = map[k];
@@ -4147,7 +4152,7 @@ window.resolveItemRawSourceForField = function (item, canonicalKey, sysKey) {
   const mapKeys = Object.keys(map);
   for (let i = 0; i < mapKeys.length; i++) {
     const mk = mapKeys[i];
-    if (mk === "__raw_logistics__") continue;
+    if (mk === "__raw_logistics__" || mk === "__raw_sources__") continue;
     const hum = sysToHuman[mk];
     if (!hum) continue;
     const normHum =
@@ -4201,7 +4206,32 @@ window.collectUniqueComplexRawSources = function (item) {
   }
   const map = item.rawSourceByKey;
 
-  // В ветке выгрузки из БД (где нет исходных Excel-колонок) используем сохранённый __raw_logistics__
+  // В ветке выгрузки из БД (из export_metadata.saved_raw_sources) возвращаем сохранённые уникальные сложные колонки
+  if (map.__raw_sources__) {
+    const out = [];
+    const seenSaved = new Set();
+    const pushPair = (hdr, val) => {
+      const cleanVal = String(val || "").replace(/\s+/g, " ").trim();
+      if (!cleanVal) return;
+      const cleanHdr = hdr === "_" ? "" : String(hdr || "").replace(/\s+/g, " ").trim();
+      const dk = cleanHdr.toLowerCase() + "||" + cleanVal.toLowerCase();
+      if (seenSaved.has(dk)) return;
+      seenSaved.add(dk);
+      out.push({ header: cleanHdr, value: cleanVal });
+    };
+    if (Array.isArray(map.__raw_sources__)) {
+      map.__raw_sources__.forEach((e) => {
+        if (e && typeof e === "object") pushPair(e.header, e.value);
+      });
+    } else if (typeof map.__raw_sources__ === "object") {
+      Object.keys(map.__raw_sources__).forEach((hk) => {
+        pushPair(hk, map.__raw_sources__[hk]);
+      });
+    }
+    if (out.length > 0) return out;
+  }
+
+  // Фоллбэк ветки выгрузки из БД: если сохранён raw_logistics
   if (
     map.__raw_logistics__ &&
     typeof map.__raw_logistics__ === "object" &&
@@ -4238,7 +4268,7 @@ window.collectUniqueComplexRawSources = function (item) {
   // Также считаем сложной любую колонку накладной, которая замаплена сразу на 2+ параметра
   const headerUseCount = {};
   Object.keys(map).forEach((k) => {
-    if (k === "__raw_logistics__") return;
+    if (k === "__raw_logistics__" || k === "__raw_sources__") return;
     const entry = map[k];
     if (!entry || !String(entry.value || "").trim()) return;
     const hNorm = String(entry.header || "").trim().toLowerCase();
@@ -4268,7 +4298,7 @@ window.collectUniqueComplexRawSources = function (item) {
   const filterByComplex = complexHeaders.size > 0;
 
   Object.keys(map).forEach((k) => {
-    if (k === "__raw_logistics__") return;
+    if (k === "__raw_logistics__" || k === "__raw_sources__") return;
     const entry = map[k];
     if (!entry || typeof entry !== "object") return;
     const value = String(entry.value || "").trim();
@@ -5229,6 +5259,7 @@ window.applyMapper2Logic = function () {
       "supplier",
       "raw_logistics",
       "rawsourcebykey",
+      "__raw_sources__",
       "staff_id",
       "category",
       "title",
@@ -6867,6 +6898,7 @@ window.saveAllEdits = function () {
     "weight",
     "raw_logistics",
     "rawSourceByKey",
+    "__raw_sources__",
     "staff_id",
     "id",
     "name",
@@ -7654,8 +7686,154 @@ window.showMapperArea = function () {
   document.getElementById("invoicePreviewArea").style.display = "none";
 };
 
+function computeItemAttrFingerprint(rawAttrs) {
+  let obj = {};
+  if (rawAttrs && typeof rawAttrs === "object" && !Array.isArray(rawAttrs)) {
+    obj = rawAttrs;
+  } else if (typeof rawAttrs === "string" && rawAttrs.trim()) {
+    try {
+      const parsed = JSON.parse(rawAttrs);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        obj = parsed;
+      }
+    } catch (_) {}
+  }
+  const SKIP = new Set(["doc_no", "invoice_no", "document_id"]);
+  const parts = [];
+  Object.keys(obj)
+    .sort()
+    .forEach((k) => {
+      const ck = String(k || "").trim();
+      const lk = ck.toLowerCase();
+      if (!ck || ck.startsWith("_") || SKIP.has(lk)) return;
+      const val = obj[k];
+      if (val === null || val === undefined || typeof val === "object") return;
+      const cv = String(val).replace(/\s+/g, " ").trim().toLowerCase();
+      if (!cv) return;
+      parts.push(lk + "=" + cv);
+    });
+  if (parts.length === 0) return "";
+  const str = parts.join("|");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+function normalizeRawSourceItemId(rawId) {
+  const s = String(rawId || "").trim().toLowerCase();
+  if (!s || s === "auto" || /^\d{13}$/.test(s)) return "";
+  return s;
+}
+
+function normalizeRawSourceItemName(rawName) {
+  return String(rawName || "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .slice(0, 60);
+}
+
+function buildSavedRawSourcesForExportMeta(itemsList, maxCharsBudget) {
+  const list = Array.isArray(itemsList) ? itemsList : [];
+  const budget = typeof maxCharsBudget === "number" && maxCharsBudget > 0 ? maxCharsBudget : 32000;
+  const saved = [];
+  let approxChars = 2;
+
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item || typeof item !== "object") continue;
+    const complexEntries =
+      typeof window.collectUniqueComplexRawSources === "function"
+        ? window.collectUniqueComplexRawSources(item)
+        : [];
+    if (!complexEntries || complexEntries.length === 0) continue;
+
+    const sourcesMap = {};
+    complexEntries.forEach((entry) => {
+      if (!entry || !entry.value) return;
+      const key = String(entry.header || "").trim() || "_";
+      sourcesMap[key] = String(entry.value).trim();
+    });
+    if (Object.keys(sourcesMap).length === 0) continue;
+
+    const rec = { s: sourcesMap };
+    const normId = normalizeRawSourceItemId(item.item_id || item.sku || item.id);
+    if (normId) rec.id = normId;
+    const bc = String(item.barcode || "").trim();
+    if (/^\d{13}$/.test(bc)) rec.bc = bc;
+    const normNm = normalizeRawSourceItemName(item.item_name || item.name || item.title);
+    if (normNm) rec.nm = normNm;
+    const fp = computeItemAttrFingerprint(item._attributesObj || item.attributes);
+    if (fp) rec.fp = fp;
+
+    const entryLen = JSON.stringify(rec).length + 1;
+    if (approxChars + entryLen > budget) break;
+    approxChars += entryLen;
+    saved.push(rec);
+  }
+  return saved;
+}
+
+function findSavedRawSourcesForDbItem(savedList, dbItem, parsedAttrs) {
+  if (!Array.isArray(savedList) || savedList.length === 0 || !dbItem) return null;
+
+  const bc = String(dbItem.barcode || dbItem.ean || "").trim();
+  const normId = normalizeRawSourceItemId(dbItem.item_id || dbItem.id || dbItem.sku);
+  const normNm = normalizeRawSourceItemName(dbItem.item_name || dbItem.name || dbItem.title);
+  const fp = computeItemAttrFingerprint(parsedAttrs || dbItem.attributes);
+
+  const toEntries = (sObj) => {
+    if (!sObj || typeof sObj !== "object") return null;
+    const arr = [];
+    Object.keys(sObj).forEach((k) => {
+      const val = String(sObj[k] || "").trim();
+      if (!val) return;
+      arr.push({ header: k === "_" ? "" : String(k).trim(), value: val });
+    });
+    return arr.length > 0 ? arr : null;
+  };
+
+  if (/^\d{13}$/.test(bc)) {
+    const byBc = savedList.find((e) => e && e.bc === bc);
+    if (byBc && byBc.s) return toEntries(byBc.s);
+  }
+
+  if (normId) {
+    const idHits = savedList.filter((e) => e && e.id === normId);
+    if (idHits.length === 1) return toEntries(idHits[0].s);
+    if (idHits.length > 1) {
+      const exact =
+        (fp && idHits.find((e) => e.fp === fp)) ||
+        (normNm && idHits.find((e) => e.nm === normNm)) ||
+        idHits[0];
+      if (exact && exact.s) return toEntries(exact.s);
+    }
+  }
+
+  if (normNm && fp) {
+    const byNmFp = savedList.find((e) => e && e.nm === normNm && e.fp === fp);
+    if (byNmFp && byNmFp.s) return toEntries(byNmFp.s);
+  }
+
+  if (fp) {
+    const fpHits = savedList.filter((e) => e && e.fp === fp);
+    if (fpHits.length === 1) return toEntries(fpHits[0].s);
+  }
+
+  if (normNm) {
+    const nmHits = savedList.filter((e) => e && e.nm === normNm);
+    if (nmHits.length === 1) return toEntries(nmHits[0].s);
+  }
+
+  return null;
+}
+
 // === ФУНКЦИЯ-СБОРЩИК МЕТАДАННЫХ ДЛЯ KASPI (ИСПРАВЛЕННАЯ) ===
-window.buildKaspiExportMetadata = function () {
+window.buildKaspiExportMetadata = function (itemsForDoc) {
   let complexParams = Object.assign({}, window.kaspiComplexParamsState || {});
 
   const rawDictSource =
@@ -7694,14 +7872,29 @@ window.buildKaspiExportMetadata = function () {
     }
   }
 
-  return JSON.stringify({
+  const baseMeta = {
     raw_headers:
       (window.mapper2State && window.mapper2State.invoiceHeaders) ||
       window.rawExcelHeaders ||
       [],
     saved_mapping: finalMapping,
     saved_complex_params: complexParams,
-  });
+  };
+
+  const baseLen = JSON.stringify(baseMeta).length;
+  const remainingBudget = Math.max(0, 44000 - baseLen);
+  const sourceItems = Array.isArray(itemsForDoc)
+    ? itemsForDoc
+    : window.parsedInvoiceData || [];
+  const savedRawSources =
+    remainingBudget > 256
+      ? buildSavedRawSourcesForExportMeta(sourceItems, Math.min(32000, remainingBudget))
+      : [];
+  if (savedRawSources.length > 0) {
+    baseMeta.saved_raw_sources = savedRawSources;
+  }
+
+  return JSON.stringify(baseMeta);
 };
 
 async function sendInvoiceToBackend() {
@@ -7831,7 +8024,7 @@ async function sendInvoiceToBackend() {
       // ⚡ СОБИРАЕМ ИСТОРИЮ ЭКСПОРТА И КОЛОНОК ДЛЯ БАЗЫ (ТОЛЬКО В РЕЖИМЕ «БАЗА + МАРКЕТ»)
       const exportMetadataJSON =
         isKaspiIncome && typeof window.buildKaspiExportMetadata === "function"
-          ? window.buildKaspiExportMetadata()
+          ? window.buildKaspiExportMetadata(group.items)
           : "";
       const currencyEl = document.getElementById("invoiceCurrency");
       const finalCurrency = currencyEl ? currencyEl.value : "KZT";
@@ -8482,6 +8675,19 @@ window.handleCardSelectForExport = async function (
       }
 
       // === ВИРТУАЛЬНАЯ РАСПАКОВКА ===
+      const parsedExportMetaCache = new Map();
+      const getParsedItemExportMeta = (rawMetaStr) => {
+        const str = String(rawMetaStr || "").trim();
+        if (!str) return null;
+        if (parsedExportMetaCache.has(str)) return parsedExportMetaCache.get(str);
+        let parsed = null;
+        try {
+          parsed = JSON.parse(str);
+        } catch (_) {}
+        parsedExportMetaCache.set(str, parsed);
+        return parsed;
+      };
+
       window.parsedInvoiceData = window.kaspiExportItems.map((dbItem) => {
         let attrs = {};
         try {
@@ -8520,6 +8726,19 @@ window.handleCardSelectForExport = async function (
           }
         }
 
+        const itemMeta = getParsedItemExportMeta(dbItem.export_metadata);
+        if (itemMeta && Array.isArray(itemMeta.saved_raw_sources)) {
+          const restoredRawSources = findSavedRawSourcesForDbItem(
+            itemMeta.saved_raw_sources,
+            flatItem,
+            attrs,
+          );
+          if (restoredRawSources && restoredRawSources.length > 0) {
+            flatItem.rawSourceByKey = { __raw_sources__: restoredRawSources };
+            dbItem.rawSourceByKey = { __raw_sources__: restoredRawSources };
+          }
+        }
+
         flatItem.attributes = JSON.stringify(attrs);
         return flatItem;
       });
@@ -8538,6 +8757,7 @@ window.handleCardSelectForExport = async function (
         "supplier",
         "raw_logistics",
         "rawsourcebykey",
+        "__raw_sources__",
         "staff_id",
         "category",
         "title",
@@ -8749,7 +8969,7 @@ window.handleCardSelectForExport = async function (
             .replace(/[^\d.-]/g, "");
           item[qtyKey] = cleanQty === "" ? 0 : Number(cleanQty);
         }
-        if (String(item.raw_logistics || "").trim()) {
+        if (!item.rawSourceByKey && String(item.raw_logistics || "").trim()) {
           const splitHeaders = Object.keys(
             window.mapper2State.splitRules || {},
           ).filter((k) => k !== "__anchors__" && k !== "__rel__");
