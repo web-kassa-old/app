@@ -4099,13 +4099,31 @@ window.closeSheet = function () {
   );
 };
 
+function isRedundantRawSourceHint(entry, fieldLabel, currentVal) {
+  if (!entry || !entry.value) return true;
+  const cleanVal = String(entry.value || "").trim().toLowerCase();
+  const cleanCur = String(currentVal || "").trim().toLowerCase();
+  if (!cleanCur || cleanVal !== cleanCur) return false;
+  const normHdr =
+    typeof window.normalizeParamLabel === "function"
+      ? window.normalizeParamLabel(entry.header)
+      : String(entry.header || "").trim().toLowerCase();
+  const normField =
+    typeof window.normalizeParamLabel === "function"
+      ? window.normalizeParamLabel(fieldLabel)
+      : String(fieldLabel || "").trim().toLowerCase();
+  return Boolean(normHdr && normField && normHdr === normField);
+}
+
 window.resolveItemRawSourceForField = function (item, canonicalKey, sysKey) {
   if (!item || !item.rawSourceByKey || typeof item.rawSourceByKey !== "object") {
     return null;
   }
   const map = item.rawSourceByKey;
   const pick = (k) => {
-    if (!k || !Object.prototype.hasOwnProperty.call(map, k)) return null;
+    if (!k || k === "__raw_logistics__" || !Object.prototype.hasOwnProperty.call(map, k)) {
+      return null;
+    }
     const entry = map[k];
     if (!entry || typeof entry !== "object") return null;
     const value = String(entry.value || "").trim();
@@ -4129,6 +4147,7 @@ window.resolveItemRawSourceForField = function (item, canonicalKey, sysKey) {
   const mapKeys = Object.keys(map);
   for (let i = 0; i < mapKeys.length; i++) {
     const mk = mapKeys[i];
+    if (mk === "__raw_logistics__") continue;
     const hum = sysToHuman[mk];
     if (!hum) continue;
     const normHum =
@@ -4138,6 +4157,26 @@ window.resolveItemRawSourceForField = function (item, canonicalKey, sysKey) {
     if (hum === canonicalKey || (normTarget && normHum === normTarget)) {
       found = pick(mk);
       if (found) return found;
+    }
+  }
+
+  const tpl = window.currentTemplateData || window.lastTemplateData || null;
+  if (tpl && Array.isArray(tpl.humanNames) && Array.isArray(tpl.systemKeys)) {
+    for (let i = 0; i < tpl.humanNames.length; i++) {
+      const hum = tpl.humanNames[i];
+      const sk = tpl.systemKeys[i];
+      const normHum =
+        typeof window.normalizeParamLabel === "function"
+          ? window.normalizeParamLabel(hum)
+          : String(hum || "").trim().toLowerCase();
+      if (
+        (canonicalKey && hum === canonicalKey) ||
+        (sysKey && sk === sysKey) ||
+        (normTarget && normHum === normTarget)
+      ) {
+        found = pick(sk) || pick(hum);
+        if (found) return found;
+      }
     }
   }
 
@@ -4161,6 +4200,21 @@ window.collectUniqueComplexRawSources = function (item) {
     return [];
   }
   const map = item.rawSourceByKey;
+
+  // В ветке выгрузки из БД (где нет исходных Excel-колонок) используем сохранённый __raw_logistics__
+  if (
+    map.__raw_logistics__ &&
+    typeof map.__raw_logistics__ === "object" &&
+    String(map.__raw_logistics__.value || "").trim()
+  ) {
+    return [
+      {
+        header: String(map.__raw_logistics__.header || "").trim(),
+        value: String(map.__raw_logistics__.value || "").trim(),
+      },
+    ];
+  }
+
   const complexHeaders = new Set();
   const addComplexHeader = (h) => {
     const clean = String(h || "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -4184,6 +4238,7 @@ window.collectUniqueComplexRawSources = function (item) {
   // Также считаем сложной любую колонку накладной, которая замаплена сразу на 2+ параметра
   const headerUseCount = {};
   Object.keys(map).forEach((k) => {
+    if (k === "__raw_logistics__") return;
     const entry = map[k];
     if (!entry || !String(entry.value || "").trim()) return;
     const hNorm = String(entry.header || "").trim().toLowerCase();
@@ -4213,6 +4268,7 @@ window.collectUniqueComplexRawSources = function (item) {
   const filterByComplex = complexHeaders.size > 0;
 
   Object.keys(map).forEach((k) => {
+    if (k === "__raw_logistics__") return;
     const entry = map[k];
     if (!entry || typeof entry !== "object") return;
     const value = String(entry.value || "").trim();
@@ -4413,7 +4469,14 @@ window.openKaspiDictSearch = function (options) {
       reqName,
       sysKey,
     );
-    const rawHintEl = rawSrc ? buildRawSourceHintElement([rawSrc], t) : null;
+    const hintEntries =
+      rawSrc && !isRedundantRawSourceHint(rawSrc, reqName, window.tempSelectedDictValue)
+        ? [rawSrc]
+        : window
+            .collectUniqueComplexRawSources(dictEditItem)
+            .filter((e) => !isRedundantRawSourceHint(e, reqName, window.tempSelectedDictValue));
+    const rawHintEl =
+      hintEntries.length > 0 ? buildRawSourceHintElement(hintEntries, t) : null;
     const searchInputEl = document.getElementById("dictModalSearch");
     if (rawHintEl && searchInputEl && searchInputEl.parentNode) {
       searchInputEl.parentNode.insertBefore(rawHintEl, searchInputEl);
@@ -5335,27 +5398,94 @@ window.applyMapper2Logic = function () {
           : [];
 
     const rawSourceByKey = {};
-    Object.keys(state.colMap || {}).forEach((sysKey) => {
-      const colIdx = state.colMap[sysKey];
-      if (colIdx === undefined || colIdx === null || colIdx < 0) return;
-      const rawCellVal = String(
-        row[colIdx] === undefined || row[colIdx] === null ? "" : row[colIdx],
-      )
-        .replace(/[\r\n]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (!rawCellVal) return;
-      const hdr = String(
-        (state.invoiceHeaders && state.invoiceHeaders[colIdx]) || "",
-      )
-        .replace(/[\r\n]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      rawSourceByKey[sysKey] = {
-        header: hdr,
-        value: rawCellVal,
+    if (!isExportBranch) {
+      // Ветка приёмки: сохраняем строго сырые заголовки и ячейки Excel-накладной
+      Object.keys(state.colMap || {}).forEach((sysKey) => {
+        const colIdx = state.colMap[sysKey];
+        if (colIdx === undefined || colIdx === null || colIdx < 0) return;
+        const rawCellVal = String(
+          row[colIdx] === undefined || row[colIdx] === null ? "" : row[colIdx],
+        )
+          .replace(/[\r\n]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!rawCellVal) return;
+        const hdr = String(
+          (state.invoiceHeaders && state.invoiceHeaders[colIdx]) || "",
+        )
+          .replace(/[\r\n]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        rawSourceByKey[sysKey] = {
+          header: hdr,
+          value: rawCellVal,
+        };
+      });
+
+      // Дополнительно: если параметр управляется splitRules по сложной колонке, гарантируем привязку к ней
+      if (state.splitRules && Array.isArray(state.invoiceHeaders)) {
+        Object.keys(state.splitRules).forEach((splitHeader) => {
+          if (splitHeader === "__anchors__" || splitHeader === "__rel__") return;
+          const hdrIdx = state.invoiceHeaders.findIndex(
+            (h) => String(h || "").trim() === String(splitHeader).trim(),
+          );
+          if (hdrIdx === -1) return;
+          const rawCellVal = String(
+            row[hdrIdx] === undefined || row[hdrIdx] === null ? "" : row[hdrIdx],
+          )
+            .replace(/[\r\n]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (!rawCellVal) return;
+          const cleanHdr = String(state.invoiceHeaders[hdrIdx] || "")
+            .replace(/[\r\n]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          const colRuleObj = state.splitRules[splitHeader];
+          if (!colRuleObj || typeof colRuleObj !== "object") return;
+          const managedKeys = new Set();
+          if (colRuleObj.__anchors__ && typeof colRuleObj.__anchors__ === "object") {
+            Object.keys(colRuleObj.__anchors__).forEach((k) => managedKeys.add(k));
+          }
+          if (colRuleObj.__rel__ && typeof colRuleObj.__rel__ === "object") {
+            Object.keys(colRuleObj.__rel__).forEach((s) => {
+              const obj = colRuleObj.__rel__[s];
+              if (obj && typeof obj === "object") {
+                Object.keys(obj).forEach((k) => managedKeys.add(k));
+              }
+            });
+          }
+          Object.keys(colRuleObj).forEach((s) => {
+            if (s === "__anchors__" || s === "__rel__") return;
+            const obj = colRuleObj[s];
+            if (obj && typeof obj === "object") {
+              Object.keys(obj).forEach((k) => managedKeys.add(k));
+            }
+          });
+          managedKeys.forEach((mk) => {
+            if (!rawSourceByKey[mk]) {
+              rawSourceByKey[mk] = { header: cleanHdr, value: rawCellVal };
+            }
+          });
+        });
+      }
+    } else if (
+      origItem &&
+      origItem.rawSourceByKey &&
+      typeof origItem.rawSourceByKey === "object" &&
+      Object.keys(origItem.rawSourceByKey).length > 0
+    ) {
+      Object.assign(rawSourceByKey, origItem.rawSourceByKey);
+    } else if (origItem && String(origItem.raw_logistics || "").trim()) {
+      // Ветка выгрузки из БД: НЕ подставляем распакованные Kaspi-колонки; берём сохранённый сырой raw_logistics
+      const splitHeaders = Object.keys(state.splitRules || {}).filter(
+        (k) => k !== "__anchors__" && k !== "__rel__",
+      );
+      rawSourceByKey.__raw_logistics__ = {
+        header: splitHeaders.length === 1 ? splitHeaders[0] : "",
+        value: String(origItem.raw_logistics).replace(/\s+/g, " ").trim(),
       };
-    });
+    }
 
     const itemData = {
       doc_no: realDocNo,
@@ -7023,9 +7153,14 @@ window.openEditorField = function (canonicalKey, options = {}) {
       resolvedKey,
       sysKey,
     );
-    const fieldRawHintEl = fieldRawSrc
-      ? buildRawSourceHintElement([fieldRawSrc], tr)
-      : null;
+    const hintEntries =
+      fieldRawSrc && !isRedundantRawSourceHint(fieldRawSrc, displayKey, val)
+        ? [fieldRawSrc]
+        : window
+            .collectUniqueComplexRawSources(activeEditItem)
+            .filter((e) => !isRedundantRawSourceHint(e, displayKey, val));
+    const fieldRawHintEl =
+      hintEntries.length > 0 ? buildRawSourceHintElement(hintEntries, tr) : null;
     if (fieldRawHintEl) {
       controlsDiv.appendChild(fieldRawHintEl);
     }
@@ -8402,6 +8537,7 @@ window.handleCardSelectForExport = async function (
         "item_hash",
         "supplier",
         "raw_logistics",
+        "rawsourcebykey",
         "staff_id",
         "category",
         "title",
@@ -8612,6 +8748,17 @@ window.handleCardSelectForExport = async function (
             .replace(/,/g, ".")
             .replace(/[^\d.-]/g, "");
           item[qtyKey] = cleanQty === "" ? 0 : Number(cleanQty);
+        }
+        if (String(item.raw_logistics || "").trim()) {
+          const splitHeaders = Object.keys(
+            window.mapper2State.splitRules || {},
+          ).filter((k) => k !== "__anchors__" && k !== "__rel__");
+          item.rawSourceByKey = {
+            __raw_logistics__: {
+              header: splitHeaders.length === 1 ? splitHeaders[0] : "",
+              value: String(item.raw_logistics).replace(/\s+/g, " ").trim(),
+            },
+          };
         }
       });
 
