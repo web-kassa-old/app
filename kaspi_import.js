@@ -58,6 +58,29 @@ window.resetMapper2ModalLayout = function (options = {}) {
   }
 };
 
+window.syncIncomeModalHeader = function (isExport) {
+  const iconEl = document.getElementById("incomeModalTitleIcon");
+  const textEl = document.getElementById("incomeModalTitleText");
+  const lang = window.currentLang || localStorage.getItem("pos_lang") || "ru";
+  const dict =
+    typeof translations !== "undefined"
+      ? translations[lang] || translations["ru"] || {}
+      : {};
+  if (isExport) {
+    if (iconEl) iconEl.textContent = "📤";
+    if (textEl) {
+      textEl.setAttribute("data-i18n", "modal_export_title");
+      textEl.textContent = dict.modal_export_title || "ВЫГРУЗКА В KASPI";
+    }
+  } else {
+    if (iconEl) iconEl.textContent = "📦";
+    if (textEl) {
+      textEl.setAttribute("data-i18n", "modal_income_title");
+      textEl.textContent = dict.modal_income_title || "ПРИЕМКА ТОВАРА";
+    }
+  }
+};
+
 function toggleIncomeModule() {
   const modal = document.getElementById("income-modal");
 
@@ -79,6 +102,7 @@ function toggleIncomeModule() {
   window.kaspiExportItems = [];
   window.currentImportFileName = "";
   window._exportPreviewSearch = "";
+  window.syncIncomeModalHeader(false);
 
   if (modal.style.display === "none" || modal.style.display === "") {
     // Принудительно включаем Шаг 1 перед открытием (true означает, что шаг не пишется в историю дублем)
@@ -2561,6 +2585,9 @@ window.processInvoiceFile = async function () {
   window.currentExportContext = null;
   window.kaspiExportItems = [];
   window.currentImportFileName = "";
+  if (typeof window.syncIncomeModalHeader === "function") {
+    window.syncIncomeModalHeader(false);
+  }
 
   // Не подмешиваем словарь invoiceSynonyms в mapper2State.dictValues (dictValues хранит только константы/справочники Маппера-2)
   window.mapper2State = {
@@ -5793,6 +5820,20 @@ window.applyMapper2Logic = function () {
       description: name,
       barcode: isExportBranch ? String(origItem.barcode || barcode || "").trim() : barcode,
       kaspi_sku: isExportBranch ? String(origItem.kaspi_sku || "").trim() : "",
+      primary_kaspi_sku: isExportBranch
+        ? String(
+            origItem.primary_kaspi_sku ||
+              (typeof window.parseCleanSingleSku === "function"
+                ? window.parseCleanSingleSku(origItem.kaspi_sku)
+                : ""),
+          ).trim()
+        : "",
+      kaspi_sku_map: isExportBranch
+        ? origItem.kaspi_sku_map ||
+          (typeof window.parseKaspiSkuCell === "function"
+            ? window.parseKaspiSkuCell(origItem.kaspi_sku)
+            : { defaultSku: "", byCabinet: {}, allSkus: [] })
+        : null,
       current_qty: isExportBranch
         ? Number(origItem.current_qty !== undefined ? origItem.current_qty : qty) || 0
         : qty,
@@ -6213,6 +6254,7 @@ window.matchesExportPreviewSearch = function (item, queryLower) {
     item.id,
     item.barcode,
     item.kaspi_sku,
+    item.primary_kaspi_sku,
   ];
   for (let i = 0; i < baseFields.length; i++) {
     const v = String(baseFields[i] || "").toLowerCase();
@@ -6593,12 +6635,40 @@ window.renderPreviewTableRowsOnly = function () {
       codeSpan.textContent = `${tr("col_hint_id") || "Код"}: ${displayCode}`;
       metaSub.appendChild(codeSpan);
 
-      if (isExportBranch && item.kaspi_sku && String(item.kaspi_sku).trim() !== "") {
+      const rawItemKaspiSku = String(item.kaspi_sku || "").trim();
+      const parsedItemSkuMap =
+        item.kaspi_sku_map && typeof item.kaspi_sku_map === "object"
+          ? item.kaspi_sku_map
+          : typeof window.parseKaspiSkuCell === "function"
+            ? window.parseKaspiSkuCell(rawItemKaspiSku)
+            : { defaultSku: rawItemKaspiSku, byCabinet: {}, allSkus: rawItemKaspiSku ? [rawItemKaspiSku] : [] };
+      const byCabKeys = Object.keys(parsedItemSkuMap.byCabinet || {}).sort((a, b) => {
+        const na = Number(a);
+        const nb = Number(b);
+        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+        return String(a).localeCompare(String(b));
+      });
+      const cleanSingleKaspiSku =
+        String(item.primary_kaspi_sku || "").trim() ||
+        (typeof window.parseCleanSingleSku === "function"
+          ? window.parseCleanSingleSku(rawItemKaspiSku)
+          : rawItemKaspiSku);
+
+      if (isExportBranch && (cleanSingleKaspiSku || byCabKeys.length > 0)) {
         const skuBadge = document.createElement("span");
         skuBadge.className = "exp-sku-badge";
+        const displaySkuText =
+          byCabKeys.length > 1
+            ? byCabKeys
+                .map((cabKey) => `${cabKey}:${parsedItemSkuMap.byCabinet[cabKey]}`)
+                .join(", ")
+            : cleanSingleKaspiSku || parsedItemSkuMap.byCabinet[byCabKeys[0]];
         skuBadge.textContent = tr("exp_kaspi_sku_badge", {
-          sku: String(item.kaspi_sku).trim(),
+          sku: displaySkuText,
         });
+        if (byCabKeys.length > 1) {
+          skuBadge.title = displaySkuText;
+        }
         metaSub.appendChild(skuBadge);
       } else if (!item.barcode) {
         const eanSpan = document.createElement("span");
@@ -6766,6 +6836,10 @@ window.renderPreviewTable = function () {
   const tr = getSheetPreviewTranslator();
   const isExportBranch = window.isKaspiExportMode === true;
   const ctx = window.currentExportContext || {};
+
+  if (typeof window.syncIncomeModalHeader === "function") {
+    window.syncIncomeModalHeader(isExportBranch);
+  }
 
   if (typeof window.autoCleanInvoiceAttributes === "function") {
     window.autoCleanInvoiceAttributes();
@@ -8881,6 +8955,7 @@ window.exportModalState = {
   pendingBatches: [],
   exportedBatches: [],
   templatesSummary: [],
+  kaspiAccounts: [],
 };
 window.currentExportContext = null;
 
@@ -9365,6 +9440,9 @@ window.openExportModal = async function (options = {}) {
       window.exportModalState.templatesSummary = Array.isArray(res.templatesSummary)
         ? res.templatesSummary
         : [];
+      window.exportModalState.kaspiAccounts = Array.isArray(res.kaspiAccounts)
+        ? res.kaspiAccounts
+        : [];
       window.renderExportModalView();
     } else if (container) {
       const errDiv = document.createElement("div");
@@ -9501,8 +9579,21 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
     const item = Object.assign({}, rawItem);
     const cleanBc = cleanSkuVal(item.barcode || item.ean);
     const cleanKaspiSku = cleanSkuVal(item.kaspi_sku);
+    const cleanPrimarySku =
+      cleanSkuVal(item.primary_kaspi_sku) ||
+      (typeof window.parseCleanSingleSku === "function"
+        ? window.parseCleanSingleSku(cleanKaspiSku)
+        : cleanKaspiSku);
+    const skuMap =
+      item.kaspi_sku_map && typeof item.kaspi_sku_map === "object"
+        ? item.kaspi_sku_map
+        : typeof window.parseKaspiSkuCell === "function"
+          ? window.parseKaspiSkuCell(cleanKaspiSku)
+          : { defaultSku: cleanKaspiSku, byCabinet: {}, allSkus: cleanKaspiSku ? [cleanKaspiSku] : [] };
     item.barcode = cleanBc;
     item.kaspi_sku = cleanKaspiSku;
+    item.primary_kaspi_sku = cleanPrimarySku;
+    item.kaspi_sku_map = skuMap;
 
     const rowIdxList = extractRowIndexes(item, idx);
     item.sourceRowIndexes = rowIdxList.slice();
@@ -9512,7 +9603,7 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
     const attrCount = countNonEmpty(attrs);
     item.attributes = JSON.stringify(attrs);
 
-    const dedupKey = cleanKaspiSku || cleanBc;
+    const dedupKey = cleanPrimarySku || cleanBc;
 
     // Строки с пустым kaspi_sku и barcode не склеиваем между собой
     if (!dedupKey) {
@@ -9563,6 +9654,8 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
           ![
             "barcode",
             "kaspi_sku",
+            "kaspi_sku_map",
+            "primary_kaspi_sku",
             "current_qty",
             "rowIndex",
             "sourceRowIndexes",
@@ -9589,6 +9682,8 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
       if (item.item_name) existingItem.item_name = item.item_name;
       if (item.barcode) existingItem.barcode = item.barcode;
       if (item.kaspi_sku) existingItem.kaspi_sku = item.kaspi_sku;
+      if (item.primary_kaspi_sku) existingItem.primary_kaspi_sku = item.primary_kaspi_sku;
+      if (item.kaspi_sku_map) existingItem.kaspi_sku_map = item.kaspi_sku_map;
       if (item.current_qty !== undefined) existingItem.current_qty = item.current_qty;
       if (item.rowIndex !== undefined && item.rowIndex !== null) existingItem.rowIndex = item.rowIndex;
       if (incPrice > 0) {
@@ -9607,6 +9702,8 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
       }
       if (!existingItem.barcode && item.barcode) existingItem.barcode = item.barcode;
       if (!existingItem.kaspi_sku && item.kaspi_sku) existingItem.kaspi_sku = item.kaspi_sku;
+      if (!existingItem.primary_kaspi_sku && item.primary_kaspi_sku) existingItem.primary_kaspi_sku = item.primary_kaspi_sku;
+      if (!existingItem.kaspi_sku_map && item.kaspi_sku_map) existingItem.kaspi_sku_map = item.kaspi_sku_map;
       if (existingItem.current_qty === undefined && item.current_qty !== undefined) {
         existingItem.current_qty = item.current_qty;
       }
@@ -9775,6 +9872,9 @@ window.handleCardSelectForExport = async function (
 
       // Включаем флаг экспорта (отключит оприходование)
       window.isKaspiExportMode = true;
+      if (typeof window.syncIncomeModalHeader === "function") {
+        window.syncIncomeModalHeader(true);
+      }
 
       const exportModal = document.getElementById("export-modal");
       if (exportModal) exportModal.style.display = "none";
@@ -9868,6 +9968,18 @@ window.handleCardSelectForExport = async function (
             0,
           barcode: String(dbItem.barcode || dbItem.ean || "").trim(),
           kaspi_sku: String(dbItem.kaspi_sku || "").trim(),
+          primary_kaspi_sku: String(
+            dbItem.primary_kaspi_sku ||
+              (typeof window.parseCleanSingleSku === "function"
+                ? window.parseCleanSingleSku(dbItem.kaspi_sku)
+                : ""),
+          ).trim(),
+          kaspi_sku_map:
+            dbItem.kaspi_sku_map && typeof dbItem.kaspi_sku_map === "object"
+              ? dbItem.kaspi_sku_map
+              : typeof window.parseKaspiSkuCell === "function"
+                ? window.parseKaspiSkuCell(dbItem.kaspi_sku)
+                : { defaultSku: "", byCabinet: {}, allSkus: [] },
           rowIndex: dbItem.rowIndex !== undefined ? dbItem.rowIndex : null,
           sourceRowIndexes: Array.isArray(dbItem.sourceRowIndexes)
             ? dbItem.sourceRowIndexes.slice()
@@ -9910,6 +10022,8 @@ window.handleCardSelectForExport = async function (
         "_sourcerowindexes",
         "rowindex",
         "kaspi_sku",
+        "kaspi_sku_map",
+        "primary_kaspi_sku",
         "current_qty",
         "_exportselected",
         "_kaspi",
@@ -10982,3 +11096,1865 @@ window.checkMapperReadiness = function () {
     }
   }
 };
+
+// =========================================================================
+// ЭТАП 3Б: МОДАЛКА ИМПОРТА ПРАЙС-ЛИСТА KASPI (3-ВКЛАДОЧНАЯ СВЕРКА + .XLSX)
+// =========================================================================
+(function initKaspiPriceImportModule() {
+  const CUSTOM_CAT_SENTINEL = "__CUSTOM_CATEGORY__";
+
+  window.kaspiPriceImportState = {
+    step: 1,
+    accounts: [],
+    categories: [],
+    items: [],
+    selectedCabinetId: "1",
+    fileName: "",
+    rawRows: [],
+    ppColumns: [],
+    hasPPCols: false,
+    cabinetPPCol: "",
+    hideOutOfSale: false,
+    activeTab: "found",
+    searchQuery: "",
+    defaultNewCategory: "",
+    customNewCategory: "",
+    reconciled: [],
+    pickerRowUid: null,
+    lastSyncResult: null,
+    didMutateCatalog: false,
+    didMutateExportList: false,
+  };
+
+  function trKpi(key, params) {
+    const tr = getSheetPreviewTranslator();
+    return tr(key, params);
+  }
+
+  function normSkuKey(val) {
+    return String(val === null || val === undefined ? "" : val)
+      .trim()
+      .toLowerCase();
+  }
+
+  function parseKaspiPriceNum(val) {
+    if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+    const cleaned = String(val === null || val === undefined ? "" : val)
+      .replace(/[\u00A0\s]/g, "")
+      .replace(/[^\d.,-]/g, "")
+      .replace(",", ".");
+    const n = parseFloat(cleaned);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  }
+
+  function isTruthyPPValue(val) {
+    const s = String(val === null || val === undefined ? "" : val)
+      .trim()
+      .toLowerCase();
+    return s === "yes" || s === "да" || s === "иә" || s === "true" || s === "1";
+  }
+
+  function detectCabinetPPCol(account, availablePPCols) {
+    if (!account || !Array.isArray(availablePPCols) || availablePPCols.length === 0) {
+      return "";
+    }
+    const storeId = String(account.store_id || "").trim();
+    if (!storeId) return "";
+    const tailMatch = storeId.match(/(?:^|[_-])(pp\d+)$/i) || storeId.match(/(pp\d+)/i);
+    if (!tailMatch) return "";
+    const candidate = tailMatch[1].toUpperCase();
+    return availablePPCols.includes(candidate) ? candidate : "";
+  }
+
+  function getSelectedAccountObj() {
+    const st = window.kaspiPriceImportState;
+    return (
+      st.accounts.find((a) => String(a.cabinet_id) === String(st.selectedCabinetId)) ||
+      st.accounts[0] ||
+      {
+        cabinet_id: "1",
+        name: trKpi("kpi_cabinet_default"),
+        merchant_id: "",
+        store_id: "",
+        status: "active",
+      }
+    );
+  }
+
+  function formatAccountOptionLabel(acc) {
+    const cabId = String(acc.cabinet_id || "1").trim();
+    const baseName = String(acc.name || "").trim() || trKpi("kpi_cabinet_default");
+    let label = `${baseName} (#${cabId})`;
+    const storeId = String(acc.store_id || "").trim();
+    if (storeId) label += ` · ${storeId}`;
+    const isActive = String(acc.status || "").trim().toLowerCase() === "active";
+    if (!isActive) label += ` (${trKpi("kpi_cabinet_inactive")})`;
+    return label;
+  }
+
+  // --- Утилиты нормализации и защиты размеров для клиентской сверки ---
+  const GENERIC_STOP_WORDS = new Set([
+    "шина",
+    "шины",
+    "автошина",
+    "автошины",
+    "покрышка",
+    "покрышки",
+    "резина",
+    "летняя",
+    "летние",
+    "зимняя",
+    "зимние",
+    "всесезонная",
+    "всесезонные",
+    "шипованная",
+    "шипованные",
+    "фрикционная",
+    "диск",
+    "диски",
+    "литой",
+    "литые",
+    "штампованный",
+    "штампованные",
+    "колесный",
+    "колесные",
+    "tire",
+    "tyre",
+    "wheel",
+    "rim",
+  ]);
+
+  function extractSizeSignature(text) {
+    const str = String(text || "");
+    const rawMatches = [];
+    const sizes = [];
+
+    // 1. Стандартный шинный размер: 205/55 R16, 205/55R16, 205/55/16, 315/80 R22.5, 205/55 ZR17
+    const tireRegex =
+      /(?:^|[^\d])(\d{3})\s*[\/\\xх×-]\s*(\d{2,3})\s*(?:z?r|\/|-|\s+)?\s*r?\s*(\d{2}(?:[.,]\d)?)(?:\s*c)?(?=$|[^\d])/gi;
+    let m;
+    while ((m = tireRegex.exec(str)) !== null) {
+      const w = parseInt(m[1], 10);
+      const p = parseInt(m[2], 10);
+      const d = String(m[3]).replace(",", ".");
+      const dNum = parseFloat(d);
+      if (w >= 115 && w <= 455 && p >= 25 && p <= 100 && dNum >= 10 && dNum <= 30) {
+        sizes.push(`${w}/${p}r${d}`);
+        rawMatches.push(m[0]);
+      }
+    }
+
+    // 2. Полнопрофильные / грузовые шины без высоты профиля: 185 R14C, 11R22.5, 10.00R20, 7.50 R16
+    if (sizes.length === 0) {
+      const fullProfRegex =
+        /(?:^|[^\d])(\d{1,3}(?:[.,]\d{1,2})?)\s*r\s*(\d{2}(?:[.,]\d)?)(?:\s*c)?(?=$|[^\d])/gi;
+      while ((m = fullProfRegex.exec(str)) !== null) {
+        const wRaw = String(m[1]).replace(",", ".");
+        const d = String(m[2]).replace(",", ".");
+        const dNum = parseFloat(d);
+        if (dNum >= 12 && dNum <= 30) {
+          sizes.push(`${wRaw}r${d}`);
+          rawMatches.push(m[0]);
+        }
+      }
+    }
+
+    // 3. Размеры дисков: 6.5x16 / 7Jx17 + сверловка 5x114.3
+    if (sizes.length === 0) {
+      const rimDimRegex =
+        /(?:^|[^\d])(\d{1,2}(?:[.,]\d{1,2})?)\s*j?\s*[xх×*]\s*(\d{2})(?=$|[^\d])/gi;
+      const pcdRegex =
+        /(?:^|[^\d])([4568])\s*[xх×*]\s*(\d{2,3}(?:[.,]\d)?)(?=$|[^\d])/gi;
+      let rimDim = "";
+      let pcd = "";
+      while ((m = rimDimRegex.exec(str)) !== null) {
+        const wNum = parseFloat(String(m[1]).replace(",", "."));
+        const dNum = parseInt(m[2], 10);
+        if (wNum >= 4 && wNum <= 14 && dNum >= 12 && dNum <= 26) {
+          rimDim = `${wNum}x${dNum}`;
+          rawMatches.push(m[0]);
+          break;
+        }
+      }
+      while ((m = pcdRegex.exec(str)) !== null) {
+        const bolts = parseInt(m[1], 10);
+        const dia = parseFloat(String(m[2]).replace(",", "."));
+        if (dia >= 98 && dia <= 205) {
+          pcd = `${bolts}x${dia}`;
+          rawMatches.push(m[0]);
+          break;
+        }
+      }
+      if (rimDim || pcd) {
+        sizes.push([rimDim, pcd].filter(Boolean).join("|"));
+      }
+    }
+
+    return {
+      primary: sizes[0] || "",
+      all: sizes,
+      rawMatches: rawMatches,
+    };
+  }
+
+  function compactAlphaNum(text) {
+    return String(text || "")
+      .toLowerCase()
+      .replace(/ё/g, "е")
+      .replace(/[^a-zа-я0-9]/gi, "");
+  }
+
+  function stripSizeMatches(text, rawMatches) {
+    let out = String(text || "");
+    if (Array.isArray(rawMatches)) {
+      rawMatches.forEach((rm) => {
+        if (rm) out = out.split(rm).join(" ");
+      });
+    }
+    return out;
+  }
+
+  function tokenizeCore(text) {
+    const raw = String(text || "")
+      .toLowerCase()
+      .replace(/ё/g, "е")
+      .replace(/[^a-zа-я0-9]+/gi, " ")
+      .trim();
+    if (!raw) return [];
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    const filtered = tokens.filter((tok) => !GENERIC_STOP_WORDS.has(tok));
+    return filtered.length > 0 ? filtered : tokens;
+  }
+
+  function buildNormalizedSignature(fullName, explicitBrand) {
+    const brandRaw = String(explicitBrand || "").trim();
+    const brandCompact = compactAlphaNum(brandRaw);
+    const combinedRaw = [brandRaw, String(fullName || "").trim()].filter(Boolean).join(" ");
+    const sizeInfo = extractSizeSignature(combinedRaw);
+    const withoutSizeName = stripSizeMatches(fullName || "", sizeInfo.rawMatches);
+    const nameTokens = tokenizeCore(withoutSizeName);
+    const brandTokens = tokenizeCore(brandRaw);
+
+    // Полный набор токенов без дублей бренда
+    const allTokens = [];
+    const seen = new Set();
+    brandTokens.concat(nameTokens).forEach((tok) => {
+      if (!seen.has(tok)) {
+        seen.add(tok);
+        allTokens.push(tok);
+      }
+    });
+
+    // Склейка бренд + модель без пробелов/дефисов (без повторного префикса бренда)
+    const nameCompactNoSize = compactAlphaNum(nameTokens.join(""));
+    const fullCompactNoSize =
+      brandCompact && !nameCompactNoSize.includes(brandCompact)
+        ? brandCompact + nameCompactNoSize
+        : nameCompactNoSize || brandCompact;
+
+    // Модель без бренда (для проверки при разном порядке слов)
+    let modelOnlyCompact = nameCompactNoSize;
+    if (brandCompact && modelOnlyCompact.includes(brandCompact)) {
+      modelOnlyCompact = modelOnlyCompact.replace(brandCompact, "");
+    }
+    const modelTokens = nameTokens.filter(
+      (tok) => !brandTokens.includes(tok),
+    );
+
+    return {
+      brandCompact: brandCompact,
+      sizePrimary: sizeInfo.primary,
+      fullCompactNoSize: fullCompactNoSize,
+      modelOnlyCompact: modelOnlyCompact,
+      allTokens: allTokens,
+      modelTokens: modelTokens.length > 0 ? modelTokens : nameTokens,
+    };
+  }
+
+  function checkCabinetSkuConflict(dbItem, cabinetId, newSku, allCabIds, primaryCabId) {
+    const parsed =
+      dbItem.kaspi_sku_parsed && typeof dbItem.kaspi_sku_parsed === "object"
+        ? dbItem.kaspi_sku_parsed
+        : typeof window.parseKaspiSkuCell === "function"
+          ? window.parseKaspiSkuCell(dbItem.kaspi_sku)
+          : { defaultSku: String(dbItem.kaspi_sku || "").trim(), byCabinet: {}, allSkus: [] };
+
+    const normNew = normSkuKey(newSku);
+    const cab = String(cabinetId || "").trim();
+    const byCab = parsed.byCabinet || {};
+    const byCabKeys = Object.keys(byCab);
+
+    if (cab && byCab[cab]) {
+      if (normSkuKey(byCab[cab]) !== normNew) {
+        return { isConflict: true, existingSku: String(byCab[cab]).trim() };
+      }
+      return { isConflict: false, existingSku: "" };
+    }
+
+    if (byCabKeys.length === 0 && parsed.defaultSku) {
+      if (normSkuKey(parsed.defaultSku) !== normNew) {
+        // Конфликт при единственном кабинете ИЛИ при совпадении с первым/основным кабинетом
+        const isSingleCabinet = !Array.isArray(allCabIds) || allCabIds.length <= 1;
+        if (isSingleCabinet || !cab || cab === String(primaryCabId || "")) {
+          return { isConflict: true, existingSku: String(parsed.defaultSku).trim() };
+        }
+      }
+    }
+
+    return { isConflict: false, existingSku: "" };
+  }
+
+  function isRowActiveForSale(rawRow) {
+    const st = window.kaspiPriceImportState;
+    if (!st.hasPPCols || !rawRow.ppMap) return true;
+    if (st.cabinetPPCol && rawRow.ppMap[st.cabinetPPCol]) {
+      return Boolean(rawRow.ppMap[st.cabinetPPCol].isYes);
+    }
+    return Boolean(rawRow.isActiveAny);
+  }
+
+  function reconcileKaspiPriceRows() {
+    const st = window.kaspiPriceImportState;
+    const cabinetId = String(st.selectedCabinetId || "1").trim();
+    const activeAccounts = st.accounts.filter(
+      (a) => String(a.status || "").trim().toLowerCase() === "active",
+    );
+    const effectiveAccounts = activeAccounts.length > 0 ? activeAccounts : st.accounts;
+    const allCabIds = effectiveAccounts
+      .map((a) => String(a.cabinet_id || "").trim())
+      .filter(Boolean);
+    const primaryCabId = allCabIds[0] || "1";
+
+    // Индексируем каталог POS
+    const dbPrepared = (st.items || []).map((item) => {
+      const parsedSku =
+        item.kaspi_sku_parsed && typeof item.kaspi_sku_parsed === "object"
+          ? item.kaspi_sku_parsed
+          : typeof window.parseKaspiSkuCell === "function"
+            ? window.parseKaspiSkuCell(item.kaspi_sku)
+            : { defaultSku: String(item.kaspi_sku || "").trim(), byCabinet: {}, allSkus: [] };
+
+      return {
+        item: item,
+        normId: normSkuKey(item.item_id),
+        normBarcode: normSkuKey(item.barcode),
+        parsedSku: parsedSku,
+        sig: buildNormalizedSignature(item.name, item.brand),
+      };
+    });
+
+    const byBarcodeMap = new Map();
+    const byItemIdMap = new Map();
+    dbPrepared.forEach((entry) => {
+      if (entry.normBarcode && !byBarcodeMap.has(entry.normBarcode)) {
+        byBarcodeMap.set(entry.normBarcode, entry);
+      }
+      if (entry.normId && !byItemIdMap.has(entry.normId)) {
+        byItemIdMap.set(entry.normId, entry);
+      }
+    });
+
+    const claimedItemIds = new Set();
+
+    st.reconciled = (st.rawRows || []).map((row, idx) => {
+      const normSku = normSkuKey(row.sku);
+      const rowSig = buildNormalizedSignature(row.model, row.brand);
+      const uid = `kpi_${idx}_${normSku}`;
+
+      // 1. ПРИОРИТЕТ 1: Уже привязан к этому кабинету
+      let alreadyLinkedEntry = null;
+      for (let i = 0; i < dbPrepared.length; i++) {
+        const entry = dbPrepared[i];
+        const byCab = entry.parsedSku.byCabinet || {};
+        const cabSku = byCab[cabinetId];
+        if (cabSku && normSkuKey(cabSku) === normSku) {
+          alreadyLinkedEntry = entry;
+          break;
+        }
+        if (
+          !cabSku &&
+          entry.parsedSku.defaultSku &&
+          normSkuKey(entry.parsedSku.defaultSku) === normSku
+        ) {
+          alreadyLinkedEntry = entry;
+          break;
+        }
+      }
+
+      if (alreadyLinkedEntry) {
+        claimedItemIds.add(alreadyLinkedEntry.normId);
+        return {
+          uid: uid,
+          row: row,
+          tab: "found",
+          status: "already_linked",
+          matchedItem: alreadyLinkedEntry.item,
+          conflictSku: "",
+          checked: false,
+          locked: true,
+        };
+      }
+
+      // 2. ПРИОРИТЕТ 2: Точное совпадение (barcode === sku, item_id === sku, или 100% нормализованные токены)
+      let exactEntry = null;
+      if (normSku && byBarcodeMap.has(normSku)) {
+        exactEntry = byBarcodeMap.get(normSku);
+      } else if (normSku && byItemIdMap.has(normSku)) {
+        exactEntry = byItemIdMap.get(normSku);
+      }
+
+      if (!exactEntry && rowSig.fullCompactNoSize) {
+        for (let i = 0; i < dbPrepared.length; i++) {
+          const entry = dbPrepared[i];
+          const dbSig = entry.sig;
+
+          // Защита размеров: если оба размера распознаны и различаются — НИКОГДА не связывать!
+          if (rowSig.sizePrimary && dbSig.sizePrimary && rowSig.sizePrimary !== dbSig.sizePrimary) {
+            continue;
+          }
+          // Если у одного есть размер шины/диска, а у другого вообще нет — не считаем 100% точным
+          if ((rowSig.sizePrimary && !dbSig.sizePrimary) || (!rowSig.sizePrimary && dbSig.sizePrimary)) {
+            continue;
+          }
+
+          // Вариант А: полная склейка бренд+модель 100% совпадает (Ecogreen66 == Ecogreen 66)
+          if (
+            dbSig.fullCompactNoSize &&
+            rowSig.fullCompactNoSize === dbSig.fullCompactNoSize
+          ) {
+            exactEntry = entry;
+            break;
+          }
+
+          // Вариант Б: бренд совпадает (или содержится в названии БД) + модель без пробелов/дефисов 100% совпадает
+          const brandMatched =
+            rowSig.brandCompact &&
+            rowSig.brandCompact.length >= 2 &&
+            (dbSig.brandCompact === rowSig.brandCompact ||
+              dbSig.fullCompactNoSize.includes(rowSig.brandCompact));
+
+          if (brandMatched) {
+            const dbModelClean = dbSig.fullCompactNoSize.replace(rowSig.brandCompact, "");
+            const rowModelClean = rowSig.modelOnlyCompact || rowSig.fullCompactNoSize.replace(rowSig.brandCompact, "");
+            if (dbModelClean && rowModelClean && dbModelClean === rowModelClean) {
+              exactEntry = entry;
+              break;
+            }
+          }
+
+          // Вариант В: 100% совпадение отсортированных токенов (при разном порядке слов)
+          if (
+            rowSig.allTokens.length >= 2 &&
+            rowSig.allTokens.length === dbSig.allTokens.length
+          ) {
+            const aSorted = rowSig.allTokens.slice().sort().join("|");
+            const bSorted = dbSig.allTokens.slice().sort().join("|");
+            if (aSorted === bSorted) {
+              exactEntry = entry;
+              break;
+            }
+          }
+        }
+      }
+
+      if (exactEntry) {
+        const conflict = checkCabinetSkuConflict(
+          exactEntry.item,
+          cabinetId,
+          row.sku,
+          allCabIds,
+          primaryCabId,
+        );
+        if (conflict.isConflict) {
+          return {
+            uid: uid,
+            row: row,
+            tab: "similar",
+            status: "conflict",
+            matchedItem: exactEntry.item,
+            conflictSku: conflict.existingSku,
+            checked: false,
+            locked: false,
+          };
+        }
+        if (claimedItemIds.has(exactEntry.normId)) {
+          return {
+            uid: uid,
+            row: row,
+            tab: "similar",
+            status: "dup_target",
+            matchedItem: exactEntry.item,
+            conflictSku: "",
+            checked: false,
+            locked: false,
+          };
+        }
+        claimedItemIds.add(exactEntry.normId);
+        return {
+          uid: uid,
+          row: row,
+          tab: "found",
+          status: "exact",
+          matchedItem: exactEntry.item,
+          conflictSku: "",
+          checked: true,
+          locked: false,
+        };
+      }
+
+      // 3. ПРИОРИТЕТ 3: Похожие / Конфликты (нечёткое совпадение с жёсткой защитой размеров)
+      let bestCandidate = null;
+      let bestScore = 0;
+
+      for (let i = 0; i < dbPrepared.length; i++) {
+        const entry = dbPrepared[i];
+        const dbSig = entry.sig;
+
+        // СТРОГАЯ ЗАЩИТА РАЗМЕРОВ: разные размеры НИКОГДА не связывать!
+        if (rowSig.sizePrimary && dbSig.sizePrimary && rowSig.sizePrimary !== dbSig.sizePrimary) {
+          continue;
+        }
+
+        const sizeMatched = Boolean(
+          rowSig.sizePrimary &&
+            dbSig.sizePrimary &&
+            rowSig.sizePrimary === dbSig.sizePrimary,
+        );
+        const oneSidedSize = Boolean(
+          (rowSig.sizePrimary && !dbSig.sizePrimary) ||
+            (!rowSig.sizePrimary && dbSig.sizePrimary),
+        );
+
+        const brandMatched = Boolean(
+          rowSig.brandCompact &&
+            rowSig.brandCompact.length >= 2 &&
+            (dbSig.brandCompact === rowSig.brandCompact ||
+              dbSig.fullCompactNoSize.includes(rowSig.brandCompact)),
+        );
+
+        // Считаем пересечение токенов модели
+        const dbTokSet = new Set(dbSig.allTokens);
+        const rowModelToks = rowSig.modelTokens;
+        let commonModelToks = 0;
+        rowModelToks.forEach((t) => {
+          if (dbTokSet.has(t)) commonModelToks++;
+        });
+
+        const unionSize = new Set(rowSig.allTokens.concat(dbSig.allTokens)).size || 1;
+        let commonAllToks = 0;
+        rowSig.allTokens.forEach((t) => {
+          if (dbTokSet.has(t)) commonAllToks++;
+        });
+        const jaccard = commonAllToks / unionSize;
+
+        // Проверка вхождения склеенной модели (Ecogreen66 внутри Ecogreen66XL)
+        const rowMC = rowSig.modelOnlyCompact || rowSig.fullCompactNoSize;
+        const dbMC = dbSig.modelOnlyCompact || dbSig.fullCompactNoSize;
+        const compactSubMatch = Boolean(
+          rowMC.length >= 4 &&
+            dbMC.length >= 4 &&
+            (dbMC.includes(rowMC) || rowMC.includes(dbMC)),
+        );
+
+        let score = 0;
+        if (sizeMatched && brandMatched && (commonModelToks >= 1 || compactSubMatch)) {
+          score = 0.72 + Math.min(0.25, jaccard * 0.25) + (compactSubMatch ? 0.08 : 0);
+        } else if (sizeMatched && (compactSubMatch || jaccard >= 0.45)) {
+          score = 0.62 + Math.min(0.25, jaccard * 0.25);
+        } else if (!oneSidedSize && brandMatched && (compactSubMatch || jaccard >= 0.45)) {
+          score = 0.58 + Math.min(0.28, jaccard * 0.28);
+        } else if (!oneSidedSize && jaccard >= 0.6 && commonAllToks >= 2) {
+          score = 0.55 + Math.min(0.3, jaccard * 0.3);
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestCandidate = entry;
+        }
+      }
+
+      if (bestCandidate && bestScore >= 0.55) {
+        const conflict = checkCabinetSkuConflict(
+          bestCandidate.item,
+          cabinetId,
+          row.sku,
+          allCabIds,
+          primaryCabId,
+        );
+        return {
+          uid: uid,
+          row: row,
+          tab: "similar",
+          status: conflict.isConflict ? "conflict" : "similar",
+          matchedItem: bestCandidate.item,
+          conflictSku: conflict.existingSku,
+          checked: false,
+          locked: false,
+        };
+      }
+
+      // 4. ПРИОРИТЕТ 4: Нет в базе POS
+      return {
+        uid: uid,
+        row: row,
+        tab: "new",
+        status: "new",
+        matchedItem: null,
+        conflictSku: "",
+        checked: false,
+        locked: false,
+      };
+    });
+  }
+
+  function getActiveReconciledList() {
+    const st = window.kaspiPriceImportState;
+    if (!st.hideOutOfSale || !st.hasPPCols) return st.reconciled;
+    return st.reconciled.filter((rec) => isRowActiveForSale(rec.row));
+  }
+
+  function renderKaspiCabinetSelectors() {
+    const st = window.kaspiPriceImportState;
+    const sel1 = document.getElementById("kpiCabinetSelect");
+    const sel2 = document.getElementById("kpiCabinetSelectStep2");
+    const noteEl = document.getElementById("kpiCabinetInactiveNote");
+
+    const list =
+      st.accounts.length > 0
+        ? st.accounts
+        : [
+            {
+              cabinet_id: "1",
+              name: trKpi("kpi_cabinet_default"),
+              merchant_id: "",
+              store_id: "",
+              status: "active",
+            },
+          ];
+
+    [sel1, sel2].forEach((sel) => {
+      if (!sel) return;
+      sel.textContent = "";
+      list.forEach((acc) => {
+        const opt = document.createElement("option");
+        opt.value = String(acc.cabinet_id || "1");
+        opt.textContent = formatAccountOptionLabel(acc);
+        if (String(acc.status || "").trim().toLowerCase() !== "active") {
+          opt.style.color = "var(--text-muted)";
+        }
+        sel.appendChild(opt);
+      });
+      sel.value = String(st.selectedCabinetId || list[0].cabinet_id || "1");
+    });
+
+    const curAcc = getSelectedAccountObj();
+    if (noteEl) {
+      const isInactive =
+        curAcc && String(curAcc.status || "").trim().toLowerCase() !== "active";
+      noteEl.style.display = isInactive ? "block" : "none";
+    }
+  }
+
+  function renderKaspiCategorySelector() {
+    const st = window.kaspiPriceImportState;
+    const sel = document.getElementById("kpiDefaultCategorySelect");
+    const customInput = document.getElementById("kpiCustomCategoryInput");
+    if (!sel) return;
+
+    sel.textContent = "";
+    const cats = Array.isArray(st.categories) ? st.categories : [];
+    cats.forEach((cat) => {
+      const opt = document.createElement("option");
+      opt.value = cat;
+      opt.textContent = cat;
+      sel.appendChild(opt);
+    });
+
+    const customOpt = document.createElement("option");
+    customOpt.value = CUSTOM_CAT_SENTINEL;
+    customOpt.textContent = trKpi("kpi_new_cat_custom_opt");
+    sel.appendChild(customOpt);
+
+    if (cats.length > 0 && st.defaultNewCategory !== CUSTOM_CAT_SENTINEL) {
+      if (!st.defaultNewCategory || !cats.includes(st.defaultNewCategory)) {
+        st.defaultNewCategory = cats[0];
+      }
+      sel.value = st.defaultNewCategory;
+      if (customInput) customInput.style.display = "none";
+    } else {
+      st.defaultNewCategory = CUSTOM_CAT_SENTINEL;
+      sel.value = CUSTOM_CAT_SENTINEL;
+      if (customInput) {
+        customInput.style.display = "block";
+        customInput.value = st.customNewCategory || "";
+      }
+    }
+  }
+
+  function getResolvedNewItemCategory() {
+    const st = window.kaspiPriceImportState;
+    if (st.defaultNewCategory === CUSTOM_CAT_SENTINEL) {
+      const custom = String(st.customNewCategory || "").trim();
+      return custom || trKpi("kpi_no_category");
+    }
+    return String(st.defaultNewCategory || "").trim() || trKpi("kpi_no_category");
+  }
+
+  function setKpiModalStep(stepNum) {
+    const st = window.kaspiPriceImportState;
+    st.step = stepNum;
+    const s1 = document.getElementById("kpiStep1");
+    const s2 = document.getElementById("kpiStep2");
+    const s3 = document.getElementById("kpiStep3");
+    if (s1) s1.style.display = stepNum === 1 ? "flex" : "none";
+    if (s2) s2.style.display = stepNum === 2 ? "flex" : "none";
+    if (s3) s3.style.display = stepNum === 3 ? "flex" : "none";
+  }
+
+  function updateKpiSummaryAndTabsUI() {
+    const st = window.kaspiPriceImportState;
+    const activeList = getActiveReconciledList();
+    const hiddenOosCount = st.reconciled.length - activeList.length;
+
+    let foundCount = 0;
+    let similarCount = 0;
+    let newCount = 0;
+    let linkSelectedCount = 0;
+    let createSelectedCount = 0;
+
+    activeList.forEach((rec) => {
+      if (rec.tab === "found") {
+        foundCount++;
+        if (rec.checked && !rec.locked && rec.matchedItem) linkSelectedCount++;
+      } else if (rec.tab === "similar") {
+        similarCount++;
+        if (rec.checked && !rec.locked && rec.matchedItem) linkSelectedCount++;
+      } else {
+        newCount++;
+        if (rec.checked) createSelectedCount++;
+      }
+    });
+
+    const tabFound = document.getElementById("kpiTabFound");
+    const tabSimilar = document.getElementById("kpiTabSimilar");
+    const tabNew = document.getElementById("kpiTabNew");
+
+    if (tabFound) {
+      tabFound.textContent = "✅ " + trKpi("kpi_tab_found", { count: foundCount });
+      tabFound.classList.toggle("is-active", st.activeTab === "found");
+      tabFound.setAttribute("aria-selected", st.activeTab === "found" ? "true" : "false");
+    }
+    if (tabSimilar) {
+      tabSimilar.textContent = "⚠️ " + trKpi("kpi_tab_similar", { count: similarCount });
+      tabSimilar.classList.toggle("is-active", st.activeTab === "similar");
+      tabSimilar.setAttribute("aria-selected", st.activeTab === "similar" ? "true" : "false");
+    }
+    if (tabNew) {
+      tabNew.textContent = "🆕 " + trKpi("kpi_tab_new", { count: newCount });
+      tabNew.classList.toggle("is-active", st.activeTab === "new");
+      tabNew.setAttribute("aria-selected", st.activeTab === "new" ? "true" : "false");
+    }
+
+    const newToolbar = document.getElementById("kpiNewTabToolbar");
+    if (newToolbar) {
+      newToolbar.style.display = st.activeTab === "new" ? "flex" : "none";
+    }
+
+    const oosWrap = document.getElementById("kpiHideOosWrap");
+    const oosLabel = document.getElementById("kpiHideOosLabel");
+    const oosToggle = document.getElementById("kpiHideOosToggle");
+    const oosBadge = document.getElementById("kpiOosHiddenCount");
+    if (oosWrap) {
+      oosWrap.style.display = st.hasPPCols ? "flex" : "none";
+    }
+    if (oosLabel) {
+      oosLabel.textContent = st.cabinetPPCol
+        ? trKpi("kpi_hide_oos_pp_label", { pp: st.cabinetPPCol })
+        : trKpi("kpi_hide_oos_label");
+    }
+    if (oosToggle) {
+      oosToggle.checked = Boolean(st.hideOutOfSale);
+    }
+    if (oosBadge) {
+      oosBadge.textContent =
+        st.hideOutOfSale && hiddenOosCount > 0
+          ? trKpi("kpi_oos_hidden_note", { count: hiddenOosCount })
+          : "";
+    }
+
+    const summaryEl = document.getElementById("kpiSummaryCounts");
+    if (summaryEl) {
+      summaryEl.textContent = trKpi("kpi_summary_counts", {
+        link: linkSelectedCount,
+        create: createSelectedCount,
+      });
+    }
+
+    const applyBtn = document.getElementById("kpiApplyBtn");
+    if (applyBtn) {
+      applyBtn.disabled = linkSelectedCount + createSelectedCount === 0;
+    }
+  }
+
+  function matchesKpiSearch(rec, qLower) {
+    if (!qLower) return true;
+    const fields = [
+      rec.row.sku,
+      rec.row.model,
+      rec.row.brand,
+      rec.matchedItem ? rec.matchedItem.name : "",
+      rec.matchedItem ? rec.matchedItem.item_id : "",
+      rec.matchedItem ? rec.matchedItem.barcode : "",
+    ];
+    for (let i = 0; i < fields.length; i++) {
+      if (String(fields[i] || "").toLowerCase().includes(qLower)) return true;
+    }
+    return false;
+  }
+
+  function buildSaleStatusBadge(rawRow) {
+    const st = window.kaspiPriceImportState;
+    if (!st.hasPPCols) return null;
+    const active = isRowActiveForSale(rawRow);
+    const badge = document.createElement("span");
+    badge.className = active
+      ? "kpi-badge kpi-badge--sale-on"
+      : "kpi-badge kpi-badge--sale-off";
+    const prefix = st.cabinetPPCol ? `${st.cabinetPPCol}: ` : "";
+    badge.textContent =
+      prefix + (active ? trKpi("kpi_sale_status_on") : trKpi("kpi_sale_status_off"));
+    return badge;
+  }
+
+  function buildKaspiMetaRow(rawRow) {
+    const meta = document.createElement("div");
+    meta.className = "kpi-row-meta";
+
+    const skuB = document.createElement("span");
+    skuB.className = "kpi-badge kpi-badge--sku";
+    skuB.textContent = `SKU: ${rawRow.sku}`;
+    meta.appendChild(skuB);
+
+    if (rawRow.brand) {
+      const brSpan = document.createElement("span");
+      brSpan.textContent = rawRow.brand;
+      meta.appendChild(brSpan);
+    }
+
+    if (rawRow.price > 0) {
+      const prB = document.createElement("span");
+      prB.className = "kpi-badge kpi-badge--price";
+      prB.textContent = `${Number(rawRow.price).toLocaleString("ru-RU")} ₸`;
+      meta.appendChild(prB);
+    }
+
+    const saleB = buildSaleStatusBadge(rawRow);
+    if (saleB) meta.appendChild(saleB);
+
+    return meta;
+  }
+
+  function buildPosItemBox(dbItem) {
+    const box = document.createElement("div");
+    box.className = "kpi-pair-box";
+
+    const lbl = document.createElement("div");
+    lbl.className = "kpi-pair-label";
+    lbl.textContent = trKpi("kpi_row_pos_label");
+    box.appendChild(lbl);
+
+    const nm = document.createElement("div");
+    nm.className = "kpi-pair-name";
+    nm.textContent = String(dbItem.name || "");
+    box.appendChild(nm);
+
+    const meta = document.createElement("div");
+    meta.className = "kpi-row-meta";
+    const parts = [];
+    if (dbItem.item_id) parts.push(`ID: ${dbItem.item_id}`);
+    if (dbItem.barcode && dbItem.barcode !== dbItem.item_id) {
+      parts.push(`EAN: ${dbItem.barcode}`);
+    }
+    parts.push(
+      trKpi("kpi_picker_qty", {
+        qty: (Number(dbItem.current_qty) || 0).toLocaleString("ru-RU"),
+      }),
+    );
+    if (Number(dbItem.price) > 0) {
+      parts.push(`${Number(dbItem.price).toLocaleString("ru-RU")} ₸`);
+    }
+    meta.textContent = parts.join(" · ");
+    box.appendChild(meta);
+
+    return box;
+  }
+
+  function renderKaspiPriceCardsList() {
+    const st = window.kaspiPriceImportState;
+    const container = document.getElementById("kpiCardsList");
+    if (!container) return;
+
+    container.textContent = "";
+    const qLower = String(st.searchQuery || "").trim().toLowerCase();
+    const activeList = getActiveReconciledList();
+    const visible = activeList.filter(
+      (rec) => rec.tab === st.activeTab && matchesKpiSearch(rec, qLower),
+    );
+
+    if (visible.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "kpi-empty-state";
+      empty.textContent = trKpi("kpi_empty_tab");
+      container.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+
+    visible.forEach((rec) => {
+      const card = document.createElement("div");
+      card.className = "kpi-row-card";
+      if (rec.locked) card.classList.add("is-locked");
+      else if (rec.checked) card.classList.add("is-checked");
+      if (rec.status === "conflict") card.classList.add("is-conflict");
+
+      if (rec.tab === "found") {
+        const top = document.createElement("div");
+        top.className = "kpi-row-top";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "kpi-row-check";
+        cb.checked = Boolean(rec.checked);
+        cb.disabled = Boolean(rec.locked);
+        cb.addEventListener("change", () => {
+          rec.checked = Boolean(cb.checked);
+          card.classList.toggle("is-checked", rec.checked);
+          updateKpiSummaryAndTabsUI();
+        });
+        top.appendChild(cb);
+
+        const body = document.createElement("div");
+        body.className = "kpi-row-body";
+
+        const titleRow = document.createElement("div");
+        titleRow.className = "kpi-row-title";
+        titleRow.textContent = rec.row.model;
+        body.appendChild(titleRow);
+
+        const metaRow = buildKaspiMetaRow(rec.row);
+        const stBadge = document.createElement("span");
+        if (rec.status === "already_linked") {
+          stBadge.className = "kpi-badge kpi-badge--linked";
+          stBadge.textContent = trKpi("kpi_badge_already_linked");
+        } else if (rec.status === "manual") {
+          stBadge.className = "kpi-badge kpi-badge--ok";
+          stBadge.textContent = trKpi("kpi_badge_manual");
+        } else {
+          stBadge.className = "kpi-badge kpi-badge--ok";
+          stBadge.textContent = trKpi("kpi_badge_exact");
+        }
+        metaRow.appendChild(stBadge);
+        body.appendChild(metaRow);
+
+        top.appendChild(body);
+        card.appendChild(top);
+
+        if (rec.matchedItem) {
+          card.appendChild(buildPosItemBox(rec.matchedItem));
+        }
+
+        if (!rec.locked) {
+          const actions = document.createElement("div");
+          actions.className = "kpi-card-actions";
+          const pickBtn = document.createElement("button");
+          pickBtn.type = "button";
+          pickBtn.className = "kpi-mini-btn";
+          pickBtn.textContent = trKpi("kpi_action_pick_other");
+          pickBtn.addEventListener("click", () => window.openKaspiItemPicker(rec.uid));
+          actions.appendChild(pickBtn);
+          card.appendChild(actions);
+        }
+      } else if (rec.tab === "similar") {
+        // Блок Прайс Kaspi
+        const kaspiBox = document.createElement("div");
+        kaspiBox.className = "kpi-pair-box";
+
+        const kLbl = document.createElement("div");
+        kLbl.className = "kpi-pair-label";
+        kLbl.textContent = trKpi("kpi_row_kaspi_label");
+        kaspiBox.appendChild(kLbl);
+
+        const kName = document.createElement("div");
+        kName.className = "kpi-pair-name";
+        kName.textContent = rec.row.model;
+        kaspiBox.appendChild(kName);
+
+        const kMeta = buildKaspiMetaRow(rec.row);
+        const warnBadge = document.createElement("span");
+        warnBadge.className = "kpi-badge kpi-badge--warn";
+        if (rec.status === "conflict") {
+          warnBadge.textContent = trKpi("kpi_badge_conflict", {
+            sku: rec.conflictSku || "",
+          });
+        } else if (rec.status === "dup_target") {
+          warnBadge.textContent = trKpi("kpi_badge_dup_target");
+        } else {
+          warnBadge.textContent = trKpi("kpi_badge_similar");
+        }
+        kMeta.appendChild(warnBadge);
+        kaspiBox.appendChild(kMeta);
+        card.appendChild(kaspiBox);
+
+        // Блок Предложенный товар из базы
+        if (rec.matchedItem) {
+          card.appendChild(buildPosItemBox(rec.matchedItem));
+        }
+
+        // Действия: Подтвердить / Выбрать другой / В новые
+        const actions = document.createElement("div");
+        actions.className = "kpi-card-actions";
+
+        const confirmLbl = document.createElement("label");
+        confirmLbl.className = "kpi-confirm-label";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "kpi-row-check";
+        cb.checked = Boolean(rec.checked);
+        cb.disabled = !rec.matchedItem;
+        cb.addEventListener("change", () => {
+          rec.checked = Boolean(cb.checked);
+          card.classList.toggle("is-checked", rec.checked);
+          updateKpiSummaryAndTabsUI();
+        });
+        const cbSpan = document.createElement("span");
+        cbSpan.textContent = trKpi("kpi_action_confirm");
+        confirmLbl.appendChild(cb);
+        confirmLbl.appendChild(cbSpan);
+        actions.appendChild(confirmLbl);
+
+        const pickBtn = document.createElement("button");
+        pickBtn.type = "button";
+        pickBtn.className = "kpi-mini-btn kpi-mini-btn--accent";
+        pickBtn.textContent = trKpi("kpi_action_pick_other");
+        pickBtn.addEventListener("click", () => window.openKaspiItemPicker(rec.uid));
+        actions.appendChild(pickBtn);
+
+        const toNewBtn = document.createElement("button");
+        toNewBtn.type = "button";
+        toNewBtn.className = "kpi-mini-btn";
+        toNewBtn.textContent = trKpi("kpi_action_to_new");
+        toNewBtn.addEventListener("click", () => {
+          rec.tab = "new";
+          rec.status = "new";
+          rec.matchedItem = null;
+          rec.conflictSku = "";
+          rec.checked = false;
+          renderKaspiPriceImportStep2();
+        });
+        actions.appendChild(toNewBtn);
+
+        card.appendChild(actions);
+      } else {
+        // Вкладка «Нет в базе»
+        const top = document.createElement("div");
+        top.className = "kpi-row-top";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "kpi-row-check";
+        cb.checked = Boolean(rec.checked);
+        cb.addEventListener("change", () => {
+          rec.checked = Boolean(cb.checked);
+          card.classList.toggle("is-checked", rec.checked);
+          updateKpiSummaryAndTabsUI();
+        });
+        top.appendChild(cb);
+
+        const body = document.createElement("div");
+        body.className = "kpi-row-body";
+
+        const titleRow = document.createElement("div");
+        titleRow.className = "kpi-row-title";
+        titleRow.textContent = rec.row.model;
+        body.appendChild(titleRow);
+
+        body.appendChild(buildKaspiMetaRow(rec.row));
+        top.appendChild(body);
+        card.appendChild(top);
+
+        const actions = document.createElement("div");
+        actions.className = "kpi-card-actions";
+        const linkBtn = document.createElement("button");
+        linkBtn.type = "button";
+        linkBtn.className = "kpi-mini-btn kpi-mini-btn--accent";
+        linkBtn.textContent = trKpi("kpi_action_link_existing");
+        linkBtn.addEventListener("click", () => window.openKaspiItemPicker(rec.uid));
+        actions.appendChild(linkBtn);
+        card.appendChild(actions);
+      }
+
+      frag.appendChild(card);
+    });
+
+    container.appendChild(frag);
+  }
+
+  function renderKaspiPriceImportStep2() {
+    const st = window.kaspiPriceImportState;
+    const metaEl = document.getElementById("kpiFileMetaLine");
+    if (metaEl) {
+      metaEl.textContent = trKpi("kpi_file_info", {
+        file: st.fileName,
+        count: st.rawRows.length,
+      });
+    }
+    renderKaspiCabinetSelectors();
+    renderKaspiCategorySelector();
+    updateKpiSummaryAndTabsUI();
+    renderKaspiPriceCardsList();
+  }
+
+  async function loadKaspiPriceImportDataFromBackend() {
+    const st = window.kaspiPriceImportState;
+    if (typeof window.showLoading === "function") {
+      window.showLoading(trKpi("kpi_loading_data"), "kpi_loading_data");
+    }
+
+    try {
+      const url =
+        typeof APPS_SCRIPT_URL !== "undefined"
+          ? APPS_SCRIPT_URL
+          : window.APPS_SCRIPT_URL;
+      const res = await window.smartFetch(url, {
+        action: "getKaspiPriceImportDataBackend",
+        api_key: CLIENT_API_KEY,
+      });
+
+      if (res && res.error === "AUTH_EXPIRED") {
+        if (typeof window.handleAuthExpired === "function") {
+          window.handleAuthExpired(res.message);
+        }
+        return false;
+      }
+      if (!res || !res.success) {
+        throw new Error((res && (res.error || res.message)) || trKpi("err_server"));
+      }
+
+      st.accounts = Array.isArray(res.accounts) ? res.accounts : [];
+      st.categories = Array.isArray(res.categories) ? res.categories : [];
+      st.items = Array.isArray(res.items) ? res.items : [];
+
+      // Автовыбор кабинета: 1 активный -> автовыбор; несколько -> первый активный; все неактивны -> первый; пусто -> "1"
+      const activeAccs = st.accounts.filter(
+        (a) => String(a.status || "").trim().toLowerCase() === "active",
+      );
+      if (activeAccs.length >= 1) {
+        st.selectedCabinetId = String(activeAccs[0].cabinet_id || "1");
+      } else if (st.accounts.length >= 1) {
+        st.selectedCabinetId = String(st.accounts[0].cabinet_id || "1");
+      } else {
+        st.selectedCabinetId = "1";
+      }
+
+      return true;
+    } catch (e) {
+      console.error("Ошибка загрузки getKaspiPriceImportDataBackend:", e);
+      await window.showKaspiNotice(trKpi("kpi_load_error") + (e.message || ""), {
+        type: "error",
+      });
+      return false;
+    } finally {
+      if (typeof window.hideLoading === "function") window.hideLoading();
+    }
+  }
+
+  async function refreshExportModalSilently() {
+    try {
+      const url =
+        typeof APPS_SCRIPT_URL !== "undefined"
+          ? APPS_SCRIPT_URL
+          : window.APPS_SCRIPT_URL;
+      const res = await window.smartFetch(url, {
+        action: "getPendingExportsBackend",
+        api_key: CLIENT_API_KEY,
+      });
+      if (res && res.success && window.exportModalState) {
+        window.exportModalState.pendingBatches = Array.isArray(res.pendingBatches)
+          ? res.pendingBatches
+          : [];
+        window.exportModalState.exportedBatches = Array.isArray(res.exportedBatches)
+          ? res.exportedBatches
+          : [];
+        window.exportModalState.templatesSummary = Array.isArray(res.templatesSummary)
+          ? res.templatesSummary
+          : [];
+        window.exportModalState.kaspiAccounts = Array.isArray(res.kaspiAccounts)
+          ? res.kaspiAccounts
+          : [];
+        if (typeof window.renderExportModalView === "function") {
+          window.renderExportModalView();
+        }
+      }
+    } catch (e) {
+      console.warn("Тихое обновление #export-modal не удалось:", e);
+    }
+  }
+
+  // --- Публичные обработчики модалки ---
+
+  window.openKaspiPriceImportModal = async function () {
+    const st = window.kaspiPriceImportState;
+    st.fileName = "";
+    st.rawRows = [];
+    st.ppColumns = [];
+    st.hasPPCols = false;
+    st.cabinetPPCol = "";
+    st.hideOutOfSale = false;
+    st.activeTab = "found";
+    st.searchQuery = "";
+    st.reconciled = [];
+    st.pickerRowUid = null;
+    st.lastSyncResult = null;
+    st.didMutateCatalog = false;
+    st.didMutateExportList = false;
+
+    const modal = document.getElementById("kaspi-price-import-modal");
+    const errBox = document.getElementById("kpiStep1Error");
+    const fileInput = document.getElementById("kpiFileInput");
+    const searchInput = document.getElementById("kpiSearchInput");
+    if (errBox) {
+      errBox.style.display = "none";
+      errBox.textContent = "";
+    }
+    if (fileInput) fileInput.value = "";
+    if (searchInput) searchInput.value = "";
+
+    setKpiModalStep(1);
+    if (modal) modal.style.display = "flex";
+
+    const ok = await loadKaspiPriceImportDataFromBackend();
+    if (!ok) {
+      if (modal) modal.style.display = "none";
+      return;
+    }
+
+    renderKaspiCabinetSelectors();
+    renderKaspiCategorySelector();
+    if (typeof applyLanguage === "function" && typeof currentLang !== "undefined") {
+      applyLanguage(currentLang);
+    }
+  };
+
+  window.closeKaspiPriceImportModal = function () {
+    const st = window.kaspiPriceImportState;
+    const modal = document.getElementById("kaspi-price-import-modal");
+    const picker = document.getElementById("kpiItemPickerOverlay");
+    if (picker) picker.style.display = "none";
+    if (modal) modal.style.display = "none";
+
+    if (st.didMutateCatalog) {
+      st.didMutateCatalog = false;
+      if (typeof window.refreshPosData === "function") {
+        window.refreshPosData(true, false);
+      } else if (typeof window.load === "function") {
+        window.load(false);
+      }
+    }
+  };
+
+  window.resetKaspiPriceImportToStep1 = async function () {
+    const st = window.kaspiPriceImportState;
+    const fileInput = document.getElementById("kpiFileInput");
+    const errBox = document.getElementById("kpiStep1Error");
+    if (fileInput) fileInput.value = "";
+    if (errBox) {
+      errBox.style.display = "none";
+      errBox.textContent = "";
+    }
+
+    st.fileName = "";
+    st.rawRows = [];
+    st.ppColumns = [];
+    st.hasPPCols = false;
+    st.cabinetPPCol = "";
+    st.reconciled = [];
+    st.searchQuery = "";
+    const searchInput = document.getElementById("kpiSearchInput");
+    if (searchInput) searchInput.value = "";
+
+    setKpiModalStep(1);
+    await loadKaspiPriceImportDataFromBackend();
+    renderKaspiCabinetSelectors();
+    renderKaspiCategorySelector();
+  };
+
+  window.onKaspiPriceCabinetChange = function (forcedVal) {
+    const st = window.kaspiPriceImportState;
+    const sel1 = document.getElementById("kpiCabinetSelect");
+    const nextCab =
+      forcedVal !== undefined && forcedVal !== null
+        ? String(forcedVal)
+        : sel1
+          ? String(sel1.value || "1")
+          : "1";
+    st.selectedCabinetId = nextCab;
+    st.cabinetPPCol = detectCabinetPPCol(getSelectedAccountObj(), st.ppColumns);
+    renderKaspiCabinetSelectors();
+
+    if (st.rawRows.length > 0 && st.step === 2) {
+      reconcileKaspiPriceRows();
+      renderKaspiPriceImportStep2();
+    }
+  };
+
+  window.handleKaspiPriceFileUpload = async function (event) {
+    const input = event && event.target ? event.target : document.getElementById("kpiFileInput");
+    const file = input && input.files ? input.files[0] : null;
+    if (!file) return;
+
+    const st = window.kaspiPriceImportState;
+    const errBox = document.getElementById("kpiStep1Error");
+    const showStep1Err = async (msg) => {
+      if (errBox && st.step === 1) {
+        errBox.textContent = msg;
+        errBox.style.display = "block";
+      }
+      await window.showKaspiNotice(msg, { type: "error" });
+    };
+
+    if (errBox) {
+      errBox.style.display = "none";
+      errBox.textContent = "";
+    }
+
+    try {
+      const arrayBuf = await file.arrayBuffer();
+      const wb = XLSX.read(new Uint8Array(arrayBuf), { type: "array" });
+      const firstSheetName = wb.SheetNames && wb.SheetNames[0];
+      if (!firstSheetName || !wb.Sheets[firstSheetName]) {
+        throw new Error(trKpi("kpi_err_empty_file"));
+      }
+      const ws = wb.Sheets[firstSheetName];
+      const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+      // Строгая валидация шапки: ищем строку заголовков с обязательными SKU и model
+      let headerRowIdx = -1;
+      let colSku = -1;
+      let colModel = -1;
+      let colBrand = -1;
+      let colPrice = -1;
+      let colPreorder = -1;
+      let ppCols = [];
+
+      const scanLimit = Math.min(matrix.length, 10);
+      for (let r = 0; r < scanLimit; r++) {
+        const row = Array.isArray(matrix[r]) ? matrix[r] : [];
+        let foundSku = -1;
+        let foundModel = -1;
+        let foundBrand = -1;
+        let foundPrice = -1;
+        let foundPreorder = -1;
+        const foundPP = [];
+
+        for (let c = 0; c < row.length; c++) {
+          const h = String(row[c] === null || row[c] === undefined ? "" : row[c])
+            .trim()
+            .toLowerCase();
+          if (!h) continue;
+          if (h === "sku" && foundSku === -1) foundSku = c;
+          else if (h === "model" && foundModel === -1) foundModel = c;
+          else if (h === "brand" && foundBrand === -1) foundBrand = c;
+          else if (h === "price" && foundPrice === -1) foundPrice = c;
+          else if (h === "preorder" && foundPreorder === -1) foundPreorder = c;
+          else if (/^pp\d+$/i.test(h)) {
+            foundPP.push({ key: h.toUpperCase(), idx: c });
+          }
+        }
+
+        if (foundSku !== -1 && foundModel !== -1) {
+          headerRowIdx = r;
+          colSku = foundSku;
+          colModel = foundModel;
+          colBrand = foundBrand;
+          colPrice = foundPrice;
+          colPreorder = foundPreorder;
+          ppCols = foundPP;
+          break;
+        }
+      }
+
+      if (headerRowIdx === -1) {
+        if (input) input.value = "";
+        await showStep1Err(trKpi("kpi_err_invalid_headers"));
+        return;
+      }
+
+      const parsedRows = [];
+      const seenSkuInFile = new Set();
+
+      for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+        const row = Array.isArray(matrix[r]) ? matrix[r] : [];
+        const sku = String(row[colSku] === null || row[colSku] === undefined ? "" : row[colSku]).trim();
+        const model = String(row[colModel] === null || row[colModel] === undefined ? "" : row[colModel]).trim();
+        if (!sku && !model) continue;
+        if (!sku || !model) continue;
+
+        const normSku = sku.toLowerCase();
+        if (seenSkuInFile.has(normSku)) continue;
+        seenSkuInFile.add(normSku);
+
+        const brand =
+          colBrand !== -1
+            ? String(row[colBrand] === null || row[colBrand] === undefined ? "" : row[colBrand]).trim()
+            : "";
+        const price = colPrice !== -1 ? parseKaspiPriceNum(row[colPrice]) : 0;
+        const preorder =
+          colPreorder !== -1
+            ? String(row[colPreorder] === null || row[colPreorder] === undefined ? "" : row[colPreorder]).trim()
+            : "";
+
+        const ppMap = {};
+        let isActiveAny = false;
+        ppCols.forEach((pp) => {
+          const rawVal = row[pp.idx];
+          const yes = isTruthyPPValue(rawVal);
+          ppMap[pp.key] = { raw: String(rawVal || "").trim(), isYes: yes };
+          if (yes) isActiveAny = true;
+        });
+
+        parsedRows.push({
+          rowIdx: r + 1,
+          sku: sku,
+          model: model,
+          brand: brand,
+          price: price,
+          preorder: preorder,
+          ppMap: ppMap,
+          isActiveAny: ppCols.length > 0 ? isActiveAny : true,
+        });
+      }
+
+      if (parsedRows.length === 0) {
+        if (input) input.value = "";
+        await showStep1Err(trKpi("kpi_err_empty_file"));
+        return;
+      }
+
+      st.fileName = file.name || "Kaspi_Price.xlsx";
+      st.rawRows = parsedRows;
+      st.ppColumns = ppCols.map((p) => p.key);
+      st.hasPPCols = ppCols.length > 0;
+      st.cabinetPPCol = detectCabinetPPCol(getSelectedAccountObj(), st.ppColumns);
+      st.hideOutOfSale = false;
+      st.searchQuery = "";
+      st.activeTab = "found";
+
+      const searchInput = document.getElementById("kpiSearchInput");
+      if (searchInput) searchInput.value = "";
+      if (input) input.value = "";
+
+      reconcileKaspiPriceRows();
+      setKpiModalStep(2);
+      renderKaspiPriceImportStep2();
+    } catch (e) {
+      console.error("Ошибка чтения прайс-листа Kaspi:", e);
+      if (input) input.value = "";
+      await showStep1Err(trKpi("kpi_err_read_file") + (e.message || ""));
+    }
+  };
+
+  window.toggleKaspiHideOutOfSale = function (checked) {
+    window.kaspiPriceImportState.hideOutOfSale = Boolean(checked);
+    updateKpiSummaryAndTabsUI();
+    renderKaspiPriceCardsList();
+  };
+
+  window.switchKaspiPriceImportTab = function (tab) {
+    const valid = tab === "similar" || tab === "new" ? tab : "found";
+    window.kaspiPriceImportState.activeTab = valid;
+    updateKpiSummaryAndTabsUI();
+    renderKaspiPriceCardsList();
+  };
+
+  window.onKaspiPriceSearchInput = function (val) {
+    window.kaspiPriceImportState.searchQuery = String(val || "");
+    renderKaspiPriceCardsList();
+  };
+
+  window.onKaspiNewCategorySelectChange = function (val) {
+    const st = window.kaspiPriceImportState;
+    st.defaultNewCategory = String(val || "");
+    const customInput = document.getElementById("kpiCustomCategoryInput");
+    if (customInput) {
+      customInput.style.display =
+        st.defaultNewCategory === CUSTOM_CAT_SENTINEL ? "block" : "none";
+      if (st.defaultNewCategory === CUSTOM_CAT_SENTINEL) {
+        customInput.focus();
+      }
+    }
+  };
+
+  window.onKaspiCustomCategoryInput = function (val) {
+    window.kaspiPriceImportState.customNewCategory = String(val || "");
+  };
+
+  window.toggleAllKaspiNewItems = function (checked) {
+    const st = window.kaspiPriceImportState;
+    const qLower = String(st.searchQuery || "").trim().toLowerCase();
+    const activeList = getActiveReconciledList();
+    activeList.forEach((rec) => {
+      if (rec.tab === "new" && matchesKpiSearch(rec, qLower)) {
+        rec.checked = Boolean(checked);
+      }
+    });
+    updateKpiSummaryAndTabsUI();
+    renderKaspiPriceCardsList();
+  };
+
+  // --- Компактный пикер товара из базы POS ---
+  window.openKaspiItemPicker = function (rowUid) {
+    const st = window.kaspiPriceImportState;
+    const rec = st.reconciled.find((r) => r.uid === rowUid);
+    if (!rec) return;
+
+    st.pickerRowUid = rowUid;
+    const overlay = document.getElementById("kpiItemPickerOverlay");
+    const srcEl = document.getElementById("kpiPickerSourceInfo");
+    const input = document.getElementById("kpiPickerSearchInput");
+
+    if (srcEl) {
+      srcEl.textContent = `${rec.row.sku} · ${rec.row.model}${rec.row.brand ? ` (${rec.row.brand})` : ""}`;
+    }
+    if (input) input.value = "";
+    if (overlay) overlay.style.display = "flex";
+    window.renderKaspiItemPickerList("");
+    if (input) setTimeout(() => input.focus(), 50);
+  };
+
+  window.closeKaspiItemPicker = function () {
+    window.kaspiPriceImportState.pickerRowUid = null;
+    const overlay = document.getElementById("kpiItemPickerOverlay");
+    if (overlay) overlay.style.display = "none";
+  };
+
+  window.renderKaspiItemPickerList = function (query) {
+    const st = window.kaspiPriceImportState;
+    const listEl = document.getElementById("kpiPickerList");
+    if (!listEl) return;
+
+    listEl.textContent = "";
+    const qLower = String(query || "").trim().toLowerCase();
+    const tokens = qLower ? qLower.split(/\s+/).filter(Boolean) : [];
+
+    const matched = (st.items || []).filter((it) => {
+      if (tokens.length === 0) return true;
+      const haystack = [
+        it.name,
+        it.item_id,
+        it.barcode,
+        it.kaspi_sku,
+        it.brand,
+        it.category,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return tokens.every((tok) => haystack.includes(tok));
+    });
+
+    if (matched.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "kpi-empty-state";
+      empty.textContent = trKpi("kpi_picker_empty");
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    const limit = Math.min(matched.length, 80);
+
+    for (let i = 0; i < limit; i++) {
+      const it = matched[i];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "kpi-picker-item";
+
+      const nm = document.createElement("div");
+      nm.className = "kpi-picker-item-name";
+      nm.textContent = String(it.name || "");
+      btn.appendChild(nm);
+
+      const meta = document.createElement("div");
+      meta.className = "kpi-picker-item-meta";
+      const parts = [];
+      if (it.item_id) parts.push(`ID: ${it.item_id}`);
+      if (it.barcode && it.barcode !== it.item_id) parts.push(`EAN: ${it.barcode}`);
+      if (it.kaspi_sku) parts.push(`Kaspi: ${it.kaspi_sku}`);
+      parts.push(
+        trKpi("kpi_picker_qty", {
+          qty: (Number(it.current_qty) || 0).toLocaleString("ru-RU"),
+        }),
+      );
+      if (Number(it.price) > 0) {
+        parts.push(`${Number(it.price).toLocaleString("ru-RU")} ₸`);
+      }
+      meta.textContent = parts.join(" · ");
+      btn.appendChild(meta);
+
+      btn.addEventListener("click", () => {
+        const rec = st.reconciled.find((r) => r.uid === st.pickerRowUid);
+        if (rec) {
+          rec.matchedItem = it;
+          rec.tab = "found";
+          rec.status = "manual";
+          rec.conflictSku = "";
+          rec.checked = true;
+          rec.locked = false;
+        }
+        window.closeKaspiItemPicker();
+        renderKaspiPriceImportStep2();
+      });
+
+      frag.appendChild(btn);
+    }
+
+    listEl.appendChild(frag);
+  };
+
+  // --- Шаг 3: Применение синхронизации ---
+  window.applyKaspiPriceImport = async function () {
+    const st = window.kaspiPriceImportState;
+    const activeList = getActiveReconciledList();
+    const newItemCat = getResolvedNewItemCategory();
+
+    const linkUpdates = [];
+    const newItems = [];
+
+    activeList.forEach((rec) => {
+      if ((rec.tab === "found" || rec.tab === "similar") && rec.checked && !rec.locked && rec.matchedItem) {
+        linkUpdates.push({
+          item_id: String(rec.matchedItem.item_id || "").trim(),
+          kaspi_sku: String(rec.row.sku || "").trim(),
+        });
+      } else if (rec.tab === "new" && rec.checked) {
+        newItems.push({
+          kaspi_sku: String(rec.row.sku || "").trim(),
+          name: String(rec.row.model || "").trim(),
+          brand: String(rec.row.brand || "").trim(),
+          category: newItemCat,
+          price: Number(rec.row.price) || 0,
+        });
+      }
+    });
+
+    if (linkUpdates.length === 0 && newItems.length === 0) return;
+
+    const accLabel = formatAccountOptionLabel(getSelectedAccountObj());
+    const confirmMsg = trKpi("kpi_confirm_apply", {
+      cabinet: accLabel,
+      link: linkUpdates.length,
+      create: newItems.length,
+    });
+    if (!confirm(confirmMsg)) return;
+
+    if (typeof window.showLoading === "function") {
+      window.showLoading(trKpi("kpi_syncing_status"), "kpi_syncing_status");
+    }
+
+    try {
+      const url =
+        typeof APPS_SCRIPT_URL !== "undefined"
+          ? APPS_SCRIPT_URL
+          : window.APPS_SCRIPT_URL;
+      const res = await window.smartFetch(url, {
+        action: "syncKaspiPriceListBackend",
+        api_key: CLIENT_API_KEY,
+        cabinet_id: String(st.selectedCabinetId || "1"),
+        linkUpdates: linkUpdates,
+        newItems: newItems,
+      });
+
+      if (res && res.error === "AUTH_EXPIRED") {
+        if (typeof window.handleAuthExpired === "function") {
+          window.handleAuthExpired(res.message);
+        }
+        return;
+      }
+      if (!res || !res.success) {
+        throw new Error((res && (res.error || res.message)) || trKpi("err_server"));
+      }
+
+      st.lastSyncResult = res;
+      if ((Number(res.createdCount) || 0) > 0) {
+        st.didMutateCatalog = true;
+      }
+      if ((Number(res.linkedCount) || 0) > 0 || (Number(res.markedPendingCount) || 0) > 0) {
+        st.didMutateExportList = true;
+      }
+
+      // Рендерим экран результата (Шаг 3)
+      const statsEl = document.getElementById("kpiResultStats");
+      if (statsEl) {
+        statsEl.textContent = "";
+        const metrics = [
+          { val: Number(res.linkedCount) || 0, key: "kpi_res_linked", color: "var(--accent-green)" },
+          { val: Number(res.markedPendingCount) || 0, key: "kpi_res_pending_cleared", color: "var(--accent-blue)" },
+          { val: Number(res.createdCount) || 0, key: "kpi_res_created", color: "var(--accent-yellow)" },
+          { val: Number(res.skippedCount) || 0, key: "kpi_res_skipped", color: "var(--text-muted)" },
+        ];
+        metrics.forEach((m) => {
+          const box = document.createElement("div");
+          box.className = "kpi-stat-box";
+          const valDiv = document.createElement("div");
+          valDiv.className = "kpi-stat-val";
+          valDiv.style.color = m.color;
+          valDiv.textContent = String(m.val);
+          const lblDiv = document.createElement("div");
+          lblDiv.className = "kpi-stat-lbl";
+          lblDiv.textContent = trKpi(m.key);
+          box.appendChild(valDiv);
+          box.appendChild(lblDiv);
+          statsEl.appendChild(box);
+        });
+      }
+
+      const createdItems = Array.isArray(res.createdItems) ? res.createdItems : [];
+      const initBox = document.getElementById("kpiInitialStockBox");
+      if (initBox) {
+        initBox.style.display = createdItems.length > 0 ? "flex" : "none";
+      }
+
+      setKpiModalStep(3);
+      if (typeof window.hideLoading === "function") window.hideLoading();
+
+      // Тихо обновляем список #export-modal на заднем плане
+      refreshExportModalSilently();
+    } catch (e) {
+      console.error("Ошибка syncKaspiPriceListBackend:", e);
+      if (typeof window.hideLoading === "function") window.hideLoading();
+      await window.showKaspiNotice(trKpi("kpi_sync_error") + (e.message || ""), {
+        type: "error",
+      });
+    }
+  };
+
+  // --- Генератор шаблона начальных остатков (.xlsx) через ExcelJS ---
+  window.downloadKaspiInitialStockTemplate = async function () {
+    const st = window.kaspiPriceImportState;
+    const res = st.lastSyncResult;
+    const createdItems = res && Array.isArray(res.createdItems) ? res.createdItems : [];
+    if (createdItems.length === 0) return;
+
+    try {
+      if (typeof ExcelJS === "undefined") {
+        throw new Error("ExcelJS is not loaded");
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet("Initial_Stock");
+
+      const headers = [
+        "Артикул",
+        "Наименование",
+        "Артикул Kaspi",
+        "Категория",
+        "Цена продажи",
+        "Кол-во",
+        "Себестоимость",
+      ];
+
+      sheet.columns = [
+        { header: headers[0], key: "item_id", width: 18 },
+        { header: headers[1], key: "name", width: 42 },
+        { header: headers[2], key: "kaspi_sku", width: 20 },
+        { header: headers[3], key: "category", width: 22 },
+        { header: headers[4], key: "price", width: 16 },
+        { header: headers[5], key: "qty", width: 14 },
+        { header: headers[6], key: "cost", width: 18 },
+      ];
+
+      const headerRow = sheet.getRow(1);
+      headerRow.font = { bold: true, color: { argb: "FF1F2937" } };
+      headerRow.alignment = { vertical: "middle", horizontal: "center" };
+      headerRow.height = 24;
+      headerRow.eachCell((cell, colNum) => {
+        const isInputCol = colNum === 6 || colNum === 7;
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: isInputCol ? "FFFBE6A2" : "FFE5E7EB" },
+        };
+        cell.border = {
+          top: { style: "thin", color: { argb: "FFD1D5DB" } },
+          bottom: { style: "thin", color: { argb: "FF9CA3AF" } },
+          left: { style: "thin", color: { argb: "FFD1D5DB" } },
+          right: { style: "thin", color: { argb: "FFD1D5DB" } },
+        };
+      });
+
+      const inputFill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFFDF5D7" },
+      };
+      const inputBorder = {
+        top: { style: "thin", color: { argb: "FFE2C97E" } },
+        bottom: { style: "thin", color: { argb: "FFE2C97E" } },
+        left: { style: "thin", color: { argb: "FFE2C97E" } },
+        right: { style: "thin", color: { argb: "FFE2C97E" } },
+      };
+
+      createdItems.forEach((it) => {
+        const row = sheet.addRow([
+          String(it.item_id || it.barcode || ""),
+          String(it.name || ""),
+          String(it.kaspi_sku || ""),
+          String(it.category || ""),
+          Number(it.price) || 0,
+          null,
+          null,
+        ]);
+
+        // Текстовый формат для EAN-13 и Kaspi SKU, чтобы Excel не превращал их в 2E+12
+        row.getCell(1).numFmt = "@";
+        row.getCell(3).numFmt = "@";
+        row.getCell(5).numFmt = "#,##0";
+
+        // Подсветка пустых колонок для заполнения пользователем
+        const qtyCell = row.getCell(6);
+        const costCell = row.getCell(7);
+        qtyCell.numFmt = "#,##0";
+        costCell.numFmt = "#,##0";
+        qtyCell.fill = inputFill;
+        costCell.fill = inputFill;
+        qtyCell.border = inputBorder;
+        costCell.border = inputBorder;
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const fileName = `Initial_Stock_Kaspi_${yyyy}-${mm}-${dd}.xlsx`;
+
+      const downloadUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = downloadUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 2000);
+    } catch (e) {
+      console.error("Ошибка генерации шаблона начальных остатков:", e);
+      await window.showKaspiNotice(trKpi("kpi_initial_stock_err") + (e.message || ""), {
+        type: "error",
+      });
+    }
+  };
+})();

@@ -30,7 +30,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.11" />
+    <link rel="stylesheet" href="style.css?v=6.0.13" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -413,14 +413,25 @@
               <span class="exp-modal-icon">📤</span>
               <span data-i18n="export_title">ВЫГРУЗКА ДЛЯ KASPI</span>
             </h3>
-            <button
-              type="button"
-              class="exp-modal-close"
-              onclick="window.closeExportModal()"
-              aria-label="Close"
-            >
-              ✕
-            </button>
+            <div class="exp-modal-header-actions">
+              <button
+                type="button"
+                id="openKaspiPriceImportBtn"
+                class="exp-price-import-btn"
+                onclick="window.openKaspiPriceImportModal()"
+              >
+                <span>📥</span>
+                <span data-i18n="kpi_open_btn">Импорт прайса Kaspi</span>
+              </button>
+              <button
+                type="button"
+                class="exp-modal-close"
+                onclick="window.closeExportModal()"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           <!-- Вкладки: К выгрузке / Выгруженные -->
@@ -1688,7 +1699,8 @@
         </button>
 
         <h3 class="income-modal-title">
-          📦 <span data-i18n="modal_income_title">ПРИЕМКА ТОВАРА</span>
+          <span id="incomeModalTitleIcon">📦</span>
+          <span id="incomeModalTitleText" data-i18n="modal_income_title">ПРИЕМКА ТОВАРА</span>
         </h3>
 
         <!-- ПЕРЕКЛЮЧАТЕЛЬ ВКЛАДОК -->
@@ -3918,6 +3930,312 @@
       </div>
     </div>
 
+    <!-- МОДАЛКА ИМПОРТА ПРАЙС-ЛИСТА KASPI (ЭТАП 3Б) -->
+    <div
+      id="kaspi-price-import-modal"
+      class="kpi-modal-overlay"
+      style="display: none"
+    >
+      <div class="kpi-modal-card">
+        <div class="kpi-modal-header">
+          <h3 class="kpi-modal-title">
+            <span>📥</span>
+            <span data-i18n="kpi_modal_title">ИМПОРТ ПРАЙС-ЛИСТА KASPI</span>
+          </h3>
+          <button
+            type="button"
+            class="exp-modal-close"
+            onclick="window.closeKaspiPriceImportModal()"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- ШАГ 1: Выбор кабинета и загрузка .xlsx -->
+        <div id="kpiStep1" class="kpi-step-pane">
+          <div class="kpi-field-group">
+            <label
+              for="kpiCabinetSelect"
+              class="kpi-field-label"
+              data-i18n="kpi_cabinet_label"
+              >Кабинет Kaspi</label
+            >
+            <select
+              id="kpiCabinetSelect"
+              class="kpi-select"
+              onchange="window.onKaspiPriceCabinetChange()"
+            ></select>
+            <div
+              id="kpiCabinetInactiveNote"
+              class="kpi-muted-note"
+              style="display: none"
+              data-i18n="kpi_cabinet_inactive_note"
+            >
+              Кабинет отмечен как неактивный — импорт прайса всё равно доступен.
+            </div>
+          </div>
+
+          <div class="kpi-upload-box">
+            <input
+              type="file"
+              id="kpiFileInput"
+              accept=".xlsx,.xls"
+              style="display: none"
+              onchange="window.handleKaspiPriceFileUpload(event)"
+            />
+            <button
+              type="button"
+              id="kpiUploadTriggerBtn"
+              class="kpi-upload-trigger"
+              onclick="document.getElementById('kpiFileInput').click()"
+            >
+              <span class="kpi-upload-ico">📊</span>
+              <span data-i18n="kpi_upload_btn"
+                >Выбрать прайс-лист (.xlsx)</span
+              >
+            </button>
+            <div class="kpi-upload-hint" data-i18n="kpi_upload_hint">
+              Кабинет Kaspi → Управление товарами → Прайс-лист → Скачать в Excel
+            </div>
+            <div
+              id="kpiStep1Error"
+              class="kpi-inline-error"
+              style="display: none"
+            ></div>
+          </div>
+        </div>
+
+        <!-- ШАГ 2: Сверка (3 вкладки) -->
+        <div id="kpiStep2" class="kpi-step-pane kpi-step-pane--flex" style="display: none">
+          <div class="kpi-top-meta">
+            <div class="kpi-top-meta-row">
+              <select
+                id="kpiCabinetSelectStep2"
+                class="kpi-select kpi-select--compact"
+                onchange="window.onKaspiPriceCabinetChange(this.value)"
+              ></select>
+              <button
+                type="button"
+                class="kpi-secondary-btn"
+                onclick="document.getElementById('kpiFileInput').click()"
+              >
+                <span>📂</span>
+                <span data-i18n="kpi_change_file_btn">Другой файл</span>
+              </button>
+            </div>
+            <div id="kpiFileMetaLine" class="kpi-file-meta"></div>
+            <label
+              id="kpiHideOosWrap"
+              class="kpi-toggle-row"
+              style="display: none"
+            >
+              <input
+                type="checkbox"
+                id="kpiHideOosToggle"
+                onchange="window.toggleKaspiHideOutOfSale(this.checked)"
+              />
+              <span id="kpiHideOosLabel"></span>
+              <span id="kpiOosHiddenCount" class="kpi-oos-hidden-badge"></span>
+            </label>
+          </div>
+
+          <div class="kpi-tabs-bar" role="tablist">
+            <button
+              type="button"
+              id="kpiTabFound"
+              class="kpi-tab-btn is-active"
+              role="tab"
+              aria-selected="true"
+              onclick="window.switchKaspiPriceImportTab('found')"
+            ></button>
+            <button
+              type="button"
+              id="kpiTabSimilar"
+              class="kpi-tab-btn"
+              role="tab"
+              aria-selected="false"
+              onclick="window.switchKaspiPriceImportTab('similar')"
+            ></button>
+            <button
+              type="button"
+              id="kpiTabNew"
+              class="kpi-tab-btn"
+              role="tab"
+              aria-selected="false"
+              onclick="window.switchKaspiPriceImportTab('new')"
+            ></button>
+          </div>
+
+          <div class="kpi-controls-bar">
+            <input
+              type="text"
+              id="kpiSearchInput"
+              class="kpi-search-input"
+              data-i18n-placeholder="kpi_search_ph"
+              placeholder="Поиск по SKU, названию, бренду..."
+              oninput="window.onKaspiPriceSearchInput(this.value)"
+            />
+          </div>
+
+          <!-- Панель управления для вкладки «Нет в базе» -->
+          <div id="kpiNewTabToolbar" class="kpi-new-toolbar" style="display: none">
+            <div class="kpi-new-cat-row">
+              <label
+                for="kpiDefaultCategorySelect"
+                class="kpi-new-cat-label"
+                data-i18n="kpi_new_cat_label"
+                >Категория для новых карточек:</label
+              >
+              <select
+                id="kpiDefaultCategorySelect"
+                class="kpi-select kpi-select--compact"
+                onchange="window.onKaspiNewCategorySelectChange(this.value)"
+              ></select>
+              <input
+                type="text"
+                id="kpiCustomCategoryInput"
+                class="kpi-search-input"
+                style="display: none"
+                data-i18n-placeholder="kpi_new_cat_custom_ph"
+                placeholder="Введите название категории..."
+                oninput="window.onKaspiCustomCategoryInput(this.value)"
+              />
+            </div>
+            <div class="kpi-bulk-actions">
+              <button
+                type="button"
+                class="kpi-mini-btn"
+                onclick="window.toggleAllKaspiNewItems(true)"
+                data-i18n="kpi_btn_select_all"
+              >
+                Выбрать все
+              </button>
+              <button
+                type="button"
+                class="kpi-mini-btn"
+                onclick="window.toggleAllKaspiNewItems(false)"
+                data-i18n="kpi_btn_deselect_all"
+              >
+                Снять все
+              </button>
+            </div>
+          </div>
+
+          <div id="kpiCardsList" class="kpi-cards-list"></div>
+
+          <div class="kpi-footer-bar">
+            <div class="kpi-footer-summary">
+              <div id="kpiSummaryCounts" class="kpi-summary-counts"></div>
+              <div
+                class="kpi-summary-safe"
+                data-i18n="kpi_summary_safe_note"
+              >
+                Цены и остатки существующих товаров не изменятся
+              </div>
+            </div>
+            <button
+              type="button"
+              id="kpiApplyBtn"
+              class="kpi-apply-btn"
+              disabled
+              onclick="window.applyKaspiPriceImport()"
+              data-i18n="kpi_btn_apply"
+            >
+              Применить
+            </button>
+          </div>
+        </div>
+
+        <!-- ШАГ 3: Результат синхронизации + шаблон начальных остатков -->
+        <div id="kpiStep3" class="kpi-step-pane" style="display: none">
+          <div class="kpi-result-header">
+            <span class="kpi-result-ico">✅</span>
+            <span data-i18n="kpi_result_title">Синхронизация завершена</span>
+          </div>
+          <div id="kpiResultStats" class="kpi-result-stats"></div>
+
+          <div
+            id="kpiInitialStockBox"
+            class="kpi-initial-stock-box"
+            style="display: none"
+          >
+            <button
+              type="button"
+              id="kpiDownloadInitialStockBtn"
+              class="kpi-download-stock-btn"
+              onclick="window.downloadKaspiInitialStockTemplate()"
+            >
+              <span>📥</span>
+              <span data-i18n="kpi_download_initial_stock_btn"
+                >Скачать шаблон начальных остатков (.xlsx)</span
+              >
+            </button>
+            <div
+              class="kpi-initial-stock-hint"
+              data-i18n="kpi_initial_stock_hint"
+            >
+              Заполните колонки "Кол-во" и "Себестоимость" и загрузите этот файл
+              через Приёмку → Только в базу
+            </div>
+          </div>
+
+          <div class="kpi-result-actions">
+            <button
+              type="button"
+              class="kpi-secondary-btn kpi-result-btn-flex"
+              onclick="window.resetKaspiPriceImportToStep1()"
+              data-i18n="kpi_btn_import_more"
+            >
+              Загрузить ещё файл
+            </button>
+            <button
+              type="button"
+              class="kpi-apply-btn kpi-result-btn-flex"
+              onclick="window.closeKaspiPriceImportModal()"
+              data-i18n="kpi_btn_done"
+            >
+              Готово
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Мини-пикер товара из базы POS для ручной привязки -->
+    <div
+      id="kpiItemPickerOverlay"
+      class="kpi-picker-overlay"
+      style="display: none"
+      onclick="if (event.target === this) window.closeKaspiItemPicker();"
+    >
+      <div class="kpi-picker-card">
+        <div class="kpi-modal-header">
+          <h4 class="kpi-picker-title" data-i18n="kpi_picker_title">
+            Выбор товара из базы POS
+          </h4>
+          <button
+            type="button"
+            class="exp-modal-close"
+            onclick="window.closeKaspiItemPicker()"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+        <div id="kpiPickerSourceInfo" class="kpi-picker-source"></div>
+        <input
+          type="text"
+          id="kpiPickerSearchInput"
+          class="kpi-search-input"
+          data-i18n-placeholder="kpi_picker_search_ph"
+          placeholder="Поиск по названию, коду, штрихкоду, бренду..."
+          oninput="window.renderKaspiItemPickerList(this.value)"
+        />
+        <div id="kpiPickerList" class="kpi-picker-list"></div>
+      </div>
+    </div>
+
     <div id="smartMapperContainer"></div>
 
     <!-- Внешние библиотеки оставляем как есть -->
@@ -3934,7 +4252,8 @@
         // Метка времени. Math.floor(Date.now() / 3600000) сбрасывает кэш раз в час.
         // Если хотите, чтобы кэш сбрасывался вообще при каждом обновлении страницы (F5),
         // используйте просто: const version = Date.now();
-        const version = Date.now();
+        const buildVersion = "6.0.13";
+        const version = buildVersion + "_" + Date.now();
 
         const localScripts = [
           "translations.js",

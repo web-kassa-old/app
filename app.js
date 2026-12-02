@@ -387,6 +387,8 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "markKaspiExportedBackend",
     "revertKaspiExportBackend",
     "silentUpdateAttributesBackend",
+    "getKaspiPriceImportDataBackend",
+    "syncKaspiPriceListBackend",
     "emergency_relink",
     "createTenant",
   ]);
@@ -7762,6 +7764,99 @@ document.addEventListener("pointerup", endSyncPress);
 document.addEventListener("pointerout", endSyncPress);
 document.addEventListener("pointercancel", endSyncPress);
 
+// === ХЕЛПЕРЫ МУЛЬТИ-КАБИНЕТНОГО KASPI_SKU (СОВМЕСТИМОСТЬ С ЭТАПОМ 3А) ===
+window.parseKaspiSkuCell = function (rawValue) {
+  const str = String(rawValue === null || rawValue === undefined ? "" : rawValue).trim();
+  const upper = str.toUpperCase();
+  if (!str || upper === "AUTO" || upper === "UNKNOWN") {
+    return { defaultSku: "", byCabinet: {}, allSkus: [] };
+  }
+
+  // Плоский формат (без пар <id>:<sku>)
+  if (!/^\s*[^:;]+:[^;]+/.test(str)) {
+    return {
+      defaultSku: str,
+      byCabinet: {},
+      allSkus: [str],
+    };
+  }
+
+  const byCabinet = {};
+  const allSkus = [];
+  const seenSkus = {};
+  let defaultSku = "";
+
+  const parts = str.split(";");
+  for (let i = 0; i < parts.length; i++) {
+    const seg = String(parts[i] || "").trim();
+    if (!seg) continue;
+    const colonIdx = seg.indexOf(":");
+    if (colonIdx > 0) {
+      const cabId = seg.substring(0, colonIdx).trim();
+      const sku = seg.substring(colonIdx + 1).trim();
+      const skuUpper = sku.toUpperCase();
+      if (cabId && sku && skuUpper !== "AUTO" && skuUpper !== "UNKNOWN") {
+        byCabinet[cabId] = sku;
+        if (!seenSkus[sku]) {
+          seenSkus[sku] = true;
+          allSkus.push(sku);
+        }
+      }
+    } else if (!defaultSku) {
+      const segUpper = seg.toUpperCase();
+      if (segUpper !== "AUTO" && segUpper !== "UNKNOWN") {
+        defaultSku = seg;
+        if (!seenSkus[seg]) {
+          seenSkus[seg] = true;
+          allSkus.push(seg);
+        }
+      }
+    }
+  }
+
+  return {
+    defaultSku: defaultSku,
+    byCabinet: byCabinet,
+    allSkus: allSkus,
+  };
+};
+
+window.parseCleanSingleSku = function (rawValue, cabinetId) {
+  const parsed = window.parseKaspiSkuCell(rawValue);
+  const cab = cabinetId !== undefined && cabinetId !== null ? String(cabinetId).trim() : "";
+  if (cab && parsed.byCabinet[cab]) {
+    return parsed.byCabinet[cab];
+  }
+  if (parsed.defaultSku) {
+    return parsed.defaultSku;
+  }
+  const cabKeys = Object.keys(parsed.byCabinet);
+  if (cabKeys.length > 0) {
+    return parsed.byCabinet[cabKeys[0]];
+  }
+  return "";
+};
+
+window.resolveExportMerchantSku = function (item, cabinetId) {
+  if (!item || typeof item !== "object") return "";
+  const cleanSingle = (val) => {
+    const s = String(val || "").trim();
+    const u = s.toUpperCase();
+    if (!s || u === "AUTO" || u === "UNKNOWN") return "";
+    return window.parseCleanSingleSku(s, cabinetId);
+  };
+  const cab = cabinetId !== undefined && cabinetId !== null ? String(cabinetId).trim() : "";
+  if (cab && item.kaspi_sku_map && item.kaspi_sku_map.byCabinet && item.kaspi_sku_map.byCabinet[cab]) {
+    const cabSku = cleanSingle(item.kaspi_sku_map.byCabinet[cab]);
+    if (cabSku) return cabSku;
+  }
+  return (
+    cleanSingle(item.primary_kaspi_sku) ||
+    cleanSingle(item.kaspi_sku) ||
+    cleanSingle(item.barcode)
+  );
+};
+
 // Генерация итогового прайс-листа для Kaspi
 window.generateExportFile = async function (target = "local") {
   const formatTr = (key, params = {}) => {
@@ -7924,10 +8019,19 @@ window.generateExportFile = async function (target = "local") {
         freshResponse.items.forEach((dbItem) => {
           const bc = cleanSkuVal(dbItem.barcode);
           const ks = cleanSkuVal(dbItem.kaspi_sku);
-          if (!bc && !ks) return;
+          const primaryKs =
+            cleanSkuVal(dbItem.primary_kaspi_sku) ||
+            window.parseCleanSingleSku(ks);
+          const skuMap =
+            dbItem.kaspi_sku_map && typeof dbItem.kaspi_sku_map === "object"
+              ? dbItem.kaspi_sku_map
+              : window.parseKaspiSkuCell(ks);
+          if (!bc && !ks && !primaryKs) return;
           const entry = {
             barcode: bc,
             kaspi_sku: ks,
+            primary_kaspi_sku: primaryKs,
+            kaspi_sku_map: skuMap,
             cleanHash: String(dbItem.hash || dbItem.item_hash || "").trim(),
             cleanId: normId(dbItem.item_id || dbItem.id),
             cleanName: normName(dbItem.name || dbItem.item_name),
@@ -7972,9 +8076,17 @@ window.generateExportFile = async function (target = "local") {
           if (dbMatch) {
             if (dbMatch.barcode) item.barcode = dbMatch.barcode;
             if (dbMatch.kaspi_sku) item.kaspi_sku = dbMatch.kaspi_sku;
+            if (dbMatch.primary_kaspi_sku) item.primary_kaspi_sku = dbMatch.primary_kaspi_sku;
+            if (dbMatch.kaspi_sku_map) item.kaspi_sku_map = dbMatch.kaspi_sku_map;
           } else {
             item.barcode = curBc;
             item.kaspi_sku = cleanSkuVal(item.kaspi_sku);
+            item.primary_kaspi_sku =
+              cleanSkuVal(item.primary_kaspi_sku) ||
+              window.parseCleanSingleSku(item.kaspi_sku);
+            if (!item.kaspi_sku_map) {
+              item.kaspi_sku_map = window.parseKaspiSkuCell(item.kaspi_sku);
+            }
           }
         });
       }
@@ -7982,14 +8094,17 @@ window.generateExportFile = async function (target = "local") {
       console.error("Не удалось обновить barcode/kaspi_sku из базы:", e);
     }
 
-    // === СТРОГАЯ ПРОВЕРКА SKU (kaspi_sku || barcode) И ДЕДУПЛИКАЦИЯ ===
+    // === СТРОГАЯ ПРОВЕРКА SKU (primary_kaspi_sku || parseCleanSingleSku(kaspi_sku) || barcode) И ДЕДУПЛИКАЦИЯ ===
     const missingBarcodeItems = [];
     const validSkuItems = [];
 
     items.forEach((item, idx) => {
       const strictBarcode = cleanSkuVal(item.barcode);
       const strictKaspiSku = cleanSkuVal(item.kaspi_sku);
-      const resolvedMerchantSku = strictKaspiSku || strictBarcode;
+      const cleanPrimaryKaspiSku =
+        cleanSkuVal(item.primary_kaspi_sku) ||
+        window.parseCleanSingleSku(strictKaspiSku);
+      const resolvedMerchantSku = cleanPrimaryKaspiSku || strictBarcode;
 
       if (!resolvedMerchantSku) {
         missingBarcodeItems.push({
@@ -8002,6 +8117,10 @@ window.generateExportFile = async function (target = "local") {
 
       item.barcode = strictBarcode;
       item.kaspi_sku = strictKaspiSku;
+      item.primary_kaspi_sku = cleanPrimaryKaspiSku;
+      if (!item.kaspi_sku_map) {
+        item.kaspi_sku_map = window.parseKaspiSkuCell(strictKaspiSku);
+      }
       validSkuItems.push(item);
     });
 
@@ -8041,7 +8160,8 @@ window.generateExportFile = async function (target = "local") {
       const seenBySku = new Map();
       exportItems = [];
       validSkuItems.forEach((it) => {
-        const skuKey = cleanSkuVal(it.kaspi_sku) || cleanSkuVal(it.barcode);
+        const skuKey =
+          window.resolveExportMerchantSku(it) || cleanSkuVal(it.barcode);
         if (!seenBySku.has(skuKey)) {
           seenBySku.set(skuKey, it);
           exportItems.push(it);
@@ -8077,9 +8197,17 @@ window.generateExportFile = async function (target = "local") {
       const cleanItemId = cleanSkuVal(it.item_id || it.id);
       if (cleanItemId) exportedItemIdsSet.add(cleanItemId);
       const bc = cleanSkuVal(it.barcode);
-      const ks = cleanSkuVal(it.kaspi_sku);
+      const ks =
+        cleanSkuVal(it.primary_kaspi_sku) ||
+        window.parseCleanSingleSku(it.kaspi_sku);
       if (bc) exportedBarcodesSet.add(bc);
       if (ks) exportedBarcodesSet.add(ks);
+      if (it.kaspi_sku_map && it.kaspi_sku_map.byCabinet) {
+        Object.values(it.kaspi_sku_map.byCabinet).forEach((cabSku) => {
+          const cleanCabSku = cleanSkuVal(cabSku);
+          if (cleanCabSku) exportedBarcodesSet.add(cleanCabSku);
+        });
+      }
     });
 
     const exportedRowIndexes = Array.from(exportedRowIndexesSet).sort((a, b) => a - b);
@@ -8229,9 +8357,9 @@ window.generateExportFile = async function (target = "local") {
 
         if (!kaspiKey || kaspiKey === "_kaspi" || kaspiKey.startsWith("_")) return;
 
-        // ⚡ КРИТИЧНО: merchant_sku заполняется родным kaspi_sku, и только при его отсутствии — 13-значным barcode
+        // ⚡ КРИТИЧНО: merchant_sku заполняется строго чистым primary_kaspi_sku / parseCleanSingleSku(kaspi_sku), и только при отсутствии — barcode
         if (kaspiKey === "merchant_sku") {
-          const merchantSku = cleanSkuVal(item.kaspi_sku) || cleanSkuVal(item.barcode);
+          const merchantSku = window.resolveExportMerchantSku(item);
           if (merchantSku) {
             targetRow.getCell(colNumber).value = merchantSku;
             rowHasData = true;
@@ -8367,6 +8495,8 @@ window.generateExportFile = async function (target = "local") {
         "current_qty",
         "barcode",
         "kaspi_sku",
+        "kaspi_sku_map",
+        "primary_kaspi_sku",
         "merchant_sku",
         "description",
         "desc",
