@@ -12858,9 +12858,8 @@ window.checkMapperReadiness = function () {
         "Наименование",
         "Артикул Kaspi",
         "Категория",
-        "Цена продажи",
         "Кол-во",
-        "Себестоимость",
+        "Цена закупа",
       ];
 
       sheet.columns = [
@@ -12868,9 +12867,8 @@ window.checkMapperReadiness = function () {
         { header: headers[1], key: "name", width: 42 },
         { header: headers[2], key: "kaspi_sku", width: 20 },
         { header: headers[3], key: "category", width: 22 },
-        { header: headers[4], key: "price", width: 16 },
-        { header: headers[5], key: "qty", width: 14 },
-        { header: headers[6], key: "cost", width: 18 },
+        { header: headers[4], key: "qty", width: 14 },
+        { header: headers[5], key: "cost", width: 18 },
       ];
 
       const headerRow = sheet.getRow(1);
@@ -12878,7 +12876,7 @@ window.checkMapperReadiness = function () {
       headerRow.alignment = { vertical: "middle", horizontal: "center" };
       headerRow.height = 24;
       headerRow.eachCell((cell, colNum) => {
-        const isInputCol = colNum === 6 || colNum === 7;
+        const isInputCol = colNum === 5 || colNum === 6;
         cell.fill = {
           type: "pattern",
           pattern: "solid",
@@ -12910,7 +12908,6 @@ window.checkMapperReadiness = function () {
           String(it.name || ""),
           String(it.kaspi_sku || ""),
           String(it.category || ""),
-          Number(it.price) || 0,
           null,
           null,
         ]);
@@ -12918,11 +12915,10 @@ window.checkMapperReadiness = function () {
         // Текстовый формат для EAN-13 и Kaspi SKU, чтобы Excel не превращал их в 2E+12
         row.getCell(1).numFmt = "@";
         row.getCell(3).numFmt = "@";
-        row.getCell(5).numFmt = "#,##0";
 
         // Подсветка пустых колонок для заполнения пользователем
-        const qtyCell = row.getCell(6);
-        const costCell = row.getCell(7);
+        const qtyCell = row.getCell(5);
+        const costCell = row.getCell(6);
         qtyCell.numFmt = "#,##0";
         costCell.numFmt = "#,##0";
         qtyCell.fill = inputFill;
