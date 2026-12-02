@@ -385,6 +385,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "saveKaspiTemplate",
     "updateKaspiMemory",
     "markKaspiExportedBackend",
+    "revertKaspiExportBackend",
     "silentUpdateAttributesBackend",
     "emergency_relink",
     "createTenant",
@@ -7763,162 +7764,246 @@ document.addEventListener("pointercancel", endSyncPress);
 
 // Генерация итогового прайс-листа для Kaspi
 window.generateExportFile = async function (target = "local") {
-  const previewItemsForWarn = window.parsedInvoiceData || window.kaspiExportItems || [];
+  const formatTr = (key, params = {}) => {
+    let text = typeof t === "function" ? t(key) : "";
+    if (!text || text === key) {
+      const lang =
+        typeof currentLang !== "undefined"
+          ? currentLang
+          : localStorage.getItem("pos_lang") || "ru";
+      const dict =
+        typeof translations !== "undefined"
+          ? translations[lang] || translations["ru"] || {}
+          : {};
+      text = dict[key] || key;
+    }
+    Object.keys(params).forEach((pKey) => {
+      text = String(text).replace(
+        new RegExp(`\\{${pKey}\\}`, "g"),
+        String(params[pKey]),
+      );
+    });
+    return text;
+  };
+
+  const notifyExport = async (msg, type = "info") => {
+    if (typeof window.showKaspiNotice === "function") {
+      await window.showKaspiNotice(msg, { type });
+    } else {
+      alert(msg);
+    }
+  };
+
+  const cleanSkuVal = (val) => {
+    const s = String(val || "").trim();
+    const u = s.toUpperCase();
+    return s && u !== "AUTO" && u !== "UNKNOWN" ? s : "";
+  };
+
+  const allRawItems = Array.isArray(window.parsedInvoiceData) && window.parsedInvoiceData.length > 0
+    ? window.parsedInvoiceData
+    : Array.isArray(window.kaspiExportItems)
+      ? window.kaspiExportItems
+      : [];
+
+  const activeCtx = window.currentExportContext || {};
+  const isFullStockOnly =
+    window.isKaspiExportMode === true &&
+    activeCtx.mode === "full_template" &&
+    window._exportOnlyInStock !== false;
+
+  // 1. Строгая фильтрация по чекбоксам (_exportSelected === true) и тумблеру остатка в full_template
+  const selectedEntries = [];
+  allRawItems.forEach((rawItem, origIdx) => {
+    if (!rawItem) return;
+    if (window.isKaspiExportMode === true && rawItem._exportSelected === false) {
+      return;
+    }
+    if (isFullStockOnly && !(Number(rawItem.current_qty) > 0)) {
+      return;
+    }
+    selectedEntries.push({ rawItem, origIdx });
+  });
+
+  if (selectedEntries.length === 0) {
+    await notifyExport(formatTr("exp_nothing_selected"), "warning");
+    return;
+  }
+
+  const selectedRawItems = selectedEntries.map((e) => e.rawItem);
+
+  // 2. Предупреждение о значениях вне справочника — ТОЛЬКО по выбранным к выгрузке строкам
   if (
-    previewItemsForWarn.length > 0 &&
+    selectedRawItems.length > 0 &&
     typeof window.confirmExportWithOutOfDictWarning === "function"
   ) {
-    const allowExport = await window.confirmExportWithOutOfDictWarning(previewItemsForWarn);
+    const allowExport = await window.confirmExportWithOutOfDictWarning(
+      selectedRawItems,
+    );
     if (!allowExport) return;
   }
 
   const btn = document.getElementById("generateExportBtn");
-  const originalText = btn ? btn.innerText : "Выгрузить";
+  const originalText = btn ? btn.textContent : "";
 
   if (btn) {
-    btn.innerText = "⏳ Сборка шаблона...";
+    btn.textContent = "⏳ " + formatTr("exp_building_excel");
     btn.disabled = true;
   }
-  if (typeof window.showLoading === "function") window.showLoading(null, "kaspi_saving");
+  if (typeof window.showLoading === "function") {
+    window.showLoading(formatTr("exp_building_excel"), "exp_building_excel");
+  }
 
   try {
-    const rawItems = window.parsedInvoiceData || window.kaspiExportItems;
-    if (!rawItems || rawItems.length === 0) throw new Error("Нет товаров для выгрузки.");
-
-    // Проставляем исходные rowIndexes из window.kaspiExportItems / window.kaspiExportRowIndexes, если не были перенесены
-    const items = rawItems.map((rawItem, idx) => {
+    // Переносим исходные rowIndexes с учётом реального origIdx (без смещения после фильтрации чекбоксами)
+    const items = selectedEntries.map(({ rawItem, origIdx }) => {
       const cloned = Object.assign({}, rawItem);
-      const hasOwnRows = Array.isArray(cloned.sourceRowIndexes) && cloned.sourceRowIndexes.length > 0;
-      if (!hasOwnRows) {
-        const refItem = window.kaspiExportItems && window.kaspiExportItems[idx];
-        if (refItem && Array.isArray(refItem.sourceRowIndexes) && refItem.sourceRowIndexes.length > 0) {
-          cloned.sourceRowIndexes = refItem.sourceRowIndexes.slice();
-        } else if (Array.isArray(window.kaspiExportRowIndexes) && window.kaspiExportRowIndexes[idx] !== undefined && rawItems.length === window.kaspiExportRowIndexes.length) {
-          cloned.sourceRowIndexes = [window.kaspiExportRowIndexes[idx]];
-        } else {
-          cloned.sourceRowIndexes = [];
-        }
-      } else {
-        cloned.sourceRowIndexes = cloned.sourceRowIndexes.slice();
+      const rowSet = new Set();
+      if (Array.isArray(cloned.sourceRowIndexes)) {
+        cloned.sourceRowIndexes.forEach((r) => {
+          const n = parseInt(r, 10);
+          if (!isNaN(n) && n >= 3) rowSet.add(n);
+        });
       }
+      if (cloned.rowIndex !== undefined && cloned.rowIndex !== null) {
+        const n = parseInt(cloned.rowIndex, 10);
+        if (!isNaN(n) && n >= 3) rowSet.add(n);
+      }
+      if (rowSet.size === 0) {
+        const refItem = window.kaspiExportItems && window.kaspiExportItems[origIdx];
+        if (refItem && Array.isArray(refItem.sourceRowIndexes)) {
+          refItem.sourceRowIndexes.forEach((r) => {
+            const n = parseInt(r, 10);
+            if (!isNaN(n) && n >= 3) rowSet.add(n);
+          });
+        }
+        if (refItem && refItem.rowIndex !== undefined && refItem.rowIndex !== null) {
+          const n = parseInt(refItem.rowIndex, 10);
+          if (!isNaN(n) && n >= 3) rowSet.add(n);
+        }
+        if (
+          rowSet.size === 0 &&
+          Array.isArray(window.kaspiExportRowIndexes) &&
+          allRawItems.length === window.kaspiExportRowIndexes.length &&
+          window.kaspiExportRowIndexes[origIdx] !== undefined
+        ) {
+          const n = parseInt(window.kaspiExportRowIndexes[origIdx], 10);
+          if (!isNaN(n) && n >= 3) rowSet.add(n);
+        }
+      }
+      cloned.sourceRowIndexes = Array.from(rowSet).sort((a, b) => a - b);
       return cloned;
     });
 
-    const formatTr = (key, params = {}) => {
-      let text = typeof t === "function" ? t(key) : key;
-      if (!text) text = key;
-      Object.keys(params).forEach((pKey) => {
-        text = String(text).replace(new RegExp(`\\{${pKey}\\}`, "g"), String(params[pKey]));
-      });
-      return text;
-    };
-
-    // ⚡ НОВОЕ: Скачиваем свежие штрихкоды из базы ПЕРЕД сборкой шаблона (полный каскад: hash -> item_id -> cleanName)
+    // ⚡ Актуализируем barcode и kaspi_sku из БД ПЕРЕД сборкой шаблона (каскад: hash -> barcode -> item_id -> cleanName)
     try {
-      console.log("Запрашиваем актуальные штрихкоды из базы...");
       const url = typeof GATEWAY_URL !== "undefined" ? GATEWAY_URL : window.GATEWAY_URL;
       const apiKey = typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : window.CLIENT_API_KEY;
-      
+
       const freshResponse = await window.smartFetch(url, {
-        action: 'getKaspiItemsData',
-        api_key: apiKey
+        action: "getKaspiItemsData",
+        api_key: apiKey,
       });
-      
+
       if (freshResponse && freshResponse.success && Array.isArray(freshResponse.items)) {
-         const normId = (v) => {
-           const s = String(v || "").trim();
-           if (!s || s.toUpperCase() === "UNKNOWN" || s.toUpperCase() === "AUTO") return "";
-           return s.toLowerCase();
-         };
-         const normName = (v) => String(v || "").toLowerCase().replace(/\s+/g, " ").trim();
+        const normId = (v) => {
+          const s = cleanSkuVal(v);
+          return s ? s.toLowerCase() : "";
+        };
+        const normName = (v) =>
+          String(v || "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
 
-         const dbByHash = {};
-         const dbById = {};
-         const dbByName = {};
+        const dbByHash = {};
+        const dbByBarcode = {};
+        const dbById = {};
+        const dbByName = {};
 
-         freshResponse.items.forEach((dbItem) => {
-           const bc = String(dbItem.barcode || "").trim();
-           if (!bc) return;
-           const entry = {
-             barcode: bc,
-             cleanHash: String(dbItem.hash || dbItem.item_hash || "").trim(),
-             cleanId: normId(dbItem.item_id || dbItem.id),
-             cleanName: normName(dbItem.name || dbItem.item_name),
-           };
-           if (entry.cleanHash && !dbByHash[entry.cleanHash]) dbByHash[entry.cleanHash] = entry;
-           if (entry.cleanId && !dbById[entry.cleanId]) dbById[entry.cleanId] = entry;
-           if (entry.cleanName) {
-             if (!dbByName[entry.cleanName]) dbByName[entry.cleanName] = [];
-             dbByName[entry.cleanName].push(entry);
-           }
-         });
+        freshResponse.items.forEach((dbItem) => {
+          const bc = cleanSkuVal(dbItem.barcode);
+          const ks = cleanSkuVal(dbItem.kaspi_sku);
+          if (!bc && !ks) return;
+          const entry = {
+            barcode: bc,
+            kaspi_sku: ks,
+            cleanHash: String(dbItem.hash || dbItem.item_hash || "").trim(),
+            cleanId: normId(dbItem.item_id || dbItem.id),
+            cleanName: normName(dbItem.name || dbItem.item_name),
+          };
+          if (entry.cleanHash && !dbByHash[entry.cleanHash]) dbByHash[entry.cleanHash] = entry;
+          if (bc && !dbByBarcode[bc]) dbByBarcode[bc] = entry;
+          if (entry.cleanId && !dbById[entry.cleanId]) dbById[entry.cleanId] = entry;
+          if (entry.cleanName) {
+            if (!dbByName[entry.cleanName]) dbByName[entry.cleanName] = [];
+            dbByName[entry.cleanName].push(entry);
+          }
+        });
 
-         items.forEach((item) => {
-           const itemHash = String(item.hash || item.item_hash || "").trim();
-           const originalId = normId(item.item_id || item.id || item.code);
-           const cleanName = normName(item.name || item.item_name);
+        items.forEach((item) => {
+          const itemHash = String(item.hash || item.item_hash || "").trim();
+          const curBc = cleanSkuVal(item.barcode);
+          const originalId = normId(item.item_id || item.id || item.code);
+          const cleanName = normName(item.name || item.item_name);
 
-           let dbMatch = null;
-           // 1. Поиск по хэшу
-           if (itemHash && dbByHash[itemHash]) {
-             dbMatch = dbByHash[itemHash];
-           }
-           // 2. Поиск по заводскому артикулу (item_id / code)
-           if (!dbMatch && originalId && dbById[originalId]) {
-             dbMatch = dbById[originalId];
-           }
-           // 3. Fallback по очищенному имени с защитой от склейки разных заводских item_id
-           if (!dbMatch && cleanName && dbByName[cleanName]) {
-             const candidates = dbByName[cleanName];
-             for (let c = 0; c < candidates.length; c++) {
-               const cand = candidates[c];
-               if (originalId && cand.cleanId && originalId !== cand.cleanId) {
-                 continue;
-               }
-               dbMatch = cand;
-               break;
-             }
-           }
+          let dbMatch = null;
+          if (itemHash && dbByHash[itemHash]) {
+            dbMatch = dbByHash[itemHash];
+          }
+          if (!dbMatch && curBc && dbByBarcode[curBc]) {
+            dbMatch = dbByBarcode[curBc];
+          }
+          if (!dbMatch && originalId && dbById[originalId]) {
+            dbMatch = dbById[originalId];
+          }
+          if (!dbMatch && cleanName && dbByName[cleanName]) {
+            const candidates = dbByName[cleanName];
+            for (let c = 0; c < candidates.length; c++) {
+              const cand = candidates[c];
+              if (originalId && cand.cleanId && originalId !== cand.cleanId) {
+                continue;
+              }
+              dbMatch = cand;
+              break;
+            }
+          }
 
-           if (dbMatch && dbMatch.barcode) {
-             item.barcode = dbMatch.barcode; // 🎯 Обогащаем товар 13-значным штрихкодом из БД
-           } else if (item.barcode) {
-             item.barcode = String(item.barcode).trim();
-           }
-         });
+          if (dbMatch) {
+            if (dbMatch.barcode) item.barcode = dbMatch.barcode;
+            if (dbMatch.kaspi_sku) item.kaspi_sku = dbMatch.kaspi_sku;
+          } else {
+            item.barcode = curBc;
+            item.kaspi_sku = cleanSkuVal(item.kaspi_sku);
+          }
+        });
       }
     } catch (e) {
-      console.error("Не удалось обновить штрихкоды из базы:", e);
+      console.error("Не удалось обновить barcode/kaspi_sku из базы:", e);
     }
 
-    // === СТРОГАЯ ПРОВЕРКА BARCODE И ФИНАЛЬНАЯ ДЕДУПЛИКАЦИЯ ПО ИТОГОВОМУ MERCHANT_SKU ===
+    // === СТРОГАЯ ПРОВЕРКА SKU (kaspi_sku || barcode) И ДЕДУПЛИКАЦИЯ ===
     const missingBarcodeItems = [];
-    const validBarcodeItems = [];
+    const validSkuItems = [];
 
     items.forEach((item, idx) => {
-      const strictBarcode = String(item.barcode || "").trim();
-      const upperBc = strictBarcode.toUpperCase();
-      const hasValidBarcode = strictBarcode !== "" && upperBc !== "AUTO" && upperBc !== "UNKNOWN";
+      const strictBarcode = cleanSkuVal(item.barcode);
+      const strictKaspiSku = cleanSkuVal(item.kaspi_sku);
+      const resolvedMerchantSku = strictKaspiSku || strictBarcode;
 
-      if (!hasValidBarcode) {
+      if (!resolvedMerchantSku) {
         missingBarcodeItems.push({
           row: idx + 1,
           item_id: item.item_id || item.id || "",
-          name: item.name || item.item_name || "Без названия",
+          name: item.name || item.item_name || formatTr("inc_unnamed_item"),
         });
-        return; // Полностью пропускаем строку без barcode (не пишем в Excel и не помечаем exported)
+        return;
       }
 
       item.barcode = strictBarcode;
-      validBarcodeItems.push(item);
+      item.kaspi_sku = strictKaspiSku;
+      validSkuItems.push(item);
     });
-
-    if (missingBarcodeItems.length > 0) {
-      console.warn(
-        `⚠️ Внимание: ${missingBarcodeItems.length} поз. пропущены — отсутствует штрихкод (barcode) в БД:`,
-        missingBarcodeItems,
-      );
-    }
 
     const formatMissingPreview = (list) => {
       const previewList = list
@@ -7932,38 +8017,37 @@ window.generateExportFile = async function (target = "local") {
       return { previewList, moreNote };
     };
 
-    // Если нет ни одной валидной строки с barcode — блокируем скачивание файла
-    if (validBarcodeItems.length === 0) {
+    if (validSkuItems.length === 0) {
       const { previewList, moreNote } = formatMissingPreview(missingBarcodeItems);
-      alert(
+      await notifyExport(
         formatTr("kaspi_exp_no_valid_barcodes", {
           count: missingBarcodeItems.length,
           list: previewList,
           more: moreNote,
         }),
+        "warning",
       );
       return;
     }
 
-    let exportItems = validBarcodeItems;
+    let exportItems = validSkuItems;
     let mergedDuplicatesCount = 0;
 
     if (typeof window.deduplicateKaspiExportItems === "function") {
-      const dedupFinal = window.deduplicateKaspiExportItems(validBarcodeItems);
+      const dedupFinal = window.deduplicateKaspiExportItems(validSkuItems);
       exportItems = dedupFinal.items;
       mergedDuplicatesCount = dedupFinal.mergedCount || 0;
     } else {
-      // Резервная дедупликация по строгому barcode
-      const seenByBc = new Map();
+      const seenBySku = new Map();
       exportItems = [];
-      validBarcodeItems.forEach((it) => {
-        const bc = String(it.barcode || "").trim();
-        if (!seenByBc.has(bc)) {
-          seenByBc.set(bc, it);
+      validSkuItems.forEach((it) => {
+        const skuKey = cleanSkuVal(it.kaspi_sku) || cleanSkuVal(it.barcode);
+        if (!seenBySku.has(skuKey)) {
+          seenBySku.set(skuKey, it);
           exportItems.push(it);
         } else {
           mergedDuplicatesCount++;
-          const prev = seenByBc.get(bc);
+          const prev = seenBySku.get(skuKey);
           const mergedRows = new Set(
             (Array.isArray(prev.sourceRowIndexes) ? prev.sourceRowIndexes : []).concat(
               Array.isArray(it.sourceRowIndexes) ? it.sourceRowIndexes : [],
@@ -7974,11 +8058,11 @@ window.generateExportFile = async function (target = "local") {
       });
     }
 
-    const exportedBarcodes = exportItems
-      .map((it) => String(it.barcode || "").trim())
-      .filter(Boolean);
-
+    // Собираем строго выбранные и реально попавшие в .xlsx rowIndexes, itemIds, barcodes
     const exportedRowIndexesSet = new Set();
+    const exportedItemIdsSet = new Set();
+    const exportedBarcodesSet = new Set();
+
     exportItems.forEach((it) => {
       if (Array.isArray(it.sourceRowIndexes)) {
         it.sourceRowIndexes.forEach((r) => {
@@ -7986,25 +8070,25 @@ window.generateExportFile = async function (target = "local") {
           if (!isNaN(n) && n >= 3) exportedRowIndexesSet.add(n);
         });
       }
-    });
-    if (
-      exportedRowIndexesSet.size === 0 &&
-      missingBarcodeItems.length === 0 &&
-      Array.isArray(window.kaspiExportRowIndexes)
-    ) {
-      window.kaspiExportRowIndexes.forEach((r) => {
-        const n = parseInt(r, 10);
+      if (it.rowIndex !== undefined && it.rowIndex !== null) {
+        const n = parseInt(it.rowIndex, 10);
         if (!isNaN(n) && n >= 3) exportedRowIndexesSet.add(n);
-      });
-    }
-    const exportedRowIndexes = Array.from(exportedRowIndexesSet).sort((a, b) => a - b);
+      }
+      const cleanItemId = cleanSkuVal(it.item_id || it.id);
+      if (cleanItemId) exportedItemIdsSet.add(cleanItemId);
+      const bc = cleanSkuVal(it.barcode);
+      const ks = cleanSkuVal(it.kaspi_sku);
+      if (bc) exportedBarcodesSet.add(bc);
+      if (ks) exportedBarcodesSet.add(ks);
+    });
 
-    // ⚡ УЛЬТИМАТИВНОЕ ИСПРАВЛЕНИЕ: Если буфера нет, экстренно скачиваем его у сервера прямо перед сборкой!
+    const exportedRowIndexes = Array.from(exportedRowIndexesSet).sort((a, b) => a - b);
+    const exportedItemIds = Array.from(exportedItemIdsSet);
+    const exportedBarcodes = Array.from(exportedBarcodesSet);
+
+    // Экстренная догрузка буфера шаблона, если его нет в RAM
     if (!window.rawKaspiTemplateBuffer) {
-      console.log("Буфер пуст. Начинаем экстренную сборку файла...");
       let b64Str = "";
-      
-      // Попытка 1: Ищем в кэше
       if (window.currentTemplateData && window.currentTemplateData.base64_part_1) {
         let i = 1;
         while (window.currentTemplateData[`base64_part_${i}`]) {
@@ -8012,21 +8096,20 @@ window.generateExportFile = async function (target = "local") {
           i++;
         }
       }
-      
-      // Попытка 2: Если кэш пуст, дергаем бэкенд напрямую!
       if (!b64Str) {
         const templateSelect = document.getElementById("kaspiTemplateSelect");
-        const tName = templateSelect ? templateSelect.value : (window.currentTemplateData ? window.currentTemplateData.templateHash : null);
-        
+        const tName =
+          (templateSelect && templateSelect.value) ||
+          activeCtx.hash ||
+          (window.currentTemplateData ? window.currentTemplateData.templateHash : null);
+
         if (tName) {
           const payload = {
             action: "getKaspiTemplate",
             api_key: typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : window.CLIENT_API_KEY,
-            category: tName
+            category: tName,
           };
           const url = typeof GATEWAY_URL !== "undefined" ? GATEWAY_URL : window.GATEWAY_URL;
-          
-          // Делаем скрытый запрос к серверу
           const res = await window.smartFetch(url, payload);
           if (res && res.base64_part_1) {
             let i = 1;
@@ -8037,27 +8120,20 @@ window.generateExportFile = async function (target = "local") {
           }
         }
       }
-
-      // Если мы добыли строку (неважно, из кэша или с сервера), превращаем её в бинарный файл
       if (b64Str) {
-        // Отрезаем мусор браузера (data:image...;base64,), если он случайно попал в базу
         const cleanB64 = b64Str.includes("base64,") ? b64Str.split("base64,")[1] : b64Str;
-        
         const binaryString = atob(cleanB64);
-        const len = binaryString.length;
-        const bytes = new Uint8Array(len);
-        for (let j = 0; j < len; j++) {
-            bytes[j] = binaryString.charCodeAt(j);
+        const bytes = new Uint8Array(binaryString.length);
+        for (let j = 0; j < binaryString.length; j++) {
+          bytes[j] = binaryString.charCodeAt(j);
         }
         window.rawKaspiTemplateBuffer = bytes.buffer;
-        console.log("✅ Шаблон успешно склеен и загружен в память!");
       }
     }
 
-    // Финальная проверка: если даже экстренный запрос не помог — падаем
-    if (!window.rawKaspiTemplateBuffer) throw new Error("Оригинальный шаблон не найден в памяти.");
-
-    if (btn) btn.innerText = "⏳ Формирование прайса...";
+    if (!window.rawKaspiTemplateBuffer) {
+      throw new Error(formatTr("kaspi_tpl_parse_err"));
+    }
 
     const getSafeText = (cell) => {
       if (!cell || cell.value === null || cell.value === undefined) return "";
@@ -8066,6 +8142,20 @@ window.generateExportFile = async function (target = "local") {
         if (cell.value.result !== undefined) return String(cell.value.result).trim();
       }
       return String(cell.value).trim();
+    };
+
+    const parseCleanAttrsObj = (rawVal) => {
+      let obj = {};
+      try {
+        const parsed = typeof rawVal === "string" ? JSON.parse(rawVal || "{}") : rawVal || {};
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          Object.keys(parsed).forEach((k) => {
+            if (!k || k === "_kaspi" || String(k).startsWith("_")) return;
+            obj[k] = parsed[k];
+          });
+        }
+      } catch (_) {}
+      return obj;
     };
 
     const workbook = new ExcelJS.Workbook();
@@ -8108,7 +8198,9 @@ window.generateExportFile = async function (target = "local") {
     }
 
     if (!worksheet) worksheet = workbook.worksheets[0];
-    if (sysKeyRowIndex === -1) throw new Error("Не удалось найти строку с merchant_sku в шаблоне.");
+    if (sysKeyRowIndex === -1) {
+      throw new Error(formatTr("kaspi_tpl_parse_err"));
+    }
 
     const sysKeyRow = worksheet.getRow(sysKeyRowIndex);
     const humanKeyRow = worksheet.getRow(sysKeyRowIndex + 1);
@@ -8128,19 +8220,20 @@ window.generateExportFile = async function (target = "local") {
     exportItems.forEach((item, itemIdx) => {
       const targetRow = worksheet.getRow(startRow + itemIdx);
       let rowHasData = false;
+      const itemCleanAttrs = parseCleanAttrsObj(item.attributes);
+      const itemCleanLiveAttrs = parseCleanAttrsObj(item._attributesObj);
 
       sysKeyRow.eachCell((cell, colNumber) => {
         const kaspiKey = getSafeText(cell);
         const humanKey = getSafeText(humanKeyRow.getCell(colNumber));
 
-        if (!kaspiKey) return;
+        if (!kaspiKey || kaspiKey === "_kaspi" || kaspiKey.startsWith("_")) return;
 
-        // ⚡ ЖЕСТКОЕ И БЕЗУСЛОВНОЕ ПРАВИЛО: merchant_sku заполняется ИСКЛЮЧИТЕЛЬНО полем barcode из БД
-        // (без подмены на item_id и без влияния memory / dictValues)
+        // ⚡ КРИТИЧНО: merchant_sku заполняется родным kaspi_sku, и только при его отсутствии — 13-значным barcode
         if (kaspiKey === "merchant_sku") {
-          const strictBarcode = String(item.barcode || "").trim();
-          if (strictBarcode) {
-            targetRow.getCell(colNumber).value = strictBarcode;
+          const merchantSku = cleanSkuVal(item.kaspi_sku) || cleanSkuVal(item.barcode);
+          if (merchantSku) {
+            targetRow.getCell(colNumber).value = merchantSku;
             rowHasData = true;
           }
           return;
@@ -8191,18 +8284,13 @@ window.generateExportFile = async function (target = "local") {
           clearedSet.has(humanKey) || clearedSet.has(kaspiKey);
 
         if (sourceDbField === "barcode") {
-            value = String(item.barcode || "").trim(); 
+          value = String(item.barcode || "").trim();
         } else if (sourceDbField === "name") {
-          let nameAttrs = {};
-          try {
-            nameAttrs = typeof item.attributes === "string" ? JSON.parse(item.attributes || "{}") : item.attributes || {};
-          } catch (e) {}
-          const nameLiveAttrs = item._attributesObj || {};
           const explicitAttrVal =
-            (nameAttrs[humanKey] !== undefined && nameAttrs[humanKey] !== null && String(nameAttrs[humanKey]).trim() !== "" && nameAttrs[humanKey]) ||
-            (nameAttrs[kaspiKey] !== undefined && nameAttrs[kaspiKey] !== null && String(nameAttrs[kaspiKey]).trim() !== "" && nameAttrs[kaspiKey]) ||
-            (nameLiveAttrs[humanKey] !== undefined && nameLiveAttrs[humanKey] !== null && String(nameLiveAttrs[humanKey]).trim() !== "" && nameLiveAttrs[humanKey]) ||
-            (nameLiveAttrs[kaspiKey] !== undefined && nameLiveAttrs[kaspiKey] !== null && String(nameLiveAttrs[kaspiKey]).trim() !== "" && nameLiveAttrs[kaspiKey]) ||
+            (itemCleanAttrs[humanKey] !== undefined && itemCleanAttrs[humanKey] !== null && String(itemCleanAttrs[humanKey]).trim() !== "" && itemCleanAttrs[humanKey]) ||
+            (itemCleanAttrs[kaspiKey] !== undefined && itemCleanAttrs[kaspiKey] !== null && String(itemCleanAttrs[kaspiKey]).trim() !== "" && itemCleanAttrs[kaspiKey]) ||
+            (itemCleanLiveAttrs[humanKey] !== undefined && itemCleanLiveAttrs[humanKey] !== null && String(itemCleanLiveAttrs[humanKey]).trim() !== "" && itemCleanLiveAttrs[humanKey]) ||
+            (itemCleanLiveAttrs[kaspiKey] !== undefined && itemCleanLiveAttrs[kaspiKey] !== null && String(itemCleanLiveAttrs[kaspiKey]).trim() !== "" && itemCleanLiveAttrs[kaspiKey]) ||
             (!isExplicitlyCleared && dictVal ? dictVal : "");
 
           value = explicitAttrVal ? String(explicitAttrVal) : String(item.name || item.item_name || "");
@@ -8213,38 +8301,32 @@ window.generateExportFile = async function (target = "local") {
         } else if (sourceDbField && String(sourceDbField).startsWith("static_")) {
           value = String(sourceDbField).replace("static_", "");
         } else {
-            let attrs = {};
-            try {
-                attrs = typeof item.attributes === "string" ? JSON.parse(item.attributes || "{}") : item.attributes || {};
-            } catch (e) {}
-            let liveAttrs = item._attributesObj || {};
+          // 1. Приоритет — индивидуальные значения товара (attributes / _attributesObj, без _kaspi)
+          if (itemCleanAttrs[humanKey] !== undefined && itemCleanAttrs[humanKey] !== null && String(itemCleanAttrs[humanKey]).trim() !== "") {
+            value = itemCleanAttrs[humanKey];
+          } else if (itemCleanAttrs[kaspiKey] !== undefined && itemCleanAttrs[kaspiKey] !== null && String(itemCleanAttrs[kaspiKey]).trim() !== "") {
+            value = itemCleanAttrs[kaspiKey];
+          } else if (itemCleanLiveAttrs[humanKey] !== undefined && itemCleanLiveAttrs[humanKey] !== null && String(itemCleanLiveAttrs[humanKey]).trim() !== "") {
+            value = itemCleanLiveAttrs[humanKey];
+          } else if (itemCleanLiveAttrs[kaspiKey] !== undefined && itemCleanLiveAttrs[kaspiKey] !== null && String(itemCleanLiveAttrs[kaspiKey]).trim() !== "") {
+            value = itemCleanLiveAttrs[kaspiKey];
+          }
 
-            // 1. Приоритет — индивидуальные значения товара (attributes / _attributesObj)
-            if (attrs[humanKey] !== undefined && attrs[humanKey] !== null && String(attrs[humanKey]).trim() !== "") {
-                value = attrs[humanKey];
-            } else if (attrs[kaspiKey] !== undefined && attrs[kaspiKey] !== null && String(attrs[kaspiKey]).trim() !== "") {
-                value = attrs[kaspiKey];
-            } else if (liveAttrs[humanKey] !== undefined && liveAttrs[humanKey] !== null && String(liveAttrs[humanKey]).trim() !== "") {
-                value = liveAttrs[humanKey];
-            } else if (liveAttrs[kaspiKey] !== undefined && liveAttrs[kaspiKey] !== null && String(liveAttrs[kaspiKey]).trim() !== "") {
-                value = liveAttrs[kaspiKey];
-            }
+          if ((value === "" || value === null || value === undefined) && sourceDbField && !String(sourceDbField).startsWith("_")) {
+            if (itemCleanAttrs[sourceDbField] !== undefined && itemCleanAttrs[sourceDbField] !== null && String(itemCleanAttrs[sourceDbField]).trim() !== "") value = itemCleanAttrs[sourceDbField];
+            else if (itemCleanLiveAttrs[sourceDbField] !== undefined && itemCleanLiveAttrs[sourceDbField] !== null && String(itemCleanLiveAttrs[sourceDbField]).trim() !== "") value = itemCleanLiveAttrs[sourceDbField];
+            else if (item[sourceDbField] !== undefined && item[sourceDbField] !== null && String(item[sourceDbField]).trim() !== "") value = item[sourceDbField];
+          }
 
-            if ((value === "" || value === null || value === undefined) && sourceDbField) {
-                if (attrs[sourceDbField] !== undefined && attrs[sourceDbField] !== null && String(attrs[sourceDbField]).trim() !== "") value = attrs[sourceDbField];
-                else if (liveAttrs[sourceDbField] !== undefined && liveAttrs[sourceDbField] !== null && String(liveAttrs[sourceDbField]).trim() !== "") value = liveAttrs[sourceDbField];
-                else if (item[sourceDbField] !== undefined && item[sourceDbField] !== null && String(item[sourceDbField]).trim() !== "") value = item[sourceDbField];
+          if (value === "" || value === null || value === undefined) {
+            if (!isExplicitlyCleared && dictVal) {
+              value = dictVal;
+            } else if (kaspiKey !== "description" && kaspiKey !== "desc" && item[kaspiKey] !== undefined && item[kaspiKey] !== null && item[kaspiKey] !== "") {
+              value = item[kaspiKey];
+            } else if (humanKey !== "Описание" && humanKey !== "Описание (мин. 100 символов, макс. 7 000 символов)" && item[humanKey] !== undefined && item[humanKey] !== null && item[humanKey] !== "") {
+              value = item[humanKey];
             }
-
-            if (value === "" || value === null || value === undefined) {
-                if (!isExplicitlyCleared && dictVal) {
-                    value = dictVal;
-                } else if (kaspiKey !== "description" && kaspiKey !== "desc" && item[kaspiKey] !== undefined && item[kaspiKey] !== null && item[kaspiKey] !== "") {
-                    value = item[kaspiKey];
-                } else if (humanKey !== "Описание" && humanKey !== "Описание (мин. 100 символов, макс. 7 000 символов)" && item[humanKey] !== undefined && item[humanKey] !== null && item[humanKey] !== "") {
-                    value = item[humanKey];
-                }
-            }
+          }
         }
 
         if (value !== "" && value !== undefined && value !== null) {
@@ -8257,24 +8339,34 @@ window.generateExportFile = async function (target = "local") {
     });
 
     if (insertedCount === 0) {
-      alert("⚠️ Скрипт отработал, но данные пустые. Проверьте сопоставление колонок в настройках шаблона.");
-      throw new Error("Пустые данные");
+      await notifyExport(formatTr("exp_empty_excel_data"), "warning");
+      return;
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
     const dateStr = new Date().toISOString().slice(0, 10);
     const fileName = `Kaspi_Export_${dateStr}.xlsx`;
+    const apiUrl = typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : window.APPS_SCRIPT_URL;
+    const apiKey = typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : window.CLIENT_API_KEY;
+    const sessToken = typeof window.getSessionToken === "function"
+      ? window.getSessionToken()
+      : (localStorage.getItem("session_token") || "");
 
-    // ТИХОЕ АВТОСОХРАНЕНИЕ В БАЗУ ДАННЫХ
+    // ШАГ 1 (строгий await): сохранение чистых атрибутов (без _kaspi) в БД
     if (window.isKaspiExportMode && exportItems.length > 0) {
-      const url = typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : window.APPS_SCRIPT_URL;
+      if (typeof window.showLoading === "function") {
+        window.showLoading(formatTr("exp_saving_attrs"), "exp_saving_attrs");
+      }
+
       const excludeKeys = new Set([
         "name",
         "price",
         "cost",
         "qty",
         "quantity",
+        "current_qty",
         "barcode",
+        "kaspi_sku",
         "merchant_sku",
         "description",
         "desc",
@@ -8287,6 +8379,7 @@ window.generateExportFile = async function (target = "local") {
         "hash",
         "item_hash",
         "doc_no",
+        "rowindex",
         "export_metadata",
         "supplier",
         "raw_logistics",
@@ -8307,6 +8400,8 @@ window.generateExportFile = async function (target = "local") {
         "attributes",
         "kaspi_attributes",
         "params",
+        "_kaspi",
+        "_exportselected",
         "_attributesobj",
         "_clearedattrs",
         "_hascollisions",
@@ -8315,33 +8410,39 @@ window.generateExportFile = async function (target = "local") {
 
       const itemsToUpdate = exportItems.map((item) => {
         const realId = item.item_id || item.id || "";
-
-        let baseAttrs = {};
-        try { baseAttrs = typeof item.attributes === "string" ? JSON.parse(item.attributes || "{}") : (item.attributes || {}); } catch(e){}
-        let liveAttrs = item._attributesObj || {};
-        let rawMerged = Object.assign({}, liveAttrs, baseAttrs);
+        const baseAttrs = parseCleanAttrsObj(item.attributes);
+        const liveAttrs = parseCleanAttrsObj(item._attributesObj);
+        const rawMerged = Object.assign({}, liveAttrs, baseAttrs);
         const clearedList = Array.isArray(item._clearedAttrs) ? item._clearedAttrs : [];
         clearedList.forEach((ck) => {
           delete rawMerged[ck];
         });
 
-        Object.keys(item).forEach(key => {
-            const lk = String(key || "").trim().toLowerCase();
-            if (!excludeKeys.has(lk) && !lk.startsWith("_") && !clearedList.includes(key) && item[key] !== undefined && item[key] !== null && typeof item[key] !== "object" && String(item[key]).trim() !== "" && rawMerged[key] === undefined) {
-                rawMerged[key] = item[key];
-            }
+        Object.keys(item).forEach((key) => {
+          const lk = String(key || "").trim().toLowerCase();
+          if (
+            !excludeKeys.has(lk) &&
+            !lk.startsWith("_") &&
+            !clearedList.includes(key) &&
+            item[key] !== undefined &&
+            item[key] !== null &&
+            typeof item[key] !== "object" &&
+            String(item[key]).trim() !== "" &&
+            rawMerged[key] === undefined
+          ) {
+            rawMerged[key] = item[key];
+          }
         });
 
-        // Финальный санитайзер перед отправкой в silentUpdateAttributesBackend
-        let merged = {};
-        Object.keys(rawMerged).forEach(key => {
-            const cleanKey = String(key || "").trim();
-            const lk = cleanKey.toLowerCase();
-            if (!cleanKey || cleanKey.startsWith("_") || excludeKeys.has(lk)) return;
-            const val = rawMerged[key];
-            if (val === null || val === undefined || typeof val === "object") return;
-            const strVal = String(val).trim();
-            if (strVal !== "") merged[cleanKey] = strVal;
+        const merged = {};
+        Object.keys(rawMerged).forEach((key) => {
+          const cleanKey = String(key || "").trim();
+          const lk = cleanKey.toLowerCase();
+          if (!cleanKey || cleanKey.startsWith("_") || excludeKeys.has(lk)) return;
+          const val = rawMerged[key];
+          if (val === null || val === undefined || typeof val === "object") return;
+          const strVal = String(val).trim();
+          if (strVal !== "") merged[cleanKey] = strVal;
         });
 
         return {
@@ -8351,98 +8452,180 @@ window.generateExportFile = async function (target = "local") {
         };
       });
 
-      fetch(url, {
-        method: "POST",
-        body: JSON.stringify({ action: "silentUpdateAttributesBackend", api_key: typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : window.CLIENT_API_KEY, session_token: window.getSessionToken(), items: itemsToUpdate }),
-      }).catch((e) => console.error("Ошибка сети при сохранении параметров:", e));
+      try {
+        const attrResp = await fetch(apiUrl, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "silentUpdateAttributesBackend",
+            api_key: apiKey,
+            session_token: sessToken,
+            items: itemsToUpdate,
+          }),
+        });
+        const attrRes = await attrResp.json();
+        if (attrRes && attrRes.error === "AUTH_EXPIRED") {
+          if (typeof window.handleAuthExpired === "function") {
+            window.handleAuthExpired(attrRes.message);
+          }
+          return;
+        }
+        if (attrRes && attrRes.success === false) {
+          console.warn("silentUpdateAttributesBackend вернул ошибку:", attrRes);
+        }
+      } catch (attrErr) {
+        console.error("Ошибка сети при сохранении параметров:", attrErr);
+      }
     }
 
     if (target === "local") {
-      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      // ШАГ 2: Скачиваем сформированный Excel-файл
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
+      link.href = blobUrl;
       link.download = fileName;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
 
+      // ШАГ 3 (строгий await): Пометка выгруженных позиций в базе
+      const exportMode = String(activeCtx.mode || "pending_batch").trim();
+      const exportDocNo =
+        exportMode === "full_template" ? "" : String(activeCtx.doc_no || "").trim();
       const exportTemplateHash = String(
-        window.currentExportHash ||
+        activeCtx.hash ||
+          window.currentExportHash ||
           (window.currentTemplateData && window.currentTemplateData.templateHash) ||
           (window.kaspiExportConfig && window.kaspiExportConfig.templateHash) ||
           "",
       ).trim();
 
-      if (exportedRowIndexes.length > 0 || (exportTemplateHash && exportedBarcodes.length > 0)) {
-        const url = typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : window.APPS_SCRIPT_URL;
-        fetch(url, {
-          method: "POST",
-          body: JSON.stringify({
-            action: "markKaspiExportedBackend",
-            api_key: typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : window.CLIENT_API_KEY,
-            session_token: window.getSessionToken(),
-            rowIndexes: exportedRowIndexes,
-            templateHash: exportTemplateHash,
-            exportedBarcodes: exportedBarcodes,
-          }),
-        }).catch((e) => console.error("Ошибка при обновлении статусов", e));
-      }
-      
-      // ⚡ Корректно закрываем модалки и сбрасываем режим выгрузки (без переключения окна приемки)
-      setTimeout(() => {
-        const idsToHide = [
-          "exportMapperArea",
-          "mapper2Area",
-          "invoicePreviewArea",
-          "exportActionButtons",
-          "income-modal",
-          "export-modal",
-        ];
-        idsToHide.forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) el.style.display = "none";
-        });
+      let markFailed = false;
+      let markErrorMsg = "";
 
-        window.isKaspiExportMode = false;
-        window.currentExportHash = null;
-        window.parsedInvoiceData = [];
-        window.kaspiExportItems = [];
-        window.kaspiExportRowIndexes = [];
-        
-        if (typeof window.navigateIncomeStep === "function") window.navigateIncomeStep(1, true);
-        if (typeof load === "function") load();
-
-        const dupsNote =
-          mergedDuplicatesCount > 0
-            ? formatTr("kaspi_exp_merged_dups_note", { count: mergedDuplicatesCount })
-            : "";
-
-        if (missingBarcodeItems.length > 0) {
-          const { previewList, moreNote } = formatMissingPreview(missingBarcodeItems);
-          alert(
-            formatTr("kaspi_exp_skipped_no_barcode", {
-              exported: exportItems.length,
-              count: missingBarcodeItems.length,
-              list: previewList,
-              more: moreNote,
-            }) + dupsNote,
-          );
-        } else {
-          alert(
-            formatTr("kaspi_exp_success", {
-              exported: exportItems.length,
-            }) + dupsNote,
-          );
+      if (
+        exportedRowIndexes.length > 0 ||
+        exportedItemIds.length > 0 ||
+        (exportTemplateHash && exportedBarcodes.length > 0)
+      ) {
+        if (typeof window.showLoading === "function") {
+          window.showLoading(formatTr("exp_marking_status"), "exp_marking_status");
         }
-      }, 500);
+        try {
+          const markResp = await fetch(apiUrl, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "markKaspiExportedBackend",
+              api_key: apiKey,
+              session_token: sessToken,
+              mode: exportMode,
+              doc_no: exportDocNo,
+              templateHash: exportTemplateHash,
+              rowIndexes: exportedRowIndexes,
+              exportedItemIds: exportedItemIds,
+              exportedBarcodes: exportedBarcodes,
+            }),
+          });
+          const markRes = await markResp.json();
+          if (markRes && markRes.error === "AUTH_EXPIRED") {
+            if (typeof window.handleAuthExpired === "function") {
+              window.handleAuthExpired(markRes.message);
+            }
+            return;
+          }
+          if (!markRes || !markRes.success) {
+            markFailed = true;
+            markErrorMsg =
+              (markRes && (markRes.error || markRes.message)) ||
+              formatTr("err_server");
+          }
+        } catch (markErr) {
+          console.error("Ошибка при обновлении статусов выгрузки:", markErr);
+          markFailed = true;
+          markErrorMsg = markErr.message || formatTr("err_network");
+        }
+      }
+
+      if (typeof window.hideLoading === "function") window.hideLoading();
+
+      if (markFailed) {
+        await notifyExport(
+          formatTr("exp_mark_failed_downloaded", { error: markErrorMsg }),
+          "warning",
+        );
+        return;
+      }
+
+      const dupsNote =
+        mergedDuplicatesCount > 0
+          ? formatTr("kaspi_exp_merged_dups_note", { count: mergedDuplicatesCount })
+          : "";
+
+      if (missingBarcodeItems.length > 0) {
+        const { previewList, moreNote } = formatMissingPreview(missingBarcodeItems);
+        await notifyExport(
+          formatTr("kaspi_exp_skipped_no_barcode", {
+            exported: exportItems.length,
+            count: missingBarcodeItems.length,
+            list: previewList,
+            more: moreNote,
+          }) + dupsNote,
+          "warning",
+        );
+      } else {
+        await notifyExport(
+          formatTr("kaspi_exp_success", {
+            exported: exportItems.length,
+          }) + dupsNote,
+          "success",
+        );
+      }
+
+      // Закрываем предпросмотр и обновляем #export-modal с актуальным состоянием с сервера
+      const prevTab =
+        (window.exportModalState && window.exportModalState.activeTab) ||
+        "pending";
+
+      const idsToHide = [
+        "exportMapperArea",
+        "mapper2Area",
+        "invoicePreviewArea",
+        "exportActionButtons",
+        "income-modal",
+      ];
+      idsToHide.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+      });
+
+      window.currentExportHash = null;
+      window.currentExportContext = null;
+      window.parsedInvoiceData = [];
+      window.kaspiExportItems = [];
+      window.kaspiExportRowIndexes = [];
+
+      if (typeof load === "function") load();
+
+      if (typeof window.openExportModal === "function") {
+        await window.openExportModal({ tab: prevTab, keepFilter: true });
+      } else {
+        window.isKaspiExportMode = false;
+      }
     }
   } catch (err) {
     console.error("Ошибка при генерации прайса:", err);
-    alert("Ошибка: " + err.message);
+    await notifyExport(formatTr("export_error") + (err.message || ""), "error");
   } finally {
     if (btn) {
-      btn.innerText = originalText;
       btn.disabled = false;
+      if (window.isKaspiExportMode === true && typeof window.updateExportSelectionUI === "function") {
+        window.updateExportSelectionUI();
+      } else if (originalText) {
+        btn.textContent = originalText;
+      }
     }
     if (typeof window.hideLoading === "function") window.hideLoading();
   }
@@ -8663,13 +8846,15 @@ window.handleTemplateChange = function (event) {
 
 window.updateFileNameCompactUI = function (input) {
   if (input && input.files && input.files.length > 0) {
-    // ФАЙЛ ВЫБРАН: Передаем имя файла и отключаем ключ перевода (null)
+    // ФАЙЛ ВЫБРАН: Сохраняем исходное имя файла и отключаем ключ перевода (null)
+    window.currentImportFileName = input.files[0].name || "";
     window.setUploadButtonState(true, null, input.files[0].name, "✅");
 
     const labelSpan = document.getElementById("fileNameTextCompact");
     if (labelSpan) labelSpan.style.color = "var(--accent-green)";
   } else {
-    // ФАЙЛ СБРОШЕН: Возвращаем системную фразу
+    // ФАЙЛ СБРОШЕН: Очищаем имя файла и возвращаем системную фразу
+    window.currentImportFileName = "";
     window.setUploadButtonState(
       true,
       "inc_upload_excel",

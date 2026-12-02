@@ -30,7 +30,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.10" />
+    <link rel="stylesheet" href="style.css?v=6.0.11" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -404,98 +404,70 @@
       <!-- МОДУЛЬ ЭКСПОРТА (ОЧИЩЕННЫЙ В 1 КЛИК) -->
       <div
         id="export-modal"
-        style="
-          display: none;
-          position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background: var(--bg-overlay);
-          z-index: 10000;
-          justify-content: center;
-          align-items: flex-start;
-          padding-top: 4vh;
-          backdrop-filter: blur(3px);
-          touch-action: none;
-        "
+        class="exp-modal-overlay"
+        style="display: none"
       >
-        <div
-          style="
-            background: var(--bg-modal);
-            border: 1px solid var(--border-light);
-            border-radius: 8px;
-            width: 95%;
-            max-width: 600px;
-            padding: 20px;
-            color: var(--text-main);
-            max-height: 80vh;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-            box-sizing: border-box;
-            overscroll-behavior: none;
-          "
-        >
-          <button
-            onclick="window.closeExportModal()"
-            style="
-              position: absolute;
-              right: 15px;
-              top: 15px;
-              background: transparent;
-              border: none;
-              color: #ff4d4d;
-              font-size: 20px;
-              cursor: pointer;
-              font-weight: bold;
-            "
-          >
-            ✕
-          </button>
-
-          <h3 style="margin-bottom: 20px; color: var(--accent-blue)">
-            <span style="font-size: 1.2em; vertical-align: middle">📤</span>
-            <span data-i18n="export_title">ВЫГРУЗКА ДЛЯ KASPI</span>
-          </h3>
-
-          <div class="file-input-wrapper" style="margin-bottom: 15px">
-            <label
-              style="
-                font-size: 12px;
-                color: var(--text-muted);
-                margin-bottom: 10px;
-                display: block;
-              "
-              data-i18n="select_category_export"
+        <div class="exp-modal-card">
+          <div class="exp-modal-header">
+            <h3 class="exp-modal-title">
+              <span class="exp-modal-icon">📤</span>
+              <span data-i18n="export_title">ВЫГРУЗКА ДЛЯ KASPI</span>
+            </h3>
+            <button
+              type="button"
+              class="exp-modal-close"
+              onclick="window.closeExportModal()"
+              aria-label="Close"
             >
-              Выберите партию для выгрузки:
-            </label>
-
-            <!-- НОВЫЙ КОНТЕЙНЕР ДЛЯ ПЛАШЕК ВМЕСТО SELECT -->
-            <div
-              id="exportCardsContainer"
-              style="
-                display: flex;
-                flex-direction: column;
-                gap: 10px;
-                max-height: 50vh;
-                overflow-y: auto;
-                padding-right: 5px;
-              "
-            >
-              <!-- Сюда скрипт будет вставлять карточки -->
-            </div>
+              ✕
+            </button>
           </div>
 
-          <!-- Блок с кнопками скачивания -->
+          <!-- Вкладки: К выгрузке / Выгруженные -->
+          <div id="exportTabsBar" class="exp-tabs-bar" role="tablist">
+            <button
+              type="button"
+              id="exportTabPending"
+              class="exp-tab-btn is-active"
+              role="tab"
+              aria-selected="true"
+              onclick="window.switchExportModalTab('pending')"
+            ></button>
+            <button
+              type="button"
+              id="exportTabExported"
+              class="exp-tab-btn"
+              role="tab"
+              aria-selected="false"
+              onclick="window.switchExportModalTab('exported')"
+            ></button>
+          </div>
+
+          <!-- Фильтры-чипы по шаблонам -->
+          <div
+            id="exportTemplateChips"
+            class="exp-chips-bar"
+            style="display: none"
+          ></div>
+
+          <!-- Кнопка «Выгрузить всю категорию заново» (только во вкладке «Выгруженные») -->
+          <div
+            id="exportFullCategoryBox"
+            class="exp-full-cat-box"
+            style="display: none"
+          ></div>
+
+          <!-- Список карточек (1 карточка = 1 накладная) -->
+          <div id="exportCardsContainer" class="exp-cards-list"></div>
+
+          <!-- Блок с кнопками скачивания (переносится в #invoicePreviewArea) -->
           <div
             id="exportActionButtons"
             style="
               display: none;
               flex-direction: column;
               gap: 10px;
-              margin-top: 15px;
+              margin-top: 10px;
             "
           >
             <button
@@ -504,13 +476,14 @@
               onclick="window.generateExportFile('local')"
               data-i18n="download_local"
             >
-              📥 СКАЧАТЬ ФАЙЛ (.xlsm)
+              📥
             </button>
 
             <button
               id="saveToDriveBtn"
               class="btn-primary"
               style="
+                display: none;
                 background: var(--bg-body);
                 border: 1px solid var(--border-main);
                 color: var(--text-main);
@@ -518,7 +491,7 @@
               onclick="window.generateExportFile('drive')"
               data-i18n="save_drive"
             >
-              ☁️ СОХРАНИТЬ НА ДИСК
+              ☁️
             </button>
           </div>
         </div>
@@ -2243,7 +2216,7 @@
             <div
               id="invoiceMetadata"
               style="
-                margin-bottom: 10px;
+                margin-bottom: 8px;
                 font-weight: bold;
                 color: var(--accent-yellow);
                 font-size: 14px;
@@ -2252,6 +2225,74 @@
               "
             ></div>
 
+            <!-- Тулбар предпросмотра (ТОЛЬКО для ветки выгрузки isKaspiExportMode === true) -->
+            <div
+              id="exportPreviewToolbar"
+              class="exp-preview-toolbar"
+              style="display: none"
+            >
+              <div class="exp-preview-search-wrap">
+                <input
+                  type="text"
+                  id="exportPreviewSearchInput"
+                  class="exp-preview-search-input"
+                  data-i18n-placeholder="exp_preview_search_ph"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  id="exportPreviewSearchClear"
+                  class="exp-preview-search-clear"
+                  style="display: none"
+                  aria-label="Clear"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div
+                id="exportStockToggleWrap"
+                class="exp-stock-toggle-row"
+                style="display: none"
+              >
+                <label class="exp-stock-toggle-label">
+                  <input
+                    type="checkbox"
+                    id="exportOnlyInStockCb"
+                    class="exp-row-checkbox"
+                    checked
+                  />
+                  <span data-i18n="exp_stock_only_label"></span>
+                </label>
+                <span
+                  id="exportStockHiddenBadge"
+                  class="exp-stock-hidden-badge"
+                ></span>
+              </div>
+
+              <div id="exportSelectionBar" class="exp-selection-bar">
+                <span
+                  id="exportSelectedCounter"
+                  class="exp-selected-counter"
+                ></span>
+                <div class="exp-quick-btns">
+                  <button
+                    type="button"
+                    id="exportDeselectAllBtn"
+                    class="exp-quick-btn"
+                    data-i18n="exp_btn_deselect_all"
+                  ></button>
+                  <button
+                    type="button"
+                    id="exportSelectWarnBtn"
+                    class="exp-quick-btn exp-quick-btn--warn"
+                    style="display: none"
+                  ></button>
+                </div>
+              </div>
+            </div>
+
             <div
               id="invoiceTableContainer"
               style="
@@ -2259,7 +2300,7 @@
                 flex: 1;
                 min-height: 0;
                 border: 1px solid var(--border-light);
-                margin-bottom: 15px;
+                margin-bottom: 12px;
                 width: 100%;
                 box-sizing: border-box;
                 -webkit-overflow-scrolling: touch;
@@ -2282,6 +2323,17 @@
                   "
                 >
                   <tr style="border-bottom: 1px solid var(--border-light)">
+                    <th
+                      id="previewSelectAllTh"
+                      class="col-check"
+                      style="display: none"
+                    >
+                      <input
+                        type="checkbox"
+                        id="previewSelectAllCb"
+                        class="exp-row-checkbox"
+                      />
+                    </th>
                     <th
                       class="col-main"
                       style="

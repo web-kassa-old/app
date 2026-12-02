@@ -75,7 +75,10 @@ function toggleIncomeModule() {
   // 🔥 ЖЕСТКИЙ СБРОС: Включаем режим ОБЫЧНОЙ ПРИЕМКИ
   window.isKaspiExportMode = false;
   window.currentExportHash = null;
+  window.currentExportContext = null;
   window.kaspiExportItems = [];
+  window.currentImportFileName = "";
+  window._exportPreviewSearch = "";
 
   if (modal.style.display === "none" || modal.style.display === "") {
     // Принудительно включаем Шаг 1 перед открытием (true означает, что шаг не пишется в историю дублем)
@@ -2555,7 +2558,9 @@ window.processInvoiceFile = async function () {
   // ⚡ 1. ЖЕСТКИЙ СБРОС СОСТОЯНИЯ (ВЕТКА ПРИЕМКИ — ЭКСПОРТ ВЫКЛЮЧЕН)
   window.isKaspiExportMode = false;
   window.currentExportHash = null;
+  window.currentExportContext = null;
   window.kaspiExportItems = [];
+  window.currentImportFileName = "";
 
   // Не подмешиваем словарь invoiceSynonyms в mapper2State.dictValues (dictValues хранит только константы/справочники Маппера-2)
   window.mapper2State = {
@@ -2667,6 +2672,7 @@ window.processInvoiceFile = async function () {
 
   try {
     const file = fileInput.files[0];
+    window.currentImportFileName = file && file.name ? String(file.name).trim() : "";
     window.mapper2State.fileName = file.name;
 
     const b64Promise = new Promise((resolve) => {
@@ -5763,6 +5769,10 @@ window.applyMapper2Logic = function () {
       };
     }
 
+    if (attributesObj && typeof attributesObj === "object") {
+      delete attributesObj._kaspi;
+    }
+
     const itemData = {
       doc_no: realDocNo,
       supplier: state.supplier,
@@ -5782,6 +5792,11 @@ window.applyMapper2Logic = function () {
       desc: name,
       description: name,
       barcode: isExportBranch ? String(origItem.barcode || barcode || "").trim() : barcode,
+      kaspi_sku: isExportBranch ? String(origItem.kaspi_sku || "").trim() : "",
+      current_qty: isExportBranch
+        ? Number(origItem.current_qty !== undefined ? origItem.current_qty : qty) || 0
+        : qty,
+      rowIndex: isExportBranch && origItem.rowIndex !== undefined ? origItem.rowIndex : null,
       hash: origItem.hash || "",
       category: origItem.category || activeCategoryText,
       sku: realItemId,
@@ -5789,6 +5804,7 @@ window.applyMapper2Logic = function () {
       attributes: finalAttributes,
       sourceRowIndexes: preservedRowIndexes,
       rawSourceByKey: rawSourceByKey,
+      _exportSelected: isExportBranch ? origItem._exportSelected !== false : true,
       _hasCollisions: itemHasCollisions,
       _collisionsList: itemCollisionsList,
       _attributesObj: attributesObj,
@@ -5855,20 +5871,8 @@ window.applyMapper2Logic = function () {
     const exportBtns = document.getElementById("exportActionButtons");
     if (exportBtns) exportBtns.style.display = "flex";
 
-    const previewArea = document.getElementById("invoicePreviewArea");
-    if (previewArea) {
-      const allBtns = previewArea.querySelectorAll("button");
-      allBtns.forEach((b) => {
-        const text = b.innerText.toUpperCase();
-        if (
-          text?.includes("ДИСК") ||
-          text?.includes("СБРОС") ||
-          text?.includes("ПЕРЕЗАЛИТЬ")
-        ) {
-          b.style.display = "none";
-        }
-      });
-    }
+    const saveDriveBtn = document.getElementById("saveToDriveBtn");
+    if (saveDriveBtn) saveDriveBtn.style.setProperty("display", "none", "important");
   } else {
     const sendBtn = document.getElementById("sendInvoiceBtn");
     if (sendBtn) sendBtn.style.setProperty("display", "flex", "important");
@@ -5948,7 +5952,7 @@ window.collectOutOfDictIssues = function (itemsList) {
 
     Object.keys(parsed).forEach((k) => {
       const lowerK = String(k || "").trim().toLowerCase();
-      if (!lowerK || SERVICE_ATTRS.has(lowerK)) return;
+      if (!lowerK || lowerK.startsWith("_") || SERVICE_ATTRS.has(lowerK)) return;
       const val = String(parsed[k] === undefined || parsed[k] === null ? "" : parsed[k]).trim();
       if (!val) return;
 
@@ -6164,75 +6168,263 @@ window.openDirectCellEditor = function (itemIndex, attrKey) {
   window.openEditorField(attrKey, { directSave: true });
 };
 
-// === ОТРИСОВКА ГЛАВНОЙ ТАБЛИЦЫ ===
-window.renderPreviewTable = function () {
-  const state = window.mapper2State;
-  const t = translations[currentLang] || translations["ru"];
-  const tr = getSheetPreviewTranslator();
+// === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ПРЕДПРОСМОТРА ЭКСПОРТА (ТОЛЬКО isKaspiExportMode === true) ===
+window._exportPreviewSearch = "";
+window._exportOnlyInStock = true;
+window._exportVisibleIndices = [];
 
-  if (typeof window.autoCleanInvoiceAttributes === "function") {
-    window.autoCleanInvoiceAttributes();
-  }
-
-  const tabs = document.getElementById("mapperTabsContainer");
-  if (tabs) tabs.style.display = "none";
-
-  const currency = document.getElementById("mapperCurrencyBlock");
-  if (currency) currency.style.display = "none";
-
-  let realDocNo = state.docNo;
-  let sourceItems =
+window.isExportItemEligibleByStock = function (item) {
+  if (!item) return false;
+  const ctx = window.currentExportContext;
+  if (
     window.isKaspiExportMode === true &&
-    window.kaspiExportItems &&
-    window.kaspiExportItems.length > 0
-      ? window.kaspiExportItems
-      : window.parsedInvoiceData;
+    ctx &&
+    ctx.mode === "full_template" &&
+    window._exportOnlyInStock !== false
+  ) {
+    return Number(item.current_qty) > 0;
+  }
+  return true;
+};
 
-  if (sourceItems && sourceItems.length > 0) {
-    let firstItem = sourceItems[0];
-    realDocNo =
-      firstItem.doc_no ||
-      firstItem.invoice_no ||
-      firstItem.document_id ||
-      firstItem.docId ||
-      state.docNo;
+window.getSelectedExportItems = function () {
+  const list = Array.isArray(window.parsedInvoiceData)
+    ? window.parsedInvoiceData
+    : [];
+  return list.filter((item) => {
+    if (!item) return false;
+    if (window.isKaspiExportMode === true && item._exportSelected === false) {
+      return false;
+    }
+    if (!window.isExportItemEligibleByStock(item)) return false;
+    return true;
+  });
+};
+
+window.matchesExportPreviewSearch = function (item, queryLower) {
+  if (!queryLower) return true;
+  if (!item) return false;
+
+  const baseFields = [
+    item.item_name,
+    item.name,
+    item.item_id,
+    item.sku,
+    item.id,
+    item.barcode,
+    item.kaspi_sku,
+  ];
+  for (let i = 0; i < baseFields.length; i++) {
+    const v = String(baseFields[i] || "").toLowerCase();
+    if (v && v.includes(queryLower)) return true;
   }
 
-  const metaContainer = document.getElementById("invoiceMetadata");
-  if (metaContainer) {
-    metaContainer.textContent = "";
-    const metaBox = document.createElement("div");
-    metaBox.style.cssText =
-      "display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 10px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-light);";
+  let parsed = null;
+  try {
+    parsed =
+      typeof item.attributes === "string"
+        ? JSON.parse(item.attributes || "{}")
+        : item.attributes;
+  } catch (_) {}
+  if (parsed && typeof parsed === "object") {
+    const keys = Object.keys(parsed);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!k || k.startsWith("_")) continue;
+      const v = String(parsed[k] === undefined || parsed[k] === null ? "" : parsed[k]).toLowerCase();
+      if (v && v.includes(queryLower)) return true;
+    }
+  }
+  return false;
+};
 
-    const addMetaItem = (labelKey, fallbackLabel, valText, valI18nKey) => {
-      const wrap = document.createElement("div");
-      const lbl = document.createElement("span");
-      lbl.setAttribute("data-i18n", labelKey);
-      lbl.style.color = "var(--text-muted)";
-      lbl.textContent = t[labelKey] || fallbackLabel;
-      const b = document.createElement("b");
-      b.style.color = "var(--accent-yellow)";
-      if (valI18nKey) b.setAttribute("data-i18n", valI18nKey);
-      b.textContent = String(valText);
-      wrap.appendChild(lbl);
-      wrap.appendChild(document.createTextNode(" "));
-      wrap.appendChild(b);
-      metaBox.appendChild(wrap);
-    };
+window.updateExportSelectionUI = function (dictIssuesOpt, visibleIndicesOpt) {
+  if (window.isKaspiExportMode !== true) return;
+  const tr = getSheetPreviewTranslator();
+  const list = Array.isArray(window.parsedInvoiceData)
+    ? window.parsedInvoiceData
+    : [];
+  const ctx = window.currentExportContext || {};
+  const isFullTemplate = ctx.mode === "full_template";
+  const dictIssues =
+    dictIssuesOpt || window.collectOutOfDictIssues(window.parsedInvoiceData);
+  const visibleIndices = Array.isArray(visibleIndicesOpt)
+    ? visibleIndicesOpt
+    : Array.isArray(window._exportVisibleIndices)
+      ? window._exportVisibleIndices
+      : [];
 
-    addMetaItem(
-      "inc_supplier",
-      "Пост:",
-      state.supplier || tr("inc_not_specified"),
-      !state.supplier ? "inc_not_specified" : "",
-    );
-    addMetaItem("inc_doc_short", "Док:", realDocNo || "");
-    addMetaItem("inc_pos", "Поз:", (window.parsedInvoiceData || []).length);
-    metaContainer.appendChild(metaBox);
+  let eligibleCount = 0;
+  let selectedEligibleCount = 0;
+  let hiddenByStockCount = 0;
+  let eligibleWarnCount = 0;
+
+  list.forEach((item, idx) => {
+    if (!item) return;
+    if (isFullTemplate && !(Number(item.current_qty) > 0)) {
+      hiddenByStockCount++;
+    }
+    if (!window.isExportItemEligibleByStock(item)) return;
+    eligibleCount++;
+    if (item._exportSelected !== false) selectedEligibleCount++;
+    if (dictIssues && dictIssues.affectedItemIndices.has(idx)) {
+      eligibleWarnCount++;
+    }
+  });
+
+  const counterEl = document.getElementById("exportSelectedCounter");
+  if (counterEl) {
+    counterEl.textContent = tr("exp_selected_counter", {
+      selected: selectedEligibleCount,
+      total: eligibleCount,
+    });
   }
 
-  // Сканируем значения вне справочника values и рендерим предупреждающую плашку над таблицей
+  const hiddenBadge = document.getElementById("exportStockHiddenBadge");
+  if (hiddenBadge) {
+    if (isFullTemplate && hiddenByStockCount > 0) {
+      hiddenBadge.textContent = tr("exp_stock_hidden_note", {
+        count: hiddenByStockCount,
+      });
+      hiddenBadge.style.display = "inline";
+    } else {
+      hiddenBadge.textContent = "";
+      hiddenBadge.style.display = "none";
+    }
+  }
+
+  const warnBtn = document.getElementById("exportSelectWarnBtn");
+  if (warnBtn) {
+    if (eligibleWarnCount > 0) {
+      warnBtn.textContent = tr("exp_btn_only_warn", {
+        count: eligibleWarnCount,
+      });
+      warnBtn.style.display = "inline-block";
+    } else {
+      warnBtn.style.display = "none";
+    }
+  }
+
+  const selectAllCb = document.getElementById("previewSelectAllCb");
+  if (selectAllCb) {
+    const visTotal = visibleIndices.length;
+    let visChecked = 0;
+    visibleIndices.forEach((idx) => {
+      if (list[idx] && list[idx]._exportSelected !== false) visChecked++;
+    });
+    selectAllCb.checked = visTotal > 0 && visChecked === visTotal;
+    selectAllCb.indeterminate = visChecked > 0 && visChecked < visTotal;
+    selectAllCb.disabled = visTotal === 0;
+    const selectVisTitle = tr("exp_select_visible");
+    selectAllCb.title = selectVisTitle;
+    selectAllCb.setAttribute("aria-label", selectVisTitle);
+  }
+
+  const genBtn = document.getElementById("generateExportBtn");
+  if (genBtn) {
+    genBtn.removeAttribute("data-i18n");
+    genBtn.textContent =
+      "📥 " + tr("exp_download_btn_count", { count: selectedEligibleCount });
+  }
+};
+
+window.bindExportPreviewToolbarEvents = function () {
+  const searchInput = document.getElementById("exportPreviewSearchInput");
+  if (searchInput && !searchInput.dataset.bound) {
+    searchInput.dataset.bound = "1";
+    searchInput.addEventListener("input", () => {
+      window._exportPreviewSearch = searchInput.value || "";
+      const clearBtn = document.getElementById("exportPreviewSearchClear");
+      if (clearBtn) {
+        clearBtn.style.display = window._exportPreviewSearch ? "block" : "none";
+      }
+      window.renderPreviewTableRowsOnly();
+    });
+  }
+
+  const clearBtn = document.getElementById("exportPreviewSearchClear");
+  if (clearBtn && !clearBtn.dataset.bound) {
+    clearBtn.dataset.bound = "1";
+    clearBtn.addEventListener("click", () => {
+      window._exportPreviewSearch = "";
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
+      }
+      clearBtn.style.display = "none";
+      window.renderPreviewTableRowsOnly();
+    });
+  }
+
+  const stockCb = document.getElementById("exportOnlyInStockCb");
+  if (stockCb && !stockCb.dataset.bound) {
+    stockCb.dataset.bound = "1";
+    stockCb.addEventListener("change", () => {
+      window._exportOnlyInStock = Boolean(stockCb.checked);
+      window.renderPreviewTableRowsOnly();
+    });
+  }
+
+  const selectAllCb = document.getElementById("previewSelectAllCb");
+  if (selectAllCb && !selectAllCb.dataset.bound) {
+    selectAllCb.dataset.bound = "1";
+    selectAllCb.addEventListener("change", () => {
+      const targetVal = Boolean(selectAllCb.checked);
+      const list = Array.isArray(window.parsedInvoiceData)
+        ? window.parsedInvoiceData
+        : [];
+      const vis = Array.isArray(window._exportVisibleIndices)
+        ? window._exportVisibleIndices
+        : [];
+      vis.forEach((idx) => {
+        if (list[idx]) list[idx]._exportSelected = targetVal;
+      });
+      window.renderPreviewTableRowsOnly();
+    });
+  }
+
+  const deselectAllBtn = document.getElementById("exportDeselectAllBtn");
+  if (deselectAllBtn && !deselectAllBtn.dataset.bound) {
+    deselectAllBtn.dataset.bound = "1";
+    deselectAllBtn.addEventListener("click", () => {
+      const list = Array.isArray(window.parsedInvoiceData)
+        ? window.parsedInvoiceData
+        : [];
+      list.forEach((item) => {
+        if (item) item._exportSelected = false;
+      });
+      window.renderPreviewTableRowsOnly();
+    });
+  }
+
+  const warnBtn = document.getElementById("exportSelectWarnBtn");
+  if (warnBtn && !warnBtn.dataset.bound) {
+    warnBtn.dataset.bound = "1";
+    warnBtn.addEventListener("click", () => {
+      const list = Array.isArray(window.parsedInvoiceData)
+        ? window.parsedInvoiceData
+        : [];
+      const issues = window.collectOutOfDictIssues(list);
+      list.forEach((item, idx) => {
+        if (!item) return;
+        item._exportSelected =
+          window.isExportItemEligibleByStock(item) &&
+          issues.affectedItemIndices.has(idx);
+      });
+      window.renderPreviewTableRowsOnly();
+    });
+  }
+};
+
+window.renderPreviewTableRowsOnly = function () {
+  const tr = getSheetPreviewTranslator();
+  const isExportBranch = window.isKaspiExportMode === true;
+  const ctx = window.currentExportContext || {};
+  const isFullTemplate = isExportBranch && ctx.mode === "full_template";
+  const searchLower = isExportBranch
+    ? String(window._exportPreviewSearch || "").trim().toLowerCase()
+    : "";
+
   const dictIssues = window.collectOutOfDictIssues(window.parsedInvoiceData);
   if (dictIssues.totalCells === 0) {
     window._previewOnlyOutOfDict = false;
@@ -6281,7 +6473,7 @@ window.renderPreviewTable = function () {
           });
       filterBtn.addEventListener("click", () => {
         window._previewOnlyOutOfDict = !window._previewOnlyOutOfDict;
-        window.renderPreviewTable();
+        window.renderPreviewTableRowsOnly();
         if (tableContainerEl) tableContainerEl.scrollTop = 0;
       });
 
@@ -6299,6 +6491,7 @@ window.renderPreviewTable = function () {
     }
   }
 
+  const visibleIndices = [];
   const tbody = document.getElementById("invoiceTableBody");
   if (tbody) {
     tbody.textContent = "";
@@ -6307,12 +6500,26 @@ window.renderPreviewTable = function () {
     const cellWarnHint = tr("dict_warn_cell_hint");
 
     (window.parsedInvoiceData || []).forEach((item, index) => {
+      if (!item) return;
+      if (isExportBranch && !window.isExportItemEligibleByStock(item)) {
+        return;
+      }
       if (
         window._previewOnlyOutOfDict &&
         !dictIssues.affectedItemIndices.has(index)
       ) {
         return;
       }
+      if (isExportBranch && !window.matchesExportPreviewSearch(item, searchLower)) {
+        return;
+      }
+
+      visibleIndices.push(index);
+
+      if (isExportBranch && item._exportSelected === undefined) {
+        item._exportSelected = true;
+      }
+      const isRowSelected = !isExportBranch || item._exportSelected !== false;
 
       let displayCode = null;
       let parsedAttrs = null;
@@ -6343,8 +6550,29 @@ window.renderPreviewTable = function () {
         }
       }
 
-      // Строка 1: Название, код, кол-во, цена
+      // Строка 1: [Чекбокс], Название, код, кол-во, цена
       const trTop = document.createElement("tr");
+      if (!isRowSelected) trTop.classList.add("exp-row-unchecked");
+
+      if (isExportBranch) {
+        const tdCheck = document.createElement("td");
+        tdCheck.className = "col-check";
+        tdCheck.style.borderBottom = "none";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "exp-row-checkbox";
+        cb.checked = isRowSelected;
+        cb.addEventListener("change", () => {
+          item._exportSelected = Boolean(cb.checked);
+          trTop.classList.toggle("exp-row-unchecked", !cb.checked);
+          trAttrs.classList.toggle("exp-row-unchecked", !cb.checked);
+          window.updateExportSelectionUI(dictIssues, visibleIndices);
+        });
+
+        tdCheck.appendChild(cb);
+        trTop.appendChild(tdCheck);
+      }
 
       const tdMain = document.createElement("td");
       tdMain.className = "col-main";
@@ -6357,7 +6585,7 @@ window.renderPreviewTable = function () {
 
       const metaSub = document.createElement("div");
       metaSub.style.cssText =
-        "display: flex; align-items: center; gap: 8px; margin-top: 6px;";
+        "display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px;";
 
       const codeSpan = document.createElement("span");
       codeSpan.style.cssText =
@@ -6365,12 +6593,32 @@ window.renderPreviewTable = function () {
       codeSpan.textContent = `${tr("col_hint_id") || "Код"}: ${displayCode}`;
       metaSub.appendChild(codeSpan);
 
-      if (!item.barcode) {
+      if (isExportBranch && item.kaspi_sku && String(item.kaspi_sku).trim() !== "") {
+        const skuBadge = document.createElement("span");
+        skuBadge.className = "exp-sku-badge";
+        skuBadge.textContent = tr("exp_kaspi_sku_badge", {
+          sku: String(item.kaspi_sku).trim(),
+        });
+        metaSub.appendChild(skuBadge);
+      } else if (!item.barcode) {
         const eanSpan = document.createElement("span");
         eanSpan.style.cssText =
           "font-size:9px; color:var(--accent-green); background: var(--bg-success-dim); padding: 2px 6px; border-radius: 4px; font-weight: bold;";
         eanSpan.textContent = "+ EAN-13";
         metaSub.appendChild(eanSpan);
+      }
+
+      if (isFullTemplate) {
+        const curStock = Number(item.current_qty) || 0;
+        const stockPill = document.createElement("span");
+        stockPill.className =
+          curStock > 0
+            ? "exp-stock-pill"
+            : "exp-stock-pill exp-stock-pill--zero";
+        stockPill.textContent = tr("exp_stock_badge", {
+          qty: curStock.toLocaleString("ru-RU"),
+        });
+        metaSub.appendChild(stockPill);
       }
 
       tdMain.appendChild(nameDiv);
@@ -6384,12 +6632,15 @@ window.renderPreviewTable = function () {
       const qtyDiv = document.createElement("div");
       qtyDiv.style.cssText =
         "font-size:12px; color:var(--text-muted); margin-bottom: 4px;";
-      qtyDiv.textContent = Number(item.qty || 0).toLocaleString("ru-RU");
+      const displayQty = isFullTemplate
+        ? Number(item.current_qty || 0)
+        : Number(item.qty || 0);
+      qtyDiv.textContent = displayQty.toLocaleString("ru-RU");
 
       const costDiv = document.createElement("div");
       costDiv.style.cssText =
         "font-size:13px; font-weight:bold; color:var(--accent-yellow);";
-      costDiv.textContent = Number(item.cost || 0).toLocaleString("ru-RU");
+      costDiv.textContent = Number(item.cost || item.price || 0).toLocaleString("ru-RU");
 
       tdMin.appendChild(qtyDiv);
       tdMin.appendChild(costDiv);
@@ -6401,20 +6652,23 @@ window.renderPreviewTable = function () {
       // Строка 2: Кликабельные ячейки атрибутов + кнопка "Изменить параметры"
       const trAttrs = document.createElement("tr");
       trAttrs.style.borderBottom = "1px solid var(--border-light)";
+      if (!isRowSelected) trAttrs.classList.add("exp-row-unchecked");
 
       const tdAttrs = document.createElement("td");
-      tdAttrs.colSpan = 2;
+      tdAttrs.colSpan = isExportBranch ? 3 : 2;
       tdAttrs.style.cssText = "padding: 0 8px 12px 8px; border-top: none;";
 
       const itemIssuesSet = dictIssues.issuesByItem.get(index) || new Set();
 
       if (parsedAttrs && typeof parsedAttrs === "object") {
-        const attrKeys = Object.keys(parsedAttrs).filter(
-          (k) =>
-            !["doc_no", "invoice_no", "document_id"].includes(
-              String(k).toLowerCase(),
-            ),
-        );
+        const attrKeys = Object.keys(parsedAttrs).filter((k) => {
+          const lk = String(k || "").trim().toLowerCase();
+          return (
+            lk &&
+            !lk.startsWith("_") &&
+            !["doc_no", "invoice_no", "document_id"].includes(lk)
+          );
+        });
 
         if (attrKeys.length > 0) {
           const attrsList = document.createElement("div");
@@ -6485,10 +6739,149 @@ window.renderPreviewTable = function () {
       frag.appendChild(trAttrs);
     });
 
+    if (visibleIndices.length === 0 && isExportBranch) {
+      const emptyTr = document.createElement("tr");
+      const emptyTd = document.createElement("td");
+      emptyTd.colSpan = 3;
+      emptyTd.style.cssText =
+        "padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 13px;";
+      emptyTd.textContent = tr("exp_no_matching_rows");
+      emptyTr.appendChild(emptyTd);
+      frag.appendChild(emptyTr);
+    }
+
     tbody.appendChild(frag);
   }
 
+  window._exportVisibleIndices = visibleIndices;
+  if (isExportBranch) {
+    window.updateExportSelectionUI(dictIssues, visibleIndices);
+  }
+};
+
+// === ОТРИСОВКА ГЛАВНОЙ ТАБЛИЦЫ ===
+window.renderPreviewTable = function () {
+  const state = window.mapper2State || {};
+  const t = translations[currentLang] || translations["ru"];
+  const tr = getSheetPreviewTranslator();
   const isExportBranch = window.isKaspiExportMode === true;
+  const ctx = window.currentExportContext || {};
+
+  if (typeof window.autoCleanInvoiceAttributes === "function") {
+    window.autoCleanInvoiceAttributes();
+  }
+
+  const tabs = document.getElementById("mapperTabsContainer");
+  if (tabs) tabs.style.display = "none";
+
+  const currency = document.getElementById("mapperCurrencyBlock");
+  if (currency) currency.style.display = "none";
+
+  let realDocNo = state.docNo;
+  if (isExportBranch && ctx.mode === "full_template") {
+    realDocNo = tr("exp_full_cat_doc_label");
+  } else if (isExportBranch && ctx.doc_no) {
+    realDocNo = ctx.doc_no;
+  } else {
+    let sourceItems =
+      isExportBranch &&
+      window.kaspiExportItems &&
+      window.kaspiExportItems.length > 0
+        ? window.kaspiExportItems
+        : window.parsedInvoiceData;
+
+    if (sourceItems && sourceItems.length > 0) {
+      let firstItem = sourceItems[0];
+      realDocNo =
+        firstItem.doc_no ||
+        firstItem.invoice_no ||
+        firstItem.document_id ||
+        firstItem.docId ||
+        state.docNo;
+    }
+  }
+
+  const metaContainer = document.getElementById("invoiceMetadata");
+  if (metaContainer) {
+    metaContainer.textContent = "";
+    const metaBox = document.createElement("div");
+    metaBox.style.cssText =
+      "display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; padding: 10px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-light);";
+
+    const addMetaItem = (labelKey, fallbackLabel, valText, valI18nKey) => {
+      const wrap = document.createElement("div");
+      const lbl = document.createElement("span");
+      lbl.setAttribute("data-i18n", labelKey);
+      lbl.style.color = "var(--text-muted)";
+      lbl.textContent = t[labelKey] || fallbackLabel;
+      const b = document.createElement("b");
+      b.style.color = "var(--accent-yellow)";
+      if (valI18nKey) b.setAttribute("data-i18n", valI18nKey);
+      b.textContent = String(valText);
+      wrap.appendChild(lbl);
+      wrap.appendChild(document.createTextNode(" "));
+      wrap.appendChild(b);
+      metaBox.appendChild(wrap);
+    };
+
+    const metaSupplier =
+      isExportBranch && ctx.mode === "full_template"
+        ? ctx.templateName || state.supplier || tr("inc_not_specified")
+        : state.supplier || tr("inc_not_specified");
+
+    addMetaItem(
+      "inc_supplier",
+      "Пост:",
+      metaSupplier,
+      !metaSupplier ? "inc_not_specified" : "",
+    );
+    addMetaItem("inc_doc_short", "Док:", realDocNo || "");
+    addMetaItem("inc_pos", "Поз:", (window.parsedInvoiceData || []).length);
+    metaContainer.appendChild(metaBox);
+  }
+
+  // Тулбар предпросмотра и колонка чекбоксов — СТРОГО только в ветке выгрузки
+  const toolbarEl = document.getElementById("exportPreviewToolbar");
+  const selectAllTh = document.getElementById("previewSelectAllTh");
+  if (toolbarEl) {
+    toolbarEl.style.display = isExportBranch ? "flex" : "none";
+  }
+  if (selectAllTh) {
+    selectAllTh.style.display = isExportBranch ? "" : "none";
+  }
+
+  if (isExportBranch) {
+    (window.parsedInvoiceData || []).forEach((it) => {
+      if (it && it._exportSelected === undefined) it._exportSelected = true;
+    });
+
+    const searchInput = document.getElementById("exportPreviewSearchInput");
+    if (searchInput && document.activeElement !== searchInput) {
+      searchInput.value = window._exportPreviewSearch || "";
+    }
+    if (searchInput) {
+      searchInput.placeholder = tr("exp_preview_search_ph");
+    }
+    const clearBtn = document.getElementById("exportPreviewSearchClear");
+    if (clearBtn) {
+      clearBtn.style.display = window._exportPreviewSearch ? "block" : "none";
+    }
+
+    const stockToggleWrap = document.getElementById("exportStockToggleWrap");
+    const stockCb = document.getElementById("exportOnlyInStockCb");
+    if (stockToggleWrap) {
+      stockToggleWrap.style.display =
+        ctx.mode === "full_template" ? "flex" : "none";
+    }
+    if (stockCb) {
+      stockCb.checked = window._exportOnlyInStock !== false;
+    }
+
+    window.bindExportPreviewToolbarEvents();
+  }
+
+  window.renderPreviewTableRowsOnly();
+
   const step3 = document.getElementById("invoicePreviewArea");
 
   if (isExportBranch) {
@@ -6515,13 +6908,14 @@ window.renderPreviewTable = function () {
       exportBtns.style.display = "flex";
       exportBtns.style.flexDirection = "row";
       exportBtns.style.flexWrap = "wrap";
-      exportBtns.style.gap = "10px";
+      exportBtns.style.gap = "8px";
       step3.appendChild(exportBtns);
 
       let backBtn = document.getElementById("kaspiBackToMapperBtn");
       if (!backBtn) {
         backBtn = document.createElement("button");
         backBtn.id = "kaspiBackToMapperBtn";
+        backBtn.type = "button";
         backBtn.style.background = "transparent";
         backBtn.style.color = "var(--text-main)";
         backBtn.style.border = "1px solid var(--border-light)";
@@ -6532,7 +6926,7 @@ window.renderPreviewTable = function () {
         backBtn.style.cursor = "pointer";
         backBtn.style.boxSizing = "border-box";
         backBtn.setAttribute("data-i18n", "kaspi_mapper_back");
-        backBtn.innerText = "НАЗАД";
+        backBtn.textContent = tr("kaspi_mapper_back");
 
         backBtn.onclick = function (e) {
           e.preventDefault();
@@ -6548,77 +6942,97 @@ window.renderPreviewTable = function () {
         exportBtns.insertBefore(backBtn, exportBtns.firstChild);
       }
 
+      // Кнопка «↩ Вернуть к выгрузке» — строго в режиме exported_batch
+      let revertBtn = document.getElementById("kaspiRevertExportBtn");
+      if (!revertBtn) {
+        revertBtn = document.createElement("button");
+        revertBtn.id = "kaspiRevertExportBtn";
+        revertBtn.type = "button";
+        revertBtn.className = "exp-revert-action-btn";
+        revertBtn.setAttribute("data-i18n", "exp_btn_revert_to_pending");
+        revertBtn.textContent = tr("exp_btn_revert_to_pending");
+
+        revertBtn.onclick = async function (e) {
+          e.preventDefault();
+          const activeCtx = window.currentExportContext || {};
+          if (!activeCtx.doc_no) return;
+          const trNow = getSheetPreviewTranslator();
+          const msg = trNow("exp_revert_confirm", { doc: activeCtx.doc_no });
+          if (!confirm(msg)) return;
+          await window.revertKaspiExportBatch(activeCtx.doc_no, {
+            fromPreview: true,
+          });
+        };
+
+        exportBtns.appendChild(revertBtn);
+      }
+      const showRevert =
+        ctx.mode === "exported_batch" && Boolean(String(ctx.doc_no || "").trim());
+      revertBtn.style.display = showRevert ? "block" : "none";
+
       let resetBtn = document.getElementById("kaspiResetExportBtn");
       if (!resetBtn) {
         resetBtn = document.createElement("button");
         resetBtn.id = "kaspiResetExportBtn";
-        resetBtn.style.background = "var(--btn-danger-bg, #ef4444)";
-        resetBtn.style.color = "var(--btn-danger-text, #ffffff)";
-        resetBtn.style.border = "1px solid var(--btn-danger-border, #dc2626)";
-        resetBtn.style.padding = "12px 15px";
-        resetBtn.style.minHeight = "42px";
+        resetBtn.type = "button";
+        resetBtn.style.background = "var(--bg-danger-dim)";
+        resetBtn.style.color = "var(--accent-red)";
+        resetBtn.style.border = "1px solid var(--accent-red)";
+        resetBtn.style.padding = "10px 14px";
+        resetBtn.style.minHeight = "40px";
         resetBtn.style.borderRadius = "6px";
         resetBtn.style.fontWeight = "bold";
         resetBtn.style.cursor = "pointer";
         resetBtn.style.boxSizing = "border-box";
         resetBtn.setAttribute("data-i18n", "kaspi_reset_invoice");
-        resetBtn.innerText = "🔄 ПЕРЕЗАЛИТЬ НАКЛАДНУЮ (СБРОС)";
+        resetBtn.textContent = tr("kaspi_reset_invoice");
 
         resetBtn.onclick = function (e) {
           e.preventDefault();
-          let confirmMsg = "Очистить таблицу и загрузить накладную заново?";
-          if (typeof window.t === "function") {
-            confirmMsg = window.t("kaspi_reset_confirm") || confirmMsg;
-          } else {
-            const translatedEl = document.querySelector(
-              '[data-i18n="kaspi_reset_confirm"]',
-            );
-            if (translatedEl) confirmMsg = translatedEl.innerText;
-          }
-
+          const trNow = getSheetPreviewTranslator();
+          const confirmMsg = trNow("kaspi_reset_confirm");
           if (!confirm(confirmMsg)) return;
+
+          const activeCtx = window.currentExportContext || {};
+          const reloadHash = activeCtx.hash || window.currentExportHash;
+          if (!reloadHash) return;
 
           window.parsedInvoiceData = [];
           window.kaspiExportItems = [];
           if (window.mapper2State) window.mapper2State.colMap = {};
 
-          if (window.currentExportHash) {
-            window.handleCardSelectForExport(
-              window.currentExportHash,
-              null,
-              false,
-            );
-          }
+          window.handleCardSelectForExport(
+            {
+              mode: activeCtx.mode || "pending_batch",
+              doc_no: activeCtx.doc_no || "",
+              hash: reloadHash,
+              templateName: activeCtx.templateName || "",
+              supplier: activeCtx.supplier || "",
+              fileName: activeCtx.fileName || "",
+              date: activeCtx.date || "",
+            },
+            null,
+          );
         };
 
         exportBtns.appendChild(resetBtn);
       }
 
-      let downloadBtnFound = false;
-
       Array.from(exportBtns.children).forEach((child) => {
         if (child.id === "kaspiBackToMapperBtn") {
           child.style.flex = "1";
           child.style.display = "block";
-        } else if (child.id === "kaspiResetExportBtn") {
-          child.style.flex = "0 0 100%";
-          child.style.marginTop = "5px";
-          child.style.display = "block";
         } else if (child.id === "generateExportBtn") {
           child.style.flex = "2";
-          child.setAttribute("data-i18n", "kaspi_download_file");
           child.style.setProperty("display", "block", "important");
-          downloadBtnFound = true;
+        } else if (child.id === "kaspiRevertExportBtn") {
+          child.style.flex = "0 0 100%";
+          child.style.display = showRevert ? "block" : "none";
+        } else if (child.id === "kaspiResetExportBtn") {
+          child.style.flex = "0 0 100%";
+          child.style.display = "block";
         } else if (child.tagName.toUpperCase() === "BUTTON") {
-          if (!downloadBtnFound) {
-            child.style.flex = "2";
-            child.setAttribute("data-i18n", "kaspi_download_file");
-            child.style.setProperty("display", "block", "important");
-            downloadBtnFound = true;
-          } else {
-            child.style.display = "none";
-            child.style.setProperty("display", "none", "important");
-          }
+          child.style.setProperty("display", "none", "important");
         }
       });
 
@@ -6627,6 +7041,8 @@ window.renderPreviewTable = function () {
           typeof currentLang !== "undefined" ? currentLang : "ru",
         );
       }
+      // Обновляем динамические счётчики и подпись кнопки скачивания ПОСЛЕ applyLanguage
+      window.updateExportSelectionUI();
     }
   } else {
     // ВЕТКА ПРИЕМКИ (и «Только База», и «База + Маркет»): всегда показываем sendInvoiceBtn, скрываем exportActionButtons и generateExportBtn
@@ -6642,6 +7058,8 @@ window.renderPreviewTable = function () {
     if (expBackBtn) expBackBtn.style.display = "none";
     const expResetBtn = document.getElementById("kaspiResetExportBtn");
     if (expResetBtn) expResetBtn.style.display = "none";
+    const expRevertBtn = document.getElementById("kaspiRevertExportBtn");
+    if (expRevertBtn) expRevertBtn.style.display = "none";
 
     const showIncomeControls = () => {
       const sendBtn = document.getElementById("sendInvoiceBtn");
@@ -8273,6 +8691,14 @@ async function sendInvoiceToBackend() {
           : "";
       const currencyEl = document.getElementById("invoiceCurrency");
       const finalCurrency = currencyEl ? currencyEl.value : "KZT";
+      const resolvedFileName = String(
+        window.currentImportFileName ||
+          (window.mapper2State && window.mapper2State.fileName) ||
+          (Array.isArray(group.originalFiles) &&
+            group.originalFiles[0] &&
+            group.originalFiles[0].fileName) ||
+          "",
+      ).trim();
 
       const response = await fetch(GATEWAY_URL, {
         method: "POST",
@@ -8283,6 +8709,7 @@ async function sendInvoiceToBackend() {
           action: "income",
           data: group.items,
           files: group.originalFiles,
+          fileName: resolvedFileName,
           docNo: docNo,
           currency: finalCurrency,
           fingerprint: fp,
@@ -8366,6 +8793,7 @@ async function sendInvoiceToBackend() {
 
     window.parsedInvoiceData = [];
     window.invoiceGroups = {};
+    window.currentImportFileName = "";
 
     const fileInput = document.getElementById("invoiceFileInput");
     if (fileInput) {
@@ -8446,38 +8874,458 @@ window.autoCleanInvoiceAttributes = function () {
   });
 };
 
-// 1. Открытие модалки экспорта и загрузка списка категорий
-window.openExportModal = async function () {
+// === СОСТОЯНИЕ И РЕНДЕР ОКНА ЭКСПОРТА (#export-modal) ===
+window.exportModalState = {
+  activeTab: "pending",
+  selectedTemplateHash: "all",
+  pendingBatches: [],
+  exportedBatches: [],
+  templatesSummary: [],
+};
+window.currentExportContext = null;
+
+window.switchExportModalTab = function (tab) {
+  const nextTab = tab === "exported" ? "exported" : "pending";
+  window.exportModalState.activeTab = nextTab;
+  window.renderExportModalView();
+};
+
+window.selectExportTemplateChip = function (hash) {
+  window.exportModalState.selectedTemplateHash = hash || "all";
+  window.renderExportModalView();
+};
+
+window.revertKaspiExportBatch = async function (docNo, opts = {}) {
+  const cleanDocNo = String(docNo || "").trim();
+  if (!cleanDocNo) return;
+  const tr = getSheetPreviewTranslator();
+
+  if (typeof window.showLoading === "function") {
+    window.showLoading(tr("exp_reverting_status"), "exp_reverting_status");
+  }
+
+  try {
+    const url =
+      typeof APPS_SCRIPT_URL !== "undefined"
+        ? APPS_SCRIPT_URL
+        : window.APPS_SCRIPT_URL;
+    const response = await fetch(url, {
+      method: "POST",
+      body: JSON.stringify({
+        action: "revertKaspiExportBackend",
+        api_key: CLIENT_API_KEY,
+        session_token:
+          typeof window.getSessionToken === "function"
+            ? window.getSessionToken()
+            : localStorage.getItem("session_token") || "",
+        doc_no: cleanDocNo,
+      }),
+    });
+    const res = await response.json();
+    if (res && res.error === "AUTH_EXPIRED") {
+      if (typeof window.handleAuthExpired === "function") {
+        window.handleAuthExpired(res.message);
+      }
+      return;
+    }
+    if (!res || !res.success) {
+      throw new Error((res && (res.error || res.message)) || tr("err_server"));
+    }
+
+    if (typeof window.hideLoading === "function") window.hideLoading();
+
+    await window.showKaspiNotice(
+      tr("exp_revert_success", {
+        doc: cleanDocNo,
+        count: Number(res.revertedCount) || 0,
+      }),
+      { type: "success" },
+    );
+
+    if (opts && opts.fromPreview) {
+      const idsToHide = [
+        "exportMapperArea",
+        "mapper2Area",
+        "invoicePreviewArea",
+        "exportActionButtons",
+        "income-modal",
+      ];
+      idsToHide.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+      });
+      window.currentExportContext = null;
+      await window.openExportModal({ tab: "pending" });
+    } else {
+      await window.openExportModal({
+        tab: window.exportModalState.activeTab || "exported",
+        keepFilter: true,
+      });
+    }
+  } catch (e) {
+    console.error("Ошибка отката партии выгрузки:", e);
+    if (typeof window.hideLoading === "function") window.hideLoading();
+    await window.showKaspiNotice(tr("exp_revert_error") + (e.message || ""), {
+      type: "error",
+    });
+  }
+};
+
+window.renderExportModalView = function () {
+  const tr = getSheetPreviewTranslator();
+  const st = window.exportModalState;
+  const activeTab = st.activeTab === "exported" ? "exported" : "pending";
+  const pendingList = Array.isArray(st.pendingBatches) ? st.pendingBatches : [];
+  const exportedList = Array.isArray(st.exportedBatches) ? st.exportedBatches : [];
+  const summaryList = Array.isArray(st.templatesSummary) ? st.templatesSummary : [];
+
+  // 1. Вкладки с живыми счётчиками
+  const tabPendingEl = document.getElementById("exportTabPending");
+  const tabExportedEl = document.getElementById("exportTabExported");
+  if (tabPendingEl) {
+    tabPendingEl.textContent = tr("exp_tab_pending", {
+      count: pendingList.length,
+    });
+    tabPendingEl.classList.toggle("is-active", activeTab === "pending");
+    tabPendingEl.setAttribute("aria-selected", activeTab === "pending" ? "true" : "false");
+  }
+  if (tabExportedEl) {
+    tabExportedEl.textContent = tr("exp_tab_exported", {
+      count: exportedList.length,
+    });
+    tabExportedEl.classList.toggle("is-active", activeTab === "exported");
+    tabExportedEl.setAttribute("aria-selected", activeTab === "exported" ? "true" : "false");
+  }
+
+  // 2. Фильтры-чипы по шаблонам
+  const tplMap = new Map();
+  const sourceForChips = activeTab === "pending" ? pendingList : exportedList;
+  sourceForChips.forEach((b) => {
+    if (b && b.template_hash && !tplMap.has(b.template_hash)) {
+      tplMap.set(
+        b.template_hash,
+        b.template_name || tr("exp_unknown_template"),
+      );
+    }
+  });
+  if (activeTab === "exported") {
+    summaryList.forEach((s) => {
+      if (s && s.template_hash && !tplMap.has(s.template_hash)) {
+        tplMap.set(
+          s.template_hash,
+          s.template_name || tr("exp_unknown_template"),
+        );
+      }
+    });
+  }
+
+  const uniqueTemplates = Array.from(tplMap.entries())
+    .map(([hash, name]) => ({ hash, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+
+  if (
+    st.selectedTemplateHash !== "all" &&
+    !tplMap.has(st.selectedTemplateHash)
+  ) {
+    st.selectedTemplateHash = "all";
+  }
+
+  const chipsEl = document.getElementById("exportTemplateChips");
+  if (chipsEl) {
+    chipsEl.textContent = "";
+    if (uniqueTemplates.length > 1) {
+      chipsEl.style.display = "flex";
+
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className =
+        st.selectedTemplateHash === "all"
+          ? "exp-chip-btn is-active"
+          : "exp-chip-btn";
+      allBtn.textContent = tr("exp_filter_all");
+      allBtn.addEventListener("click", () =>
+        window.selectExportTemplateChip("all"),
+      );
+      chipsEl.appendChild(allBtn);
+
+      uniqueTemplates.forEach((tpl) => {
+        const chipBtn = document.createElement("button");
+        chipBtn.type = "button";
+        chipBtn.className =
+          st.selectedTemplateHash === tpl.hash
+            ? "exp-chip-btn is-active"
+            : "exp-chip-btn";
+        chipBtn.textContent = tpl.name;
+        chipBtn.addEventListener("click", () =>
+          window.selectExportTemplateChip(tpl.hash),
+        );
+        chipsEl.appendChild(chipBtn);
+      });
+    } else {
+      chipsEl.style.display = "none";
+    }
+  }
+
+  // 3. Кнопка «Выгрузить всю категорию заново» (только во вкладке «Выгруженные»)
+  const fullCatBox = document.getElementById("exportFullCategoryBox");
+  if (fullCatBox) {
+    fullCatBox.textContent = "";
+    let targetSummary = null;
+    if (activeTab === "exported") {
+      if (st.selectedTemplateHash !== "all") {
+        targetSummary =
+          summaryList.find((s) => s.template_hash === st.selectedTemplateHash) ||
+          null;
+      } else if (summaryList.length === 1) {
+        targetSummary = summaryList[0];
+      }
+    }
+
+    if (targetSummary) {
+      fullCatBox.style.display = "flex";
+
+      const topRow = document.createElement("div");
+      topRow.className = "exp-full-cat-top";
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "exp-full-cat-name";
+      nameEl.textContent =
+        targetSummary.template_name || tr("exp_unknown_template");
+
+      const stockEl = document.createElement("span");
+      stockEl.className = "exp-full-cat-stock";
+      stockEl.textContent = tr("exp_full_cat_stock_info", {
+        inStock: Number(targetSummary.in_stock_count) || 0,
+        total: Number(targetSummary.total_unique) || 0,
+      });
+
+      topRow.appendChild(nameEl);
+      topRow.appendChild(stockEl);
+
+      const fullBtn = document.createElement("button");
+      fullBtn.type = "button";
+      fullBtn.className = "exp-full-cat-btn";
+      fullBtn.textContent = "🔄 " + tr("exp_full_cat_btn");
+      fullBtn.addEventListener("click", () => {
+        window.handleCardSelectForExport(
+          {
+            mode: "full_template",
+            doc_no: "",
+            hash: targetSummary.template_hash,
+            templateName:
+              targetSummary.template_name || tr("exp_unknown_template"),
+            supplier: "",
+            fileName: "",
+            date: "",
+          },
+          fullBtn,
+        );
+      });
+
+      fullCatBox.appendChild(topRow);
+      fullCatBox.appendChild(fullBtn);
+    } else {
+      fullCatBox.style.display = "none";
+    }
+  }
+
+  // 4. Список карточек: строго 1 карточка = 1 накладная (doc_no)
+  const container = document.getElementById("exportCardsContainer");
+  if (!container) return;
+  container.textContent = "";
+
+  const activeList = activeTab === "pending" ? pendingList : exportedList;
+  const filtered =
+    st.selectedTemplateHash === "all"
+      ? activeList
+      : activeList.filter(
+          (b) => b && b.template_hash === st.selectedTemplateHash,
+        );
+
+  if (filtered.length === 0) {
+    const emptyDiv = document.createElement("div");
+    emptyDiv.className = "exp-empty-state";
+    emptyDiv.textContent =
+      activeTab === "pending"
+        ? tr("exp_empty_pending")
+        : tr("exp_empty_exported");
+    container.appendChild(emptyDiv);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  filtered.forEach((batch) => {
+    const card = document.createElement("div");
+    card.className = "export-card exp-batch-card";
+
+    // Верхняя строка: название шаблона + даты
+    const topRow = document.createElement("div");
+    topRow.className = "exp-batch-top";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "exp-batch-title";
+    titleEl.textContent = batch.template_name || tr("exp_unknown_template");
+
+    const datesEl = document.createElement("div");
+    datesEl.className = "exp-batch-dates";
+    if (batch.date) {
+      const dateSpan = document.createElement("span");
+      dateSpan.textContent = String(batch.date);
+      datesEl.appendChild(dateSpan);
+    }
+    if (activeTab === "exported" && batch.exported_at) {
+      const expAtStr = String(batch.exported_at).trim().slice(0, 16);
+      const expAtSpan = document.createElement("span");
+      expAtSpan.className = "exp-batch-exported-at";
+      expAtSpan.textContent = tr("exp_exported_at_short", { date: expAtStr });
+      datesEl.appendChild(expAtSpan);
+    }
+
+    topRow.appendChild(titleEl);
+    topRow.appendChild(datesEl);
+    card.appendChild(topRow);
+
+    // Средняя строка: doc_no + поставщик и/или имя файла (компактно)
+    const metaRow = document.createElement("div");
+    metaRow.className = "exp-batch-meta";
+
+    const rawDoc = String(batch.doc_no || "").trim();
+    if (rawDoc && !rawDoc.startsWith("NO-DOC-")) {
+      const docPill = document.createElement("span");
+      docPill.className = "exp-batch-doc-pill";
+      docPill.textContent = `${tr("exp_doc_prefix")} ${rawDoc}`;
+      metaRow.appendChild(docPill);
+    }
+
+    const metaParts = [];
+    if (batch.supplier) metaParts.push(String(batch.supplier).trim());
+    if (batch.file_name) metaParts.push(String(batch.file_name).trim());
+    if (metaParts.length > 0) {
+      const metaText = document.createElement("span");
+      metaText.className = "exp-batch-meta-text";
+      metaText.textContent = metaParts.join(" · ");
+      metaText.title = metaParts.join(" · ");
+      metaRow.appendChild(metaText);
+    }
+
+    if (metaRow.childNodes.length > 0) {
+      card.appendChild(metaRow);
+    }
+
+    // Нижняя строка: счётчики и кнопки действий
+    const footerRow = document.createElement("div");
+    footerRow.className = "exp-batch-footer";
+
+    const countsBox = document.createElement("div");
+    countsBox.className = "exp-batch-counts";
+
+    const mainCount = document.createElement("span");
+    mainCount.className =
+      activeTab === "exported"
+        ? "exp-batch-count-main exp-batch-count-main--done"
+        : "exp-batch-count-main";
+    mainCount.textContent =
+      activeTab === "pending"
+        ? tr("exp_batch_pending_count", { count: Number(batch.pending_count) || 0 })
+        : tr("exp_batch_exported_count", { count: Number(batch.exported_count) || 0 });
+    countsBox.appendChild(mainCount);
+
+    if (activeTab === "pending" && Number(batch.exported_count) > 0) {
+      const subCount = document.createElement("span");
+      subCount.className = "exp-batch-count-sub";
+      subCount.textContent = tr("exp_batch_already_exported", {
+        count: Number(batch.exported_count) || 0,
+      });
+      countsBox.appendChild(subCount);
+    }
+
+    const actionsBox = document.createElement("div");
+    actionsBox.className = "exp-batch-actions";
+
+    if (activeTab === "exported") {
+      const revertBtn = document.createElement("button");
+      revertBtn.type = "button";
+      revertBtn.className = "exp-batch-btn-revert";
+      revertBtn.textContent = tr("exp_btn_revert");
+      revertBtn.addEventListener("click", async () => {
+        const msg = tr("exp_revert_confirm", { doc: rawDoc });
+        if (!confirm(msg)) return;
+        await window.revertKaspiExportBatch(rawDoc);
+      });
+      actionsBox.appendChild(revertBtn);
+    }
+
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className =
+      activeTab === "exported"
+        ? "exp-batch-btn-open exp-batch-btn-open--done"
+        : "exp-batch-btn-open";
+    openBtn.textContent = tr("exp_btn_open");
+    openBtn.addEventListener("click", () => {
+      window.handleCardSelectForExport(
+        {
+          mode: activeTab === "pending" ? "pending_batch" : "exported_batch",
+          doc_no: batch.doc_no,
+          hash: batch.template_hash,
+          templateName: batch.template_name || tr("exp_unknown_template"),
+          supplier: batch.supplier || "",
+          fileName: batch.file_name || "",
+          date: batch.date || "",
+        },
+        openBtn,
+      );
+    });
+    actionsBox.appendChild(openBtn);
+
+    footerRow.appendChild(countsBox);
+    footerRow.appendChild(actionsBox);
+    card.appendChild(footerRow);
+
+    frag.appendChild(card);
+  });
+
+  container.appendChild(frag);
+};
+
+// 1. Открытие модалки экспорта и загрузка партий по контракту Этапа 1
+window.openExportModal = async function (options = {}) {
   // 🔥 ЖЕСТКИЙ СБРОС СТЕЙТА: Включаем режим ЭКСПОРТА KASPI 🔥
   window.isKaspiExportMode = true;
-  window.parsedInvoiceData = []; // Очищаем память от данных обычной приемки
+  window.parsedInvoiceData = [];
   window.kaspiExportItems = [];
 
   window.mapper2State = window.mapper2State || {};
-  window.mapper2State.colMap = {}; // Очищаем старый маппинг колонок
+  window.mapper2State.colMap = {};
   window.mapper2State.clearedKeys = {};
   window.mapper2State.smartRulesApplied = false;
   window.mapper2State.memorySplitsLoaded = false;
   window.mapper2State.appliedTemplateHash = null;
 
+  if (options && (options.tab === "pending" || options.tab === "exported")) {
+    window.exportModalState.activeTab = options.tab;
+  } else if (!options || !options.keepTab) {
+    window.exportModalState.activeTab = "pending";
+  }
+  if (!options || !options.keepFilter) {
+    window.exportModalState.selectedTemplateHash = "all";
+  }
+
   const modal = document.getElementById("export-modal");
   const container = document.getElementById("exportCardsContainer");
   const btnArea = document.getElementById("exportActionButtons");
+  const chipsEl = document.getElementById("exportTemplateChips");
+  const fullCatBox = document.getElementById("exportFullCategoryBox");
 
   if (modal) modal.style.display = "flex";
   if (btnArea) btnArea.style.display = "none";
-  if (container) container.innerHTML = ""; // Очищаем старые плашки
+  if (container) container.textContent = "";
+  if (chipsEl) chipsEl.style.display = "none";
+  if (fullCatBox) fullCatBox.style.display = "none";
 
-  // === БЕРЕМ ПЕРЕВОДЫ ИЗ СЛОВАРЯ ===
-  const t =
-    typeof translations !== "undefined" && typeof currentLang !== "undefined"
-      ? translations[currentLang] || translations["ru"]
-      : {};
-
-  const textLoading = t.loading_export_data || "Загрузка партий...";
-  const textNoBatches = t.export_no_batches || "Нет партий, ожидающих выгрузки";
-  const textNetworkError =
-    t.export_network_error || "Ошибка сети (см. консоль)";
+  const tr = getSheetPreviewTranslator();
+  const textLoading = tr("loading_export_data");
+  const textNetworkError = tr("export_network_error");
 
   if (typeof window.showLoading === "function") {
     window.showLoading(textLoading, "loading_export_data");
@@ -8493,101 +9341,83 @@ window.openExportModal = async function () {
       body: JSON.stringify({
         action: "getPendingExportsBackend",
         api_key: CLIENT_API_KEY,
-        session_token: typeof window.getSessionToken === "function" ? window.getSessionToken() : (localStorage.getItem("session_token") || ""),
+        session_token:
+          typeof window.getSessionToken === "function"
+            ? window.getSessionToken()
+            : localStorage.getItem("session_token") || "",
       }),
     });
     const res = await response.json();
     if (res && res.error === "AUTH_EXPIRED") {
-      if (typeof window.handleAuthExpired === "function") window.handleAuthExpired(res.message);
+      if (typeof window.handleAuthExpired === "function") {
+        window.handleAuthExpired(res.message);
+      }
       return;
     }
 
-    if (res?.success && res?.pendingGroups?.length > 0) {
-      // Генерируем красивые плашки
-      container.innerHTML = res.pendingGroups
-        .map((g) => {
-          // Статус плашки зависит СТРОГО от g.isExported (pending-партии всегда открываются как pending)
-          const isExported = g.isExported === true;
-
-          // Тексты
-          const pendingText = t.exp_pending
-            ? t.exp_pending.replace("{count}", g.count)
-            : `(ожидает: ${g.count} шт.)`;
-          const doneText = t.exp_done
-            ? t.exp_done.replace("{count}", g.count)
-            : `(выгружено: ${g.count} шт.)`;
-          const statusText = isExported ? doneText : pendingText;
-
-          const btnText = isExported
-            ? t.exp_btn_repeat || "ПРОСМОТР И ВЫГРУЗКА"
-            : t.exp_btn_start || "НАСТРОИТЬ ЭКСПОРТ";
-
-          // Цвета и стили
-          const btnColor = isExported
-            ? "var(--accent-green, #2ecc71)"
-            : "var(--accent-blue, #3b82f6)";
-          const cardBg = isExported
-            ? "var(--bg-body, #f1f5f9)"
-            : "var(--bg-panel, #ffffff)";
-          const opacity = isExported ? "0.8" : "1";
-
-          // ИСПРАВЛЕНИЕ: Добавляем ${isExported} третьим параметром в onclick!
-          return `
-                    <div class="export-card" style="background: ${cardBg}; opacity: ${opacity}; border: 1px solid var(--border-light, #ddd); border-radius: 8px; padding: 15px; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s;">
-                        <div style="display: flex; flex-direction: column; gap: 5px;">
-                            <b style="font-size: 14px; color: var(--text-main, #000);">${g.name}</b>
-                            <span style="font-size: 12px; color: ${isExported ? "var(--accent-green, #2ecc71)" : "var(--text-muted, #888)"}; font-weight: ${isExported ? "bold" : "normal"};">${statusText}</span>
-                        </div>
-                        <button onclick="window.handleCardSelectForExport('${g.hash}', this, ${isExported})" style="background: ${btnColor}; color: #fff; border: none; padding: 10px 15px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap;">
-                            ${btnText}
-                        </button>
-                    </div>
-                `;
-        })
-        .join("");
-    } else {
-      if (res && res.error && res.error !== "Нет партий, ожидающих выгрузки") {
-        container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-main);">${res.error}</div>`;
-      } else {
-        container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted);">${textNoBatches}</div>`;
-      }
+    if (res && res.success) {
+      window.exportModalState.pendingBatches = Array.isArray(res.pendingBatches)
+        ? res.pendingBatches
+        : [];
+      window.exportModalState.exportedBatches = Array.isArray(res.exportedBatches)
+        ? res.exportedBatches
+        : [];
+      window.exportModalState.templatesSummary = Array.isArray(res.templatesSummary)
+        ? res.templatesSummary
+        : [];
+      window.renderExportModalView();
+    } else if (container) {
+      const errDiv = document.createElement("div");
+      errDiv.className = "exp-empty-state";
+      errDiv.textContent =
+        (res && res.error) || tr("export_no_batches");
+      container.appendChild(errDiv);
     }
   } catch (e) {
     console.error("Ошибка загрузки данных для экспорта:", e);
-    container.innerHTML = `<div style="padding: 20px; text-align: center; color: red;">${textNetworkError}</div>`;
+    if (container) {
+      const errDiv = document.createElement("div");
+      errDiv.className = "exp-empty-state";
+      errDiv.style.color = "var(--accent-red)";
+      errDiv.textContent = textNetworkError;
+      container.appendChild(errDiv);
+    }
   } finally {
     if (typeof window.hideLoading === "function") window.hideLoading();
     if (
       typeof applyLanguage === "function" &&
       typeof currentLang !== "undefined"
-    )
+    ) {
       applyLanguage(currentLang);
+    }
   }
 };
 
 window.closeExportModal = function () {
   window.isKaspiExportMode = false;
+  window.currentExportContext = null;
   const modal = document.getElementById("export-modal");
-  const select = document.getElementById("exportCategorySelect");
   const btnArea = document.getElementById("exportActionButtons");
   const mapperArea = document.getElementById("exportMapperArea");
 
   if (modal) modal.style.display = "none";
-
-  // Сбрасываем селекты и прячем кнопки при закрытии окна
-  if (select)
-    select.innerHTML = '<option value="">-- Выберите категорию --</option>';
   if (btnArea) btnArea.style.display = "none";
   if (mapperArea) mapperArea.style.display = "none";
 };
 
-// Вспомогательная строгая дедупликация очереди выгрузки Kaspi по непустому barcode
+// Вспомогательная строгая дедупликация очереди выгрузки Kaspi по kaspi_sku || barcode
 // Отдает предпочтение наиболее полной и свежей записи по атрибутам, объединяя sourceRowIndexes всех дублей.
 window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
   const safeItems = Array.isArray(items) ? items : [];
   const safeFallbackRows = Array.isArray(fallbackRowIndexes)
     ? fallbackRowIndexes
     : [];
+
+  const cleanSkuVal = (val) => {
+    const s = String(val || "").trim();
+    const u = s.toUpperCase();
+    return s && u !== "AUTO" && u !== "UNKNOWN" ? s : "";
+  };
 
   const parseAttrs = (item) => {
     let base = {};
@@ -8597,6 +9427,7 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
       const parsed = typeof raw === "string" ? JSON.parse(raw || "{}") : raw;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         base = Object.assign({}, parsed);
+        delete base._kaspi;
       }
     } catch (e) {}
     if (
@@ -8605,6 +9436,7 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
       !Array.isArray(item._attributesObj)
     ) {
       Object.keys(item._attributesObj).forEach((k) => {
+        if (k === "_kaspi" || String(k).startsWith("_")) return;
         const v = item._attributesObj[k];
         if (v !== null && v !== undefined && String(v).trim() !== "") {
           base[k] = v;
@@ -8617,6 +9449,7 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
   const countNonEmpty = (obj) => {
     let cnt = 0;
     Object.keys(obj || {}).forEach((k) => {
+      if (k === "_kaspi" || String(k).startsWith("_")) return;
       const v = obj[k];
       if (v !== null && v !== undefined && String(v).trim() !== "") cnt++;
     });
@@ -8626,10 +9459,12 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
   const mergeAttrs = (baseObj, priorityObj) => {
     const out = {};
     Object.keys(baseObj || {}).forEach((k) => {
+      if (k === "_kaspi" || String(k).startsWith("_")) return;
       const v = baseObj[k];
       if (v !== null && v !== undefined && String(v).trim() !== "") out[k] = v;
     });
     Object.keys(priorityObj || {}).forEach((k) => {
+      if (k === "_kaspi" || String(k).startsWith("_")) return;
       const v = priorityObj[k];
       if (v !== null && v !== undefined && String(v).trim() !== "") out[k] = v;
     });
@@ -8638,11 +9473,13 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
 
   const extractRowIndexes = (item, idx) => {
     const set = new Set();
-    const sources = []
-      .concat(
-        Array.isArray(item.sourceRowIndexes) ? item.sourceRowIndexes : [],
-        Array.isArray(item._sourceRowIndexes) ? item._sourceRowIndexes : [],
-      );
+    const sources = [].concat(
+      Array.isArray(item.sourceRowIndexes) ? item.sourceRowIndexes : [],
+      Array.isArray(item._sourceRowIndexes) ? item._sourceRowIndexes : [],
+    );
+    if (item.rowIndex !== undefined && item.rowIndex !== null) {
+      sources.push(item.rowIndex);
+    }
     if (sources.length === 0 && safeFallbackRows[idx] !== undefined) {
       sources.push(safeFallbackRows[idx]);
     }
@@ -8654,7 +9491,7 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
   };
 
   const result = [];
-  const byBarcode = {};
+  const bySkuKey = {};
   const allRowsSet = new Set();
   let mergedCount = 0;
 
@@ -8662,11 +9499,10 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
     if (!rawItem || typeof rawItem !== "object") return;
 
     const item = Object.assign({}, rawItem);
-    const bc = String(item.barcode || item.ean || "").trim();
-    const upperBc = bc.toUpperCase();
-    const cleanBc =
-      bc && upperBc !== "AUTO" && upperBc !== "UNKNOWN" ? bc : "";
+    const cleanBc = cleanSkuVal(item.barcode || item.ean);
+    const cleanKaspiSku = cleanSkuVal(item.kaspi_sku);
     item.barcode = cleanBc;
+    item.kaspi_sku = cleanKaspiSku;
 
     const rowIdxList = extractRowIndexes(item, idx);
     item.sourceRowIndexes = rowIdxList.slice();
@@ -8674,15 +9510,18 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
 
     const attrs = parseAttrs(item);
     const attrCount = countNonEmpty(attrs);
+    item.attributes = JSON.stringify(attrs);
 
-    // Строки с пустым barcode не склеиваем между собой
-    if (!cleanBc) {
+    const dedupKey = cleanKaspiSku || cleanBc;
+
+    // Строки с пустым kaspi_sku и barcode не склеиваем между собой
+    if (!dedupKey) {
       result.push(item);
       return;
     }
 
-    if (!byBarcode[cleanBc]) {
-      byBarcode[cleanBc] = {
+    if (!bySkuKey[dedupKey]) {
+      bySkuKey[dedupKey] = {
         item: item,
         attrs: attrs,
         attrCount: attrCount,
@@ -8692,17 +9531,15 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
     }
 
     mergedCount++;
-    const existingRef = byBarcode[cleanBc];
+    const existingRef = bySkuKey[dedupKey];
     const existingItem = existingRef.item;
 
-    // Объединяем все исходные номера строк Incomes (включая дубли)
     const combinedRows = new Set(existingItem.sourceRowIndexes || []);
     rowIdxList.forEach((r) => combinedRows.add(r));
     existingItem.sourceRowIndexes = Array.from(combinedRows).sort(
       (a, b) => a - b,
     );
 
-    // Более поздняя запись свежее; при >= числе непустых атрибутов она имеет приоритет
     const incomingWins = attrCount >= existingRef.attrCount;
     const mergedAttrObj = incomingWins
       ? mergeAttrs(existingRef.attrs, attrs)
@@ -8715,7 +9552,6 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
       existingItem._attributesObj = Object.assign({}, mergedAttrObj);
     }
 
-    // Синхронизируем распакованные плоские поля-атрибуты на объекте, если они есть
     Object.keys(mergedAttrObj).forEach((k) => {
       if (
         incomingWins ||
@@ -8726,10 +9562,14 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
         if (
           ![
             "barcode",
+            "kaspi_sku",
+            "current_qty",
+            "rowIndex",
             "sourceRowIndexes",
             "_sourceRowIndexes",
             "attributes",
             "_attributesObj",
+            "_exportSelected",
           ].includes(k)
         ) {
           existingItem[k] = mergedAttrObj[k];
@@ -8747,6 +9587,10 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
       if (item.hash) existingItem.hash = item.hash;
       if (item.name) existingItem.name = item.name;
       if (item.item_name) existingItem.item_name = item.item_name;
+      if (item.barcode) existingItem.barcode = item.barcode;
+      if (item.kaspi_sku) existingItem.kaspi_sku = item.kaspi_sku;
+      if (item.current_qty !== undefined) existingItem.current_qty = item.current_qty;
+      if (item.rowIndex !== undefined && item.rowIndex !== null) existingItem.rowIndex = item.rowIndex;
       if (incPrice > 0) {
         if (item.price !== undefined) existingItem.price = item.price;
         if (item.cost !== undefined) existingItem.cost = item.cost;
@@ -8760,6 +9604,11 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
       if (!existingItem.name && item.name) existingItem.name = item.name;
       if (!existingItem.item_name && item.item_name) {
         existingItem.item_name = item.item_name;
+      }
+      if (!existingItem.barcode && item.barcode) existingItem.barcode = item.barcode;
+      if (!existingItem.kaspi_sku && item.kaspi_sku) existingItem.kaspi_sku = item.kaspi_sku;
+      if (existingItem.current_qty === undefined && item.current_qty !== undefined) {
+        existingItem.current_qty = item.current_qty;
       }
       if (!(curPrice > 0) && incPrice > 0) {
         if (item.price !== undefined) existingItem.price = item.price;
@@ -8778,14 +9627,33 @@ window.deduplicateKaspiExportItems = function (items, fallbackRowIndexes = []) {
   };
 };
 
-// 2. Обработка выбора категории из списка
-// Новая функция принимает хэш и саму кнопку (чтобы подсветить нужную плашку)
-// ДОБАВЛЕН ТРЕТИЙ ПАРАМЕТР: isExported = false
+// 2. Обработка выбора партии / категории для выгрузки (контракт Этапа 1)
+// Принимает объект { mode, doc_no, hash, templateName, supplier, fileName, date }
+// или (для обратной совместимости) позиционные (hash, btnElement, isExported)
 window.handleCardSelectForExport = async function (
-  selectedHash,
+  batchOrHash,
   btnElement,
-  isExported = false,
+  legacyIsExported = false,
 ) {
+  const isObjArg =
+    batchOrHash && typeof batchOrHash === "object" && !Array.isArray(batchOrHash);
+
+  const reqMode = isObjArg
+    ? String(batchOrHash.mode || "pending_batch").trim()
+    : legacyIsExported
+      ? "exported_batch"
+      : "pending_batch";
+  const reqDocNo = isObjArg ? String(batchOrHash.doc_no || "").trim() : "";
+  const selectedHash = isObjArg
+    ? String(batchOrHash.hash || "").trim()
+    : String(batchOrHash || "").trim();
+  const reqTemplateName = isObjArg
+    ? String(batchOrHash.templateName || "").trim()
+    : "";
+  const reqSupplier = isObjArg ? String(batchOrHash.supplier || "").trim() : "";
+  const reqFileName = isObjArg ? String(batchOrHash.fileName || "").trim() : "";
+  const reqDate = isObjArg ? String(batchOrHash.date || "").trim() : "";
+
   window.currentExportHash = selectedHash;
   const btnArea = document.getElementById("exportActionButtons");
 
@@ -8794,22 +9662,29 @@ window.handleCardSelectForExport = async function (
     return;
   }
 
-  // Визуально сбрасываем рамки у всех плашек
-  const allCards = document.querySelectorAll(".export-card");
-  allCards.forEach(
-    (card) => (card.style.border = "1px solid var(--border-light, #ddd)"),
-  );
+  window.currentExportContext = {
+    mode: reqMode,
+    doc_no: reqMode === "full_template" ? "" : reqDocNo,
+    hash: selectedHash,
+    templateName: reqTemplateName,
+    supplier: reqSupplier,
+    fileName: reqFileName,
+    date: reqDate,
+  };
+  window._exportPreviewSearch = "";
+  window._exportOnlyInStock = true;
+  window._previewOnlyOutOfDict = false;
 
-  // Подсвечиваем активную плашку синей рамкой
+  const allCards = document.querySelectorAll(".export-card");
+  allCards.forEach((card) => card.classList.remove("is-selected"));
   if (btnElement) {
     const selectedCard = btnElement.closest(".export-card");
-    if (selectedCard) {
-      selectedCard.style.border = "2px solid var(--accent-blue, #3b82f6)";
-    }
+    if (selectedCard) selectedCard.classList.add("is-selected");
   }
 
-  if (typeof window.showLoading === "function")
+  if (typeof window.showLoading === "function") {
     window.showLoading(null, "kaspi_loading");
+  }
 
   try {
     const url =
@@ -8817,13 +9692,17 @@ window.handleCardSelectForExport = async function (
         ? APPS_SCRIPT_URL
         : window.APPS_SCRIPT_URL;
 
-    // === ПЕРЕДАЕМ СТАТУС НА СЕРВЕР ===
     const payload = {
       action: "getKaspiExportItemsBackend",
       api_key: CLIENT_API_KEY,
-      session_token: typeof window.getSessionToken === "function" ? window.getSessionToken() : (localStorage.getItem("session_token") || ""),
+      session_token:
+        typeof window.getSessionToken === "function"
+          ? window.getSessionToken()
+          : localStorage.getItem("session_token") || "",
+      mode: reqMode,
+      doc_no: reqMode === "full_template" ? "" : reqDocNo,
       hash: selectedHash,
-      status: isExported ? "exported" : "pending",
+      onlyInStock: false,
     };
 
     const response = await fetch(url, {
@@ -8837,10 +9716,12 @@ window.handleCardSelectForExport = async function (
       res = JSON.parse(text);
     } catch (e) {
       console.error("Сервер вернул не JSON:", text);
-      throw new Error("Сбой на сервере. Ответ: " + text.substring(0, 150));
+      throw new Error("Server error: " + text.substring(0, 150));
     }
     if (res && res.error === "AUTH_EXPIRED") {
-      if (typeof window.handleAuthExpired === "function") window.handleAuthExpired(res.message);
+      if (typeof window.handleAuthExpired === "function") {
+        window.handleAuthExpired(res.message);
+      }
       return;
     }
 
@@ -8851,6 +9732,12 @@ window.handleCardSelectForExport = async function (
       res.items &&
       res.items.length > 0
     ) {
+      window.currentExportContext.templateName =
+        res.templateName ||
+        window.currentExportContext.templateName ||
+        (res.templateConfig && res.templateConfig.templateName) ||
+        "";
+
       // 1. Расшифровка Base64
       try {
         let base64Data = res.templateBase64;
@@ -8866,10 +9753,11 @@ window.handleCardSelectForExport = async function (
         window.rawKaspiTemplateBuffer = bytes.buffer;
       } catch (decodeErr) {
         console.error("Ошибка очистки Base64:", decodeErr);
-        throw new Error("Не удалось расшифровать бланк. Файл поврежден.");
+        const trDec = getSheetPreviewTranslator();
+        throw new Error(trDec("kaspi_tpl_parse_err"));
       }
 
-      // 2. === НАШ ЦИКЛ ЭКСПОРТА (С ЗАЩИТНОЙ ДЕДУПЛИКАЦИЕЙ ПО BARCODE) ===
+      // 2. === НАШ ЦИКЛ ЭКСПОРТА (С ЗАЩИТНОЙ ДЕДУПЛИКАЦИЕЙ ПО SKU/BARCODE) ===
       const dedupedExport = window.deduplicateKaspiExportItems(
         res.items,
         res.rowIndexes,
@@ -8933,6 +9821,8 @@ window.handleCardSelectForExport = async function (
         return parsed;
       };
 
+      const trExpName = getSheetPreviewTranslator();
+
       window.parsedInvoiceData = window.kaspiExportItems.map((dbItem) => {
         let attrs = {};
         try {
@@ -8942,17 +9832,34 @@ window.handleCardSelectForExport = async function (
             dbItem.params ||
             "{}";
           attrs = typeof rawAttr === "string" ? JSON.parse(rawAttr) : rawAttr;
-        } catch (e) {}
+          if (!attrs || typeof attrs !== "object" || Array.isArray(attrs)) {
+            attrs = {};
+          } else {
+            attrs = Object.assign({}, attrs);
+            delete attrs._kaspi;
+          }
+        } catch (e) {
+          attrs = {};
+        }
 
         const flatItem = Object.assign({}, dbItem, {
           item_name:
-            dbItem.item_name || dbItem.name || dbItem.title || "Без названия",
+            dbItem.item_name ||
+            dbItem.name ||
+            dbItem.title ||
+            trExpName("inc_unnamed_item"),
           item_id: dbItem.item_id || dbItem.id || dbItem.sku || "AUTO",
           qty:
             Number(dbItem.qty) ||
             Number(dbItem.quantity) ||
             Number(dbItem.available_qty) ||
             0,
+          current_qty:
+            Number(
+              dbItem.current_qty !== undefined
+                ? dbItem.current_qty
+                : dbItem.qty,
+            ) || 0,
           cost:
             Number(dbItem.cost) ||
             Number(dbItem.price) ||
@@ -8960,18 +9867,24 @@ window.handleCardSelectForExport = async function (
             Number(dbItem.buy_price) ||
             0,
           barcode: String(dbItem.barcode || dbItem.ean || "").trim(),
+          kaspi_sku: String(dbItem.kaspi_sku || "").trim(),
+          rowIndex: dbItem.rowIndex !== undefined ? dbItem.rowIndex : null,
           sourceRowIndexes: Array.isArray(dbItem.sourceRowIndexes)
             ? dbItem.sourceRowIndexes.slice()
             : [],
+          _exportSelected: true,
         });
 
         for (const [key, value] of Object.entries(attrs)) {
+          if (key === "_kaspi" || String(key).startsWith("_")) continue;
           if (flatItem[key] === undefined) {
             flatItem[key] = value;
           }
         }
 
-        const itemMeta = getParsedItemExportMeta(dbItem.export_metadata);
+        const itemMeta = getParsedItemExportMeta(
+          dbItem.export_metadata || res.export_metadata || "",
+        );
         if (itemMeta && Array.isArray(itemMeta.saved_raw_sources)) {
           const restoredRawSources = findSavedRawSourcesForDbItem(
             itemMeta.saved_raw_sources,
@@ -8995,6 +9908,11 @@ window.handleCardSelectForExport = async function (
         "params",
         "sourcerowindexes",
         "_sourcerowindexes",
+        "rowindex",
+        "kaspi_sku",
+        "current_qty",
+        "_exportselected",
+        "_kaspi",
         "doc_no",
         "export_metadata",
         "hash",
@@ -9011,7 +9929,8 @@ window.handleCardSelectForExport = async function (
       const allHeaders = new Set();
       window.parsedInvoiceData.forEach((item) => {
         Object.keys(item).forEach((k) => {
-          if (!EXCLUDED_EXPORT_HEADERS.has(String(k || "").trim().toLowerCase())) {
+          const lk = String(k || "").trim().toLowerCase();
+          if (lk && !lk.startsWith("_") && !EXCLUDED_EXPORT_HEADERS.has(lk)) {
             allHeaders.add(k);
           }
         });
@@ -9023,9 +9942,13 @@ window.handleCardSelectForExport = async function (
       const itemWithMeta = window.kaspiExportItems.find(
         (it) => it && it.export_metadata,
       );
-      if (itemWithMeta && itemWithMeta.export_metadata) {
+      const rawMetaSource =
+        (itemWithMeta && itemWithMeta.export_metadata) ||
+        res.export_metadata ||
+        "";
+      if (rawMetaSource) {
         try {
-          savedMeta = JSON.parse(itemWithMeta.export_metadata);
+          savedMeta = JSON.parse(rawMetaSource);
         } catch (e) {
           console.error("Ошибка парсинга export_metadata", e);
         }
@@ -9072,18 +9995,19 @@ window.handleCardSelectForExport = async function (
         dictValues: window.mapper2State.dictValues || {},
       };
 
-      // === ВОССТАНОВЛЕНИЕ ЗАГОЛОВКОВ И ПЕРЕВОДА НА РУССКИЙ ===
-      window.mapper2State.supplier = "Kaspi (Экспорт)";
-      let origDoc = "Партия";
-      if (res.items && res.items.length > 0) {
-        // Ищем оригинальный номер накладной, под которым товар был оприходован
-        origDoc =
-          res.items[0].doc_no ||
-          res.items[0].invoice_no ||
-          res.items[0].document_id ||
-          res.templateConfig.templateName ||
-          "Партия";
-      }
+      // === ВОССТАНОВЛЕНИЕ ЗАГОЛОВКОВ ===
+      window.mapper2State.supplier =
+        reqSupplier ||
+        (res.batch_meta && res.batch_meta.supplier) ||
+        window.currentExportContext.templateName ||
+        "Kaspi";
+      let origDoc =
+        reqMode === "full_template"
+          ? trExpName("exp_full_cat_doc_label")
+          : reqDocNo ||
+            (res.items && res.items[0] && (res.items[0].doc_no || res.items[0].invoice_no || res.items[0].document_id)) ||
+            window.currentExportContext.templateName ||
+            "";
       window.mapper2State.docNo = origDoc;
 
       if (res.templateConfig && res.templateConfig.systemKeys) {
@@ -9120,7 +10044,7 @@ window.handleCardSelectForExport = async function (
           if (humanIdx !== -1) {
             let sysKey = res.templateConfig.systemKeys[humanIdx];
             if (sysKey && sysKey !== "merchant_sku") {
-              window.mapper2State.colMap[sysKey] = idx; // Маппер увидит это и зажжет зеленую галочку!
+              window.mapper2State.colMap[sysKey] = idx;
               mappedToSysKey = true;
             }
           }
@@ -9171,7 +10095,7 @@ window.handleCardSelectForExport = async function (
         };
       }
 
-      // 3. Жестко привязываем базовые поля (расширен словарь на всякий случай)
+      // 3. Жестко привязываем базовые поля
       const baseFieldsMap = {
         name: ["item_name", "name", "title", "Наименование", "Название"],
         item_id: ["item_id", "id", "sku"],
@@ -9236,7 +10160,10 @@ window.handleCardSelectForExport = async function (
 
       const exportBtnArea = document.getElementById("exportActionButtons");
 
-      if (isExported) {
+      // Маршрутизация:
+      // pending_batch -> #mapper2Area (Шаг 2)
+      // exported_batch и full_template -> сразу #invoicePreviewArea
+      if (reqMode === "exported_batch" || reqMode === "full_template") {
         if (step2) step2.style.display = "none";
         if (step3) step3.style.display = "flex";
         showParents("invoicePreviewArea");

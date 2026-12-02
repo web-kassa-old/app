@@ -3152,3 +3152,548 @@ button,
 .kaspi-notice-btn:active {
     opacity: 0.85;
 }
+
+/* =========================================
+   МОДУЛЬ ЭКСПОРТА KASPI (БЛОК 2) — POS NOIR
+   ========================================= */
+.exp-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--bg-overlay);
+    z-index: 10000;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 3vh 10px 16px;
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    touch-action: none;
+    box-sizing: border-box;
+}
+
+.exp-modal-card {
+    background: var(--bg-modal);
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    width: 100%;
+    max-width: 600px;
+    max-height: 88vh;
+    max-height: 88dvh;
+    padding: 16px;
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+}
+
+.exp-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.exp-modal-title {
+    margin: 0;
+    color: var(--accent-blue);
+    font-size: 16px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.exp-modal-icon {
+    font-size: 1.1em;
+}
+
+.exp-modal-close {
+    background: transparent;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    color: var(--accent-red);
+    font-size: 16px;
+    line-height: 1;
+    width: 34px;
+    height: 34px;
+    cursor: pointer;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.exp-tabs-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 4px;
+    background: var(--bg-body);
+    border: 1px solid var(--border-main);
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.exp-tab-btn {
+    padding: 9px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.exp-tab-btn.is-active {
+    background: var(--bg-card);
+    color: var(--text-main);
+    border-color: var(--accent-blue);
+}
+
+.exp-chips-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    flex-shrink: 0;
+    -webkit-overflow-scrolling: touch;
+}
+
+.exp-chip-btn {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-body);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.exp-chip-btn.is-active {
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: #ffffff;
+}
+
+.exp-full-cat-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--stock-border);
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.exp-full-cat-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.exp-full-cat-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.exp-full-cat-stock {
+    font-size: 11.5px;
+    color: var(--stock-text);
+    background: var(--stock-bg);
+    border: 1px solid var(--stock-border);
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+.exp-full-cat-btn {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--accent-blue);
+    background: var(--bg-hover);
+    color: var(--accent-blue);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+}
+
+.exp-full-cat-btn:active {
+    opacity: 0.85;
+}
+
+.exp-cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-height: 120px;
+    overflow-y: auto;
+    padding-right: 2px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.exp-batch-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 0.15s;
+}
+
+.exp-batch-card.is-selected {
+    border-color: var(--accent-blue);
+}
+
+.exp-batch-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.exp-batch-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-main);
+    line-height: 1.25;
+    word-break: break-word;
+}
+
+.exp-batch-dates {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.exp-batch-exported-at {
+    color: var(--accent-green);
+    font-size: 10.5px;
+}
+
+.exp-batch-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.3;
+}
+
+.exp-batch-doc-pill {
+    background: var(--bg-body);
+    border: 1px solid var(--border-main);
+    color: var(--accent-yellow);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.exp-batch-meta-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.exp-batch-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-main);
+}
+
+.exp-batch-counts {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.exp-batch-count-main {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent-blue);
+}
+
+.exp-batch-count-main--done {
+    color: var(--accent-green);
+}
+
+.exp-batch-count-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.exp-batch-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.exp-batch-btn-open {
+    background: var(--accent-blue);
+    color: #ffffff;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.exp-batch-btn-open--done {
+    background: var(--accent-green);
+    color: var(--text-dark);
+}
+
+.exp-batch-btn-revert {
+    background: transparent;
+    color: var(--accent-yellow);
+    border: 1px solid var(--border-light);
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.exp-batch-btn-revert:active,
+.exp-batch-btn-open:active {
+    opacity: 0.82;
+}
+
+.exp-empty-state {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    background: var(--bg-body);
+    border: 1px dashed var(--border-light);
+    border-radius: 8px;
+}
+
+/* Тулбар предпросмотра #invoicePreviewArea (только isKaspiExportMode === true) */
+.exp-preview-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.exp-preview-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.exp-preview-search-input {
+    width: 100%;
+    padding: 8px 32px 8px 10px;
+    background: var(--bg-body);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    color: var(--text-main);
+    font-size: 13px;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.exp-preview-search-input:focus {
+    border-color: var(--accent-blue);
+}
+
+.exp-preview-search-clear {
+    position: absolute;
+    right: 6px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 14px;
+    cursor: pointer;
+    padding: 4px 6px;
+    line-height: 1;
+}
+
+.exp-stock-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    background: var(--bg-body);
+    border: 1px solid var(--border-main);
+    border-radius: 6px;
+}
+
+.exp-stock-toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+    user-select: none;
+}
+
+.exp-stock-hidden-badge {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.exp-selection-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.exp-selected-counter {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-blue);
+}
+
+.exp-quick-btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.exp-quick-btn {
+    padding: 5px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-body);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.exp-quick-btn--warn {
+    border-color: var(--accent-yellow);
+    color: var(--accent-yellow);
+    background: var(--bg-danger-dim);
+}
+
+.col-check {
+    width: 34px;
+    min-width: 34px;
+    padding: 10px 4px 4px 8px;
+    text-align: center;
+    vertical-align: top;
+}
+
+.exp-row-checkbox {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent-blue);
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.exp-row-unchecked {
+    opacity: 0.45;
+}
+
+.exp-sku-badge {
+    font-size: 10px;
+    color: var(--accent-green);
+    background: var(--bg-success-dim);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+}
+
+.exp-stock-pill {
+    font-size: 10px;
+    color: var(--stock-text);
+    background: var(--stock-bg);
+    border: 1px solid var(--stock-border);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+}
+
+.exp-stock-pill--zero {
+    color: var(--accent-red);
+    background: var(--bg-danger-dim);
+    border-color: var(--accent-red);
+}
+
+.exp-revert-action-btn {
+    background: var(--bg-hover);
+    color: var(--accent-yellow);
+    border: 1px solid var(--accent-yellow);
+    padding: 10px 14px;
+    min-height: 40px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12.5px;
+    cursor: pointer;
+    box-sizing: border-box;
+    flex: 0 0 100%;
+}
+
+@media (max-width: 420px) {
+    .exp-modal-card {
+        padding: 12px;
+    }
+    .exp-batch-card {
+        padding: 10px;
+    }
+    .exp-tab-btn {
+        font-size: 12px;
+        padding: 8px 6px;
+    }
+}
