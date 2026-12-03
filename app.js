@@ -2283,6 +2283,28 @@ function logout() {
   }
 }
 
+function showSyncNotice(icon, textKey, detailText = "") {
+  const dict = translations[currentLang] || translations.ru || {};
+  const baseText = dict[textKey] || "";
+  const message = detailText ? `${baseText}: ${detailText}` : baseText;
+  if (!message) return;
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon: icon,
+      title: message,
+      showConfirmButton: false,
+      timer: icon === "error" ? 4500 : 3500,
+      timerProgressBar: true,
+      background: "var(--bg-modal)",
+      color: "var(--text-main)",
+    });
+  } else {
+    alert(message);
+  }
+}
+
 async function load(isFullSync = false) {
   const savedUid =
     localStorage.getItem("user_uid") ||
@@ -2330,7 +2352,7 @@ async function load(isFullSync = false) {
       };
 
       const pingController = new AbortController();
-      const pingTimeout = setTimeout(() => pingController.abort(), 4000);
+      const pingTimeout = setTimeout(() => pingController.abort(), 10000);
 
       const pingRes = await fetch(
         typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : "",
@@ -2372,16 +2394,16 @@ async function load(isFullSync = false) {
     }
   }
 
-  // === БЛОК 2: ЗАГРУЗКА БАЗЫ ИЛИ ДЕЛЬТЫ (С ТАЙМ-АУТОМ 8 СЕК) ===
+  // === БЛОК 2: ЗАГРУЗКА БАЗЫ ИЛИ ДЕЛЬТЫ (С ТАЙМ-АУТОМ 25 СЕК, 2 ПОПЫТКИ) ===
   let fetchSuccess = false;
   let data = null;
   const timeToSend = isFullSync ? "0" : localTimestamp;
   const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(activeSessionToken)}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     try {
       const dbController = new AbortController();
-      const dbTimeout = setTimeout(() => dbController.abort(), 8000);
+      const dbTimeout = setTimeout(() => dbController.abort(), 25000);
 
       const res = await fetch(fetchUrl, {
         redirect: "follow",
@@ -2399,25 +2421,32 @@ async function load(isFullSync = false) {
         window.handleAuthExpired(data.message);
         return;
       }
+      if (data && (data.success === false || data.error)) {
+        const errDetail = String(data.message || data.error || "").trim();
+        console.error("Ошибка сервера при загрузке базы:", errDetail);
+        showSyncNotice("error", "sync_err_server", errDetail);
+        return;
+      }
       fetchSuccess = true;
       break;
     } catch (err) {
       console.warn(
-        `Попытка ${i + 1} из 3 для загрузки базы не удалась:`,
+        `Попытка ${i + 1} из 2 для загрузки базы не удалась:`,
         err.message,
       );
-      if (i < 2) await new Promise((resolve) => setTimeout(resolve, 800));
+      if (i < 1) await new Promise((resolve) => setTimeout(resolve, 800));
     }
   }
 
   if (!fetchSuccess || !data) {
     console.error("Не удалось обновить базу с сервера.");
+    showSyncNotice("error", "sync_err_network");
     return;
   }
 
   // === БЛОК 3: УМНОЕ СЛИЯНИЕ (с защитой активных фоновых фото-операций) ===
   try {
-    if (data.items) {
+    if (Array.isArray(data.items)) {
       const prevImgById = new Map(
         (db || []).map((item) => [String(item.id), item.img || ""]),
       );
@@ -2594,8 +2623,18 @@ function handleItemClick(id, event) {
 
 function render() {
   const catalog = document.getElementById("catalog");
+  if (currentCategory !== "all") {
+    const hasCurrentCat =
+      Array.isArray(db) &&
+      db.some((item) => String(item.category || "") === currentCategory);
+    if (!hasCurrentCat) {
+      currentCategory = "all";
+    }
+  }
   if (!db || db.length === 0) {
-    return (catalog.innerHTML = `<div data-i18n="loading_items" style="color:var(--text-muted); padding:20px; text-align:center;">${translations[currentLang].loading_items}</div>`);
+    catalog.innerHTML = `<div data-i18n="loading_items" style="color:var(--text-muted); padding:20px; text-align:center;">${translations[currentLang].loading_items}</div>`;
+    renderCategories();
+    return;
   }
   catalog.innerHTML = db
     .map((i) => {
@@ -7315,6 +7354,12 @@ window.startDatabaseClear = function () {
         .smartFetch(GATEWAY_URL, payload, null)
         .then((response) => {
           if (response && response.success) {
+            db = [];
+            currentCategory = "all";
+            localStorage.removeItem("db_cache");
+            localStorage.removeItem("db_timestamp");
+            if (typeof render === "function") render();
+            if (typeof renderCategories === "function") renderCategories();
             Swal.fire({
               icon: "success",
               title: "OK",
@@ -7702,7 +7747,14 @@ document.addEventListener("visibilitychange", () => {
 let syncPressTimer;
 let isSyncLongPress = false;
 
-// 1. Отключаем меню браузера при долгом нажатии
+// 1. Отключаем меню браузера при долгом нажатии (прямой + делегированный перехват)
+const syncBtnElForContext = document.getElementById("btn-sync-data");
+if (syncBtnElForContext) {
+  syncBtnElForContext.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+}
 document.addEventListener("contextmenu", (e) => {
   if (e.target.closest("#btn-sync-data")) {
     e.preventDefault();
