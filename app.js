@@ -2254,6 +2254,7 @@ function logout() {
     "user_uid",
     "db_cache",
     "db_timestamp",
+    "db_catalog_sig",
     "kaspiTemplatesCache",
     "suppliersCache",
     "suppliers_cache",
@@ -2312,6 +2313,8 @@ async function load(isFullSync = false) {
   const savedRole = localStorage.getItem("user_role") || "";
   const cacheKey = "totals_cache_" + (savedUid || "anon");
   const localTimestamp = localStorage.getItem("db_timestamp") || "0";
+  const localCatalogSig = localStorage.getItem("db_catalog_sig");
+  let forceFullFetch = Boolean(isFullSync);
 
   // 1. МГНОВЕННАЯ ЗАГРУЗКА ИЗ КЭША
   try {
@@ -2376,12 +2379,29 @@ async function load(isFullSync = false) {
         }
         if (pingData.success && pingData.timestamp !== undefined && pingData.timestamp !== null) {
           const pingTs = String(pingData.timestamp).trim();
+          const hasServerSig =
+            pingData.catalog_sig !== undefined &&
+            pingData.catalog_sig !== null &&
+            String(pingData.catalog_sig).trim() !== "";
+          const serverSig = hasServerSig
+            ? String(pingData.catalog_sig).trim()
+            : null;
+          const tsMatches = String(localTimestamp).trim() === pingTs;
+          const sigChanged = hasServerSig && serverSig !== localCatalogSig;
+
           if (
-            String(localTimestamp).trim() === pingTs &&
+            tsMatches &&
+            !sigChanged &&
             localStorage.getItem("logistics_blocks_cache") !== null
           ) {
             console.log("✅ База актуальна, загрузка отменена.");
             return;
+          }
+          if (tsMatches && sigChanged) {
+            forceFullFetch = true;
+            console.log(
+              "🔍 Сигнатура каталога изменилась без смены timestamp — запускаем полную синхронизацию.",
+            );
           }
           window._pendingTimestamp = pingTs;
         }
@@ -2397,7 +2417,7 @@ async function load(isFullSync = false) {
   // === БЛОК 2: ЗАГРУЗКА БАЗЫ ИЛИ ДЕЛЬТЫ (С ТАЙМ-АУТОМ 25 СЕК, 2 ПОПЫТКИ) ===
   let fetchSuccess = false;
   let data = null;
-  const timeToSend = isFullSync ? "0" : localTimestamp;
+  const timeToSend = forceFullFetch ? "0" : localTimestamp;
   const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(activeSessionToken)}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
 
   for (let i = 0; i < 2; i++) {
@@ -2467,15 +2487,15 @@ async function load(isFullSync = false) {
         return rawItem;
       });
 
-      if (isFullSync || localTimestamp === "0" || !db || db.length === 0) {
+      if (forceFullFetch || localTimestamp === "0" || !db || db.length === 0) {
         db = mergedIncoming;
         console.log("📥 Полная загрузка базы: " + db.length + " товаров.");
       } else {
         let updatedCount = mergedIncoming.length;
         if (updatedCount > 0) {
-          let dbMap = new Map(db.map((item) => [item.id, item]));
+          let dbMap = new Map(db.map((item) => [String(item.id), item]));
           mergedIncoming.forEach((newItem) => {
-            dbMap.set(newItem.id, newItem);
+            dbMap.set(String(newItem.id), newItem);
           });
           db = Array.from(dbMap.values());
           console.log(
@@ -2483,6 +2503,27 @@ async function load(isFullSync = false) {
           );
         } else {
           console.log("🔄 Дельта-синхронизация: изменений в товарах нет.");
+        }
+        if (Array.isArray(data.active_ids)) {
+          const activeIdSet = new Set(data.active_ids.map(String));
+          const beforeCount = db.length;
+          db = db.filter((item) => {
+            const keep = activeIdSet.has(String(item.id));
+            if (!keep) photoRamCache.delete(String(item.id));
+            return keep;
+          });
+          const removedCount = beforeCount - db.length;
+          if (removedCount > 0) {
+            console.log(`🧹 Удалено призрачных товаров: ${removedCount}.`);
+          }
+        }
+      }
+      if (currentCategory !== "all") {
+        const hasCurrentCat = db.some(
+          (item) => String(item.category || "") === currentCategory,
+        );
+        if (!hasCurrentCat) {
+          currentCategory = "all";
         }
       }
       localStorage.setItem("db_cache", JSON.stringify(db));
@@ -2555,6 +2596,13 @@ async function load(isFullSync = false) {
 
     if (nextServerTs) {
       localStorage.setItem("db_timestamp", nextServerTs);
+    }
+    if (
+      data.catalog_sig !== undefined &&
+      data.catalog_sig !== null &&
+      String(data.catalog_sig).trim() !== ""
+    ) {
+      localStorage.setItem("db_catalog_sig", String(data.catalog_sig).trim());
     }
     if (window._pendingTimestamp !== undefined) {
       delete window._pendingTimestamp;
@@ -7358,6 +7406,7 @@ window.startDatabaseClear = function () {
             currentCategory = "all";
             localStorage.removeItem("db_cache");
             localStorage.removeItem("db_timestamp");
+            localStorage.removeItem("db_catalog_sig");
             if (typeof render === "function") render();
             if (typeof renderCategories === "function") renderCategories();
             Swal.fire({
