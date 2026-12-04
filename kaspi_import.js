@@ -5485,6 +5485,10 @@ window.applyMapper2Logic = function () {
     let barcode = /^\d{13}$/.test(explicitBarcodeVal) ? explicitBarcodeVal : "";
 
     // === ЧИСТЫЙ СБОР raw_logistics (включая неразобранные атрибутные колонки, без системных полей/артикулов/сумм) ===
+    // Для Initial_Stock сырую логистику не собираем (передаём пустую строку)
+    const isInitialStockImport = Boolean(
+      window.mapper2State && window.mapper2State.isInitialStock === true,
+    );
     const rawIdNorm = String(rawId || "").trim().toLowerCase();
     const barcodeNorm = String(barcode || "").trim().toLowerCase();
     const rawLogisticsParts = [];
@@ -5506,27 +5510,31 @@ window.applyMapper2Logic = function () {
       rawLogisticsParts.push(val);
     };
 
-    // 1. Исходные неразобранные значения замапленных атрибутных колонок (в т.ч. Size / Размер: 155R12C, 175/65R14, 385/65R22.5)
-    attributeMappedIndices.forEach((colIdx) => {
-      if (systemMappedIndices.has(colIdx)) return;
-      const hdr = String(
-        (state.invoiceHeaders && state.invoiceHeaders[colIdx]) || "",
-      ).trim();
-      if (hdr && SYSTEM_HEADER_EXCLUDE_RX.test(hdr)) return;
-      pushLogisticsToken(row[colIdx], 60, false);
-    });
+    if (!isInitialStockImport) {
+      // 1. Исходные неразобранные значения замапленных атрибутных колонок (в т.ч. Size / Размер: 155R12C, 175/65R14, 385/65R22.5)
+      attributeMappedIndices.forEach((colIdx) => {
+        if (systemMappedIndices.has(colIdx)) return;
+        const hdr = String(
+          (state.invoiceHeaders && state.invoiceHeaders[colIdx]) || "",
+        ).trim();
+        if (hdr && SYSTEM_HEADER_EXCLUDE_RX.test(hdr)) return;
+        pushLogisticsToken(row[colIdx], 60, false);
+      });
 
-    // 2. Незамапленные колонки — строго исключаем системные шапки, артикулы (item_id), штрихкоды и чистые числа/суммы
-    row.forEach((cellVal, idx) => {
-      if (mappedIndices?.includes(idx)) return;
-      const hdr = String(
-        (state.invoiceHeaders && state.invoiceHeaders[idx]) || "",
-      ).trim();
-      if (hdr && SYSTEM_HEADER_EXCLUDE_RX.test(hdr)) return;
-      pushLogisticsToken(cellVal, 40, true);
-    });
+      // 2. Незамапленные колонки — строго исключаем системные шапки, артикулы (item_id), штрихкоды и чистые числа/суммы
+      row.forEach((cellVal, idx) => {
+        if (mappedIndices?.includes(idx)) return;
+        const hdr = String(
+          (state.invoiceHeaders && state.invoiceHeaders[idx]) || "",
+        ).trim();
+        if (hdr && SYSTEM_HEADER_EXCLUDE_RX.test(hdr)) return;
+        pushLogisticsToken(cellVal, 40, true);
+      });
+    }
 
-    let rawLogisticsStr = rawLogisticsParts.join(" ");
+    let rawLogisticsStr = isInitialStockImport
+      ? ""
+      : rawLogisticsParts.join(" ");
 
     // Пустые текстовые колонки (например, Brand / Pattern) не должны отбрасывать валидную строку с ценой и количеством
     const cleanRawName = String(rawName || "").trim();
@@ -5851,7 +5859,7 @@ window.applyMapper2Logic = function () {
       cost: isNaN(price) ? 0 : price,
       cbm: cbm,
       weight: weight,
-      raw_logistics: rawLogisticsStr.trim(),
+      raw_logistics: isInitialStockImport ? "" : rawLogisticsStr.trim(),
       staff_id:
         typeof currentUser !== "undefined" && currentUser
           ? currentUser.uid
@@ -11884,11 +11892,24 @@ window.checkMapperReadiness = function () {
 
   function getResolvedNewItemCategory() {
     const st = window.kaspiPriceImportState;
-    if (st.defaultNewCategory === CUSTOM_CAT_SENTINEL) {
-      const custom = String(st.customNewCategory || "").trim();
-      return custom || trKpi("kpi_no_category");
+    const rawCat =
+      st.defaultNewCategory === CUSTOM_CAT_SENTINEL
+        ? String(st.customNewCategory || "").trim()
+        : String(st.defaultNewCategory || "").trim();
+    if (typeof window.normalizeCategory === "function") {
+      return window.normalizeCategory(rawCat);
     }
-    return String(st.defaultNewCategory || "").trim() || trKpi("kpi_no_category");
+    const lower = rawCat.toLowerCase();
+    if (
+      !rawCat ||
+      rawCat === "0" ||
+      lower === "не выбрано" ||
+      lower === "без категории" ||
+      lower === "санатсыз"
+    ) {
+      return "Без категории";
+    }
+    return rawCat;
   }
 
   function setKpiModalStep(stepNum) {
@@ -12816,7 +12837,7 @@ window.checkMapperReadiness = function () {
   window.applyKaspiPriceImport = async function () {
     const st = window.kaspiPriceImportState;
     const activeList = getActiveReconciledList();
-    const newItemCat = getResolvedNewItemCategory();
+    const newItemCat = getResolvedNewItemCategory() || "Без категории";
 
     const linkUpdates = [];
     const newItems = [];
@@ -12832,7 +12853,7 @@ window.checkMapperReadiness = function () {
           kaspi_sku: String(rec.row.sku || "").trim(),
           name: String(rec.row.model || "").trim(),
           brand: String(rec.row.brand || "").trim(),
-          category: newItemCat,
+          category: newItemCat || "Без категории",
           price: Number(rec.row.price) || 0,
         });
       }

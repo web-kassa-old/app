@@ -735,6 +735,23 @@ let blockUntil = parseInt(localStorage.getItem("pos_block")) || 0;
 
 let invoiceSynonyms = {};
 let currentCategory = "all";
+window.isPosDataLoading = false;
+
+function normalizeCategory(cat) {
+  const trimmed = String(cat === null || cat === undefined ? "" : cat).trim();
+  const lower = trimmed.toLowerCase();
+  if (
+    !trimmed ||
+    trimmed === "0" ||
+    lower === "не выбрано" ||
+    lower === "без категории" ||
+    lower === "санатсыз"
+  ) {
+    return "Без категории";
+  }
+  return trimmed;
+}
+window.normalizeCategory = normalizeCategory;
 
 // === ВСТАВЛЯЕТЕ КОД СЮДА (Начало П1) ===
 window.itemHoldTimer = null;
@@ -942,7 +959,9 @@ window.openQuickEditModal = function (id) {
   const t = (key) => dict[key] || key;
 
   // 2. ПОДГОТОВКА ДАННЫХ (с защитой от кавычек)
-  const uniqueCats = [...new Set(db.map((i) => i.category).filter(Boolean))];
+  const uniqueCats = [
+    ...new Set(db.map((i) => normalizeCategory(i.category)).filter(Boolean)),
+  ];
 
   // Функция, которая превращает кавычки в безопасный код, чтобы не сломать HTML
   const escapeHtml = (str) =>
@@ -953,19 +972,21 @@ window.openQuickEditModal = function (id) {
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
 
+  const normalizedItemCat = normalizeCategory(item.category);
   let currentCatText =
-    !item.category || item.category === "0"
+    normalizedItemCat === "Без категории"
       ? t("qe_no_category")
-      : item.category;
+      : normalizedItemCat;
   let currentCatValue =
-    !item.category || item.category === "0" ? "0" : item.category;
+    normalizedItemCat === "Без категории" ? "0" : normalizedItemCat;
 
   // Собираем пункты списка
   let customDropdownHtml = `<div data-val="0" data-text="${escapeHtml(t("qe_no_category"))}" onclick="window.handleQeCatClick(this)" style="padding: 10px; cursor: pointer; border-bottom: 1px solid rgba(128,128,128,0.2);">${escapeHtml(t("qe_no_category"))}</div>`;
 
   uniqueCats.forEach((cat) => {
-    if (cat !== "0" && cat !== "Без категории") {
-      const safeCat = escapeHtml(cat);
+    const normCat = normalizeCategory(cat);
+    if (normCat !== "Без категории") {
+      const safeCat = escapeHtml(normCat);
       customDropdownHtml += `<div data-val="${safeCat}" data-text="${safeCat}" onclick="window.handleQeCatClick(this)" style="padding: 10px; cursor: pointer; border-bottom: 1px solid rgba(128,128,128,0.2);">${safeCat}</div>`;
     }
   });
@@ -1580,12 +1601,7 @@ window.saveQuickEdit = function (id) {
           qty: qty,
           cost: price,
           // === ЖЕСТКИЙ ФИЛЬТР КАТЕГОРИИ ИЗ СТАРОЙ БАЗЫ ===
-          category:
-            !item.category ||
-            String(item.category).trim() === "0" ||
-            String(item.category).trim().toLowerCase() === "не выбрано"
-              ? "Без категории"
-              : item.category,
+          category: normalizeCategory(item.category),
           // ===============================================
           cbm: 0,
           weight: 0,
@@ -1624,13 +1640,7 @@ window.saveQuickEdit = function (id) {
       newCategory = window.getLatestValue("qe-new-category").trim();
     }
 
-    if (
-      !newCategory ||
-      newCategory === "0" ||
-      newCategory.toLowerCase() === "не выбрано"
-    ) {
-      newCategory = "Без категории";
-    }
+    newCategory = normalizeCategory(newCategory);
     // =========================================================
 
     payload = {
@@ -1691,14 +1701,9 @@ window.saveNewProduct = function () {
     document.getElementById("nt-supplier-input").value.trim() || "Не указан";
 
   // === НОВЫЙ ЖЕСТКИЙ ФИЛЬТР КАТЕГОРИИ ===
-  let category = document.getElementById("nt-category-input").value.trim();
-  if (
-    !category ||
-    category === "0" ||
-    category.toLowerCase() === "не выбрано"
-  ) {
-    category = "Без категории";
-  }
+  let category = normalizeCategory(
+    document.getElementById("nt-category-input").value,
+  );
   // =====================================
 
   // Очищаем цифры от пробелов
@@ -1845,14 +1850,17 @@ async function getOfflinePinHash(rawPin) {
 function renderCategories() {
   const categories = new Set();
   document.querySelectorAll(".c-item").forEach((el) => {
-    const cat = el.getAttribute("data-cat");
+    const cat = normalizeCategory(el.getAttribute("data-cat"));
     if (cat) categories.add(cat);
   });
 
   const bar = document.getElementById("categoryBar");
   if (!bar) return;
 
-  let html = `<div class="cat-btn ${currentCategory === "all" ? "active" : ""}" 
+  const activeCat =
+    currentCategory === "all" ? "all" : normalizeCategory(currentCategory);
+
+  let html = `<div class="cat-btn ${activeCat === "all" ? "active" : ""}" 
                 onmousedown="startCatHold('all', event)" 
                 onmouseup="cancelCatHold()" 
                 onmouseleave="cancelCatHold()" 
@@ -1865,7 +1873,7 @@ function renderCategories() {
 
   categories.forEach((c) => {
     const safeCat = window.escapeHtml(c);
-    html += `<div class="cat-btn ${currentCategory === c ? "active" : ""}" 
+    html += `<div class="cat-btn ${activeCat === c ? "active" : ""}" 
                 data-cat="${safeCat}"
                 onmousedown="startCatHold(this.dataset.cat, event)" 
                 onmouseup="cancelCatHold()" 
@@ -2198,35 +2206,51 @@ async function login(user) {
   clearPin();
   document.getElementById("sb").blur();
 
-  // === СТРОГАЯ ПОСЛЕДОВАТЕЛЬНАЯ ЗАГРУЗКА ===
+  // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
+  // Мгновенно открываем кассу на локальном кэше и запускаем лёгкий ping -> delta/full
+  // с индикатором на кнопке обновления (↻), без блокирующего оверлея и всплывающих ошибок сети.
+  const syncPromise = refreshPosData(true, false, {
+    showSpinner: true,
+    silentErrors: true,
+    hydrateCacheOnOffline: true,
+  }).catch((err) => {
+    console.warn("Фоновая синхронизация при входе по PIN не удалась:", err);
+  });
 
-  // 1. ЖДЕМ загрузку основной базы
-  await refreshPosData(true);
-
-  // 1.5. Если в офлайн-очереди есть несинхронизированные чеки (например, после переавторизации) — досинхронизируем
-  if (typeof window.syncOfflineQueue === "function" && navigator.onLine) {
-    window.syncOfflineQueue();
-  }
-
-  // 2. База скачалась! Справочники поставщиков и шаблонов Kaspi загружаем для менеджера
-  const isManagerUser = user && user.role === "manager";
-  if (isManagerUser && typeof loadSuppliers === "function") {
-    loadSuppliers();
-  }
-
-  // === ИСПРАВЛЕНИЕ: Мягкая проверка перед загрузкой шаблонов ===
-  const tplSelect = document.getElementById("kaspiTemplateSelect");
-  // Если пунктов больше 2 (дефолтные "-- Выберите --" и "Новый шаблон"), значит список уже скачан
-  const isAlreadyLoaded = tplSelect && tplSelect.options.length > 2;
-
-  if (isManagerUser && typeof loadKaspiTemplatesFromServer === "function" && !isAlreadyLoaded) {
-    loadKaspiTemplatesFromServer(true);
-  }
-
-  // 3. Запускаем фоновый пульс только теперь.
+  // Запускаем фоновый пульс (флаг window.isPosDataLoading защищает от дублирующего параллельного запроса)
   if (typeof startBackgroundPulse === "function") {
     startBackgroundPulse();
   }
+
+  // После первичной проверки обновлений досинхронизируем очередь и справочники менеджера
+  syncPromise.finally(() => {
+    if (!currentUser) return;
+
+    if (typeof window.syncOfflineQueue === "function" && navigator.onLine) {
+      window.syncOfflineQueue();
+    }
+
+    const isManagerUser = user && user.role === "manager";
+    if (
+      isManagerUser &&
+      typeof loadSuppliers === "function" &&
+      navigator.onLine
+    ) {
+      loadSuppliers();
+    }
+
+    const tplSelect = document.getElementById("kaspiTemplateSelect");
+    const isAlreadyLoaded = tplSelect && tplSelect.options.length > 2;
+
+    if (
+      isManagerUser &&
+      typeof loadKaspiTemplatesFromServer === "function" &&
+      !isAlreadyLoaded &&
+      navigator.onLine
+    ) {
+      loadKaspiTemplatesFromServer(true);
+    }
+  });
 }
 
 function logout() {
@@ -2306,317 +2330,357 @@ function showSyncNotice(icon, textKey, detailText = "") {
   }
 }
 
-async function load(isFullSync = false) {
-  const savedUid =
-    localStorage.getItem("user_uid") ||
-    (typeof currentUser !== "undefined" && currentUser ? currentUser.uid : "");
-  const savedRole = localStorage.getItem("user_role") || "";
-  const cacheKey = "totals_cache_" + (savedUid || "anon");
-  const localTimestamp = localStorage.getItem("db_timestamp") || "0";
-  const localCatalogSig = localStorage.getItem("db_catalog_sig");
-  let forceFullFetch = Boolean(isFullSync);
+async function load(isFullSync = false, options = {}) {
+  if (window.isPosDataLoading) return;
+  window.isPosDataLoading = true;
+  const silentErrors = Boolean(options && options.silentErrors);
 
-  // 1. МГНОВЕННАЯ ЗАГРУЗКА ИЗ КЭША
   try {
-    const cachedDb = localStorage.getItem("db_cache");
-    const cachedTotals = localStorage.getItem(cacheKey);
-    const cachedStaff = localStorage.getItem("staff_cache");
-    if (cachedDb) db = JSON.parse(cachedDb);
-    if (cachedStaff) staffList = JSON.parse(cachedStaff);
-    if (cachedTotals) {
-      const t = JSON.parse(cachedTotals);
+    const savedUid =
+      localStorage.getItem("user_uid") ||
+      (typeof currentUser !== "undefined" && currentUser ? currentUser.uid : "");
+    const savedRole = localStorage.getItem("user_role") || "";
+    const cacheKey = "totals_cache_" + (savedUid || "anon");
+    const localTimestamp = localStorage.getItem("db_timestamp") || "0";
+    const localCatalogSig = localStorage.getItem("db_catalog_sig");
+    let forceFullFetch = Boolean(isFullSync);
+
+    // 1. МГНОВЕННАЯ ЗАГРУЗКА ИЗ КЭША
+    try {
+      const cachedDb = localStorage.getItem("db_cache");
+      const cachedTotals = localStorage.getItem(cacheKey);
+      const cachedStaff = localStorage.getItem("staff_cache");
+      if (cachedDb) db = JSON.parse(cachedDb);
+      if (cachedStaff) staffList = JSON.parse(cachedStaff);
+      if (cachedTotals) {
+        const t = JSON.parse(cachedTotals);
+        document.getElementById("sum-cash").innerText =
+          (t.cash || 0).toLocaleString() + " ₸";
+        document.getElementById("sum-qr").innerText =
+          (t.qr_kaspi || t.qr || 0).toLocaleString() + " ₸";
+        document.getElementById("sum-red").innerText =
+          (t.installment || 0).toLocaleString() + " ₸";
+        document.getElementById("sum-card").innerText =
+          (t.pos_terminal || t.card || 0).toLocaleString() + " ₸";
+        document.getElementById("sum-trans").innerText =
+          (t.transfer || 0).toLocaleString() + " ₸";
+      }
+      if (db && db.length > 0 && typeof render === "function") render();
+    } catch (e) {
+      console.error("Ошибка чтения кэша", e);
+    }
+
+    if (!navigator.onLine) return;
+    if (typeof currentUser === "undefined" || !currentUser) return;
+
+    // === БЛОК 1: МИКРО-ПИНГ (С ТАЙМ-АУТОМ 10 СЕК) ===
+    const activeSessionToken = window.getSessionToken();
+    if (!isFullSync && localStorage.getItem("db_cache")) {
+      try {
+        const pingPayload = {
+          action: "ping",
+          api_key: typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "",
+          session_token: activeSessionToken,
+        };
+
+        const pingController = new AbortController();
+        const pingTimeout = setTimeout(() => pingController.abort(), 10000);
+
+        const pingRes = await fetch(
+          typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : "",
+          {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(pingPayload),
+            redirect: "follow",
+            signal: pingController.signal,
+          },
+        );
+
+        clearTimeout(pingTimeout);
+        const pingText = await pingRes.text();
+
+        if (!pingText.trim().startsWith("<")) {
+          const pingData = JSON.parse(pingText);
+          if (pingData && pingData.error === "AUTH_EXPIRED") {
+            window.handleAuthExpired(pingData.message);
+            return;
+          }
+          if (
+            pingData.success &&
+            pingData.timestamp !== undefined &&
+            pingData.timestamp !== null
+          ) {
+            const pingTs = String(pingData.timestamp).trim();
+            const hasServerSig =
+              pingData.catalog_sig !== undefined &&
+              pingData.catalog_sig !== null &&
+              String(pingData.catalog_sig).trim() !== "";
+            const serverSig = hasServerSig
+              ? String(pingData.catalog_sig).trim()
+              : null;
+            const tsMatches = String(localTimestamp).trim() === pingTs;
+            const sigChanged = hasServerSig && serverSig !== localCatalogSig;
+
+            if (
+              tsMatches &&
+              !sigChanged &&
+              localStorage.getItem("logistics_blocks_cache") !== null
+            ) {
+              console.log("✅ База актуальна, загрузка отменена.");
+              return;
+            }
+            if (tsMatches && sigChanged) {
+              forceFullFetch = true;
+              console.log(
+                "🔍 Сигнатура каталога изменилась без смены timestamp — запускаем полную синхронизацию.",
+              );
+            }
+            window._pendingTimestamp = pingTs;
+          }
+        }
+      } catch (pingErr) {
+        console.warn(
+          "⚠️ Ошибка пинга (возможно, сервер занят):",
+          pingErr.message,
+        );
+      }
+    }
+
+    // === БЛОК 2: ЗАГРУЗКА БАЗЫ ИЛИ ДЕЛЬТЫ (С ТАЙМ-АУТОМ 25 СЕК, 2 ПОПЫТКИ) ===
+    let fetchSuccess = false;
+    let data = null;
+    const timeToSend = forceFullFetch ? "0" : localTimestamp;
+    const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(activeSessionToken)}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
+
+    for (let i = 0; i < 2; i++) {
+      try {
+        const dbController = new AbortController();
+        const dbTimeout = setTimeout(() => dbController.abort(), 25000);
+
+        const res = await fetch(fetchUrl, {
+          redirect: "follow",
+          signal: dbController.signal,
+        });
+
+        clearTimeout(dbTimeout);
+        const text = await res.text();
+
+        if (text.trim().startsWith("<"))
+          throw new Error("Сервер вернул HTML вместо JSON");
+
+        data = JSON.parse(text);
+        if (data && data.error === "AUTH_EXPIRED") {
+          window.handleAuthExpired(data.message);
+          return;
+        }
+        if (data && (data.success === false || data.error)) {
+          const errDetail = String(data.message || data.error || "").trim();
+          console.error("Ошибка сервера при загрузке базы:", errDetail);
+          if (!silentErrors) {
+            showSyncNotice("error", "sync_err_server", errDetail);
+          }
+          return;
+        }
+        fetchSuccess = true;
+        break;
+      } catch (err) {
+        console.warn(
+          `Попытка ${i + 1} из 2 для загрузки базы не удалась:`,
+          err.message,
+        );
+        if (i < 1) await new Promise((resolve) => setTimeout(resolve, 800));
+      }
+    }
+
+    if (!fetchSuccess || !data) {
+      console.warn("Не удалось обновить базу с сервера.");
+      if (!silentErrors) {
+        showSyncNotice("error", "sync_err_network");
+      }
+      return;
+    }
+
+    if (typeof currentUser === "undefined" || !currentUser) return;
+
+    // === БЛОК 3: УМНОЕ СЛИЯНИЕ (с защитой активных фоновых фото-операций) ===
+    try {
+      if (Array.isArray(data.items)) {
+        const prevImgById = new Map(
+          (db || []).map((item) => [String(item.id), item.img || ""]),
+        );
+        const mergedIncoming = data.items.map((rawItem) => {
+          const key = String(rawItem.id);
+          const pendingOp = pendingPhotoOps.get(key);
+          if (pendingOp) {
+            const preservedImg =
+              pendingOp.type === "delete" ? "" : prevImgById.get(key) || "";
+            return Object.assign({}, rawItem, { img: preservedImg });
+          }
+          if (
+            prevImgById.has(key) &&
+            String(prevImgById.get(key) || "") !== String(rawItem.img || "")
+          ) {
+            photoRamCache.delete(key);
+          }
+          return rawItem;
+        });
+
+        if (forceFullFetch || localTimestamp === "0" || !db || db.length === 0) {
+          db = mergedIncoming;
+          console.log("📥 Полная загрузка базы: " + db.length + " товаров.");
+        } else {
+          let updatedCount = mergedIncoming.length;
+          if (updatedCount > 0) {
+            let dbMap = new Map(db.map((item) => [String(item.id), item]));
+            mergedIncoming.forEach((newItem) => {
+              dbMap.set(String(newItem.id), newItem);
+            });
+            db = Array.from(dbMap.values());
+            console.log(
+              `🔄 Дельта-синхронизация: обновлено ${updatedCount} товаров.`,
+            );
+          } else {
+            console.log("🔄 Дельта-синхронизация: изменений в товарах нет.");
+          }
+          if (Array.isArray(data.active_ids)) {
+            const activeIdSet = new Set(data.active_ids.map(String));
+            const beforeCount = db.length;
+            db = db.filter((item) => {
+              const keep = activeIdSet.has(String(item.id));
+              if (!keep) photoRamCache.delete(String(item.id));
+              return keep;
+            });
+            const removedCount = beforeCount - db.length;
+            if (removedCount > 0) {
+              console.log(`🧹 Удалено призрачных товаров: ${removedCount}.`);
+            }
+          }
+        }
+        if (currentCategory !== "all") {
+          const normCurrentCat = normalizeCategory(currentCategory);
+          const hasCurrentCat = db.some(
+            (item) => normalizeCategory(item.category) === normCurrentCat,
+          );
+          if (!hasCurrentCat) {
+            currentCategory = "all";
+          } else {
+            currentCategory = normCurrentCat;
+          }
+        }
+        localStorage.setItem("db_cache", JSON.stringify(db));
+      }
+
+      if (data.staff) {
+        staffList = data.staff;
+        localStorage.setItem("staff_cache", JSON.stringify(staffList));
+      }
+      if (data.synonyms && Object.keys(data.synonyms).length > 0)
+        invoiceSynonyms = data.synonyms;
+      if (data.suppliers) {
+        window.suppliersList = data.suppliers;
+        localStorage.setItem("suppliers_cache", JSON.stringify(data.suppliers));
+      }
+      if (Array.isArray(data.logisticsBlocks)) {
+        window.logisticsBlocks = data.logisticsBlocks;
+        localStorage.setItem(
+          "logistics_blocks_cache",
+          JSON.stringify(data.logisticsBlocks),
+        );
+      }
+      if (
+        data.logisticsBlockMarkers &&
+        typeof data.logisticsBlockMarkers === "object"
+      ) {
+        window.logisticsBlockMarkers = data.logisticsBlockMarkers;
+        localStorage.setItem(
+          "logistics_markers_cache",
+          JSON.stringify(data.logisticsBlockMarkers),
+        );
+      }
+      if (typeof window.populateLogisticsSelect === "function") {
+        const intSel = document.getElementById("internalLogisticsSelect");
+        if (intSel) window.populateLogisticsSelect(intSel, intSel.value);
+      }
+
+      const t = data.totals || {
+        cash: 0,
+        qr_kaspi: 0,
+        installment: 0,
+        pos_terminal: 0,
+        transfer: 0,
+      };
       document.getElementById("sum-cash").innerText =
         (t.cash || 0).toLocaleString() + " ₸";
       document.getElementById("sum-qr").innerText =
         (t.qr_kaspi || t.qr || 0).toLocaleString() + " ₸";
       document.getElementById("sum-red").innerText =
-        (t.installment || 0).toLocaleString() + " ₸";
+        (t.installment || t.red || 0).toLocaleString() + " ₸";
       document.getElementById("sum-card").innerText =
-        (t.pos_terminal || t.card || 0).toLocaleString() + " ₸";
+        (t.pos_terminal || t.pos || t.card || 0).toLocaleString() + " ₸";
       document.getElementById("sum-trans").innerText =
         (t.transfer || 0).toLocaleString() + " ₸";
-    }
-    if (db && db.length > 0 && typeof render === "function") render();
-  } catch (e) {
-    console.error("Ошибка чтения кэша", e);
-  }
 
-  if (!navigator.onLine) return;
-  if (typeof currentUser === "undefined" || !currentUser) return;
+      if (typeof render === "function") render();
 
-  // === БЛОК 1: МИКРО-ПИНГ (С ТАЙМ-АУТОМ 4 СЕК) ===
-  const activeSessionToken = window.getSessionToken();
-  if (!isFullSync && localStorage.getItem("db_cache")) {
-    try {
-      const pingPayload = {
-        action: "ping",
-        api_key: typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "",
-        session_token: activeSessionToken,
-      };
+      localStorage.setItem(cacheKey, JSON.stringify(t));
 
-      const pingController = new AbortController();
-      const pingTimeout = setTimeout(() => pingController.abort(), 10000);
+      const nextServerTs =
+        data.server_timestamp !== undefined &&
+        data.server_timestamp !== null &&
+        String(data.server_timestamp).trim() !== ""
+          ? String(data.server_timestamp).trim()
+          : window._pendingTimestamp !== undefined &&
+              window._pendingTimestamp !== null &&
+              String(window._pendingTimestamp).trim() !== ""
+            ? String(window._pendingTimestamp).trim()
+            : "";
 
-      const pingRes = await fetch(
-        typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : "",
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(pingPayload),
-          redirect: "follow",
-          signal: pingController.signal,
-        },
-      );
-
-      clearTimeout(pingTimeout);
-      const pingText = await pingRes.text();
-
-      if (!pingText.trim().startsWith("<")) {
-        const pingData = JSON.parse(pingText);
-        if (pingData && pingData.error === "AUTH_EXPIRED") {
-          window.handleAuthExpired(pingData.message);
-          return;
-        }
-        if (pingData.success && pingData.timestamp !== undefined && pingData.timestamp !== null) {
-          const pingTs = String(pingData.timestamp).trim();
-          const hasServerSig =
-            pingData.catalog_sig !== undefined &&
-            pingData.catalog_sig !== null &&
-            String(pingData.catalog_sig).trim() !== "";
-          const serverSig = hasServerSig
-            ? String(pingData.catalog_sig).trim()
-            : null;
-          const tsMatches = String(localTimestamp).trim() === pingTs;
-          const sigChanged = hasServerSig && serverSig !== localCatalogSig;
-
-          if (
-            tsMatches &&
-            !sigChanged &&
-            localStorage.getItem("logistics_blocks_cache") !== null
-          ) {
-            console.log("✅ База актуальна, загрузка отменена.");
-            return;
-          }
-          if (tsMatches && sigChanged) {
-            forceFullFetch = true;
-            console.log(
-              "🔍 Сигнатура каталога изменилась без смены timestamp — запускаем полную синхронизацию.",
-            );
-          }
-          window._pendingTimestamp = pingTs;
-        }
+      if (nextServerTs) {
+        localStorage.setItem("db_timestamp", nextServerTs);
       }
-    } catch (pingErr) {
-      console.warn(
-        "⚠️ Ошибка пинга (возможно, сервер занят):",
-        pingErr.message,
-      );
-    }
-  }
-
-  // === БЛОК 2: ЗАГРУЗКА БАЗЫ ИЛИ ДЕЛЬТЫ (С ТАЙМ-АУТОМ 25 СЕК, 2 ПОПЫТКИ) ===
-  let fetchSuccess = false;
-  let data = null;
-  const timeToSend = forceFullFetch ? "0" : localTimestamp;
-  const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(activeSessionToken)}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
-
-  for (let i = 0; i < 2; i++) {
-    try {
-      const dbController = new AbortController();
-      const dbTimeout = setTimeout(() => dbController.abort(), 25000);
-
-      const res = await fetch(fetchUrl, {
-        redirect: "follow",
-        signal: dbController.signal,
-      });
-
-      clearTimeout(dbTimeout);
-      const text = await res.text();
-
-      if (text.trim().startsWith("<"))
-        throw new Error("Сервер вернул HTML вместо JSON");
-
-      data = JSON.parse(text);
-      if (data && data.error === "AUTH_EXPIRED") {
-        window.handleAuthExpired(data.message);
-        return;
+      if (
+        data.catalog_sig !== undefined &&
+        data.catalog_sig !== null &&
+        String(data.catalog_sig).trim() !== ""
+      ) {
+        localStorage.setItem("db_catalog_sig", String(data.catalog_sig).trim());
       }
-      if (data && (data.success === false || data.error)) {
-        const errDetail = String(data.message || data.error || "").trim();
-        console.error("Ошибка сервера при загрузке базы:", errDetail);
-        showSyncNotice("error", "sync_err_server", errDetail);
-        return;
+      if (window._pendingTimestamp !== undefined) {
+        delete window._pendingTimestamp;
       }
-      fetchSuccess = true;
-      break;
-    } catch (err) {
-      console.warn(
-        `Попытка ${i + 1} из 2 для загрузки базы не удалась:`,
-        err.message,
-      );
-      if (i < 1) await new Promise((resolve) => setTimeout(resolve, 800));
-    }
-  }
-
-  if (!fetchSuccess || !data) {
-    console.error("Не удалось обновить базу с сервера.");
-    showSyncNotice("error", "sync_err_network");
-    return;
-  }
-
-  // === БЛОК 3: УМНОЕ СЛИЯНИЕ (с защитой активных фоновых фото-операций) ===
-  try {
-    if (Array.isArray(data.items)) {
-      const prevImgById = new Map(
-        (db || []).map((item) => [String(item.id), item.img || ""]),
-      );
-      const mergedIncoming = data.items.map((rawItem) => {
-        const key = String(rawItem.id);
-        const pendingOp = pendingPhotoOps.get(key);
-        if (pendingOp) {
-          const preservedImg =
-            pendingOp.type === "delete" ? "" : prevImgById.get(key) || "";
-          return Object.assign({}, rawItem, { img: preservedImg });
-        }
-        if (
-          prevImgById.has(key) &&
-          String(prevImgById.get(key) || "") !== String(rawItem.img || "")
-        ) {
-          photoRamCache.delete(key);
-        }
-        return rawItem;
-      });
-
-      if (forceFullFetch || localTimestamp === "0" || !db || db.length === 0) {
-        db = mergedIncoming;
-        console.log("📥 Полная загрузка базы: " + db.length + " товаров.");
-      } else {
-        let updatedCount = mergedIncoming.length;
-        if (updatedCount > 0) {
-          let dbMap = new Map(db.map((item) => [String(item.id), item]));
-          mergedIncoming.forEach((newItem) => {
-            dbMap.set(String(newItem.id), newItem);
-          });
-          db = Array.from(dbMap.values());
-          console.log(
-            `🔄 Дельта-синхронизация: обновлено ${updatedCount} товаров.`,
-          );
-        } else {
-          console.log("🔄 Дельта-синхронизация: изменений в товарах нет.");
-        }
-        if (Array.isArray(data.active_ids)) {
-          const activeIdSet = new Set(data.active_ids.map(String));
-          const beforeCount = db.length;
-          db = db.filter((item) => {
-            const keep = activeIdSet.has(String(item.id));
-            if (!keep) photoRamCache.delete(String(item.id));
-            return keep;
-          });
-          const removedCount = beforeCount - db.length;
-          if (removedCount > 0) {
-            console.log(`🧹 Удалено призрачных товаров: ${removedCount}.`);
-          }
-        }
+      if (
+        data &&
+        data.sync_warning &&
+        typeof window.maybeShowPullSyncWarning === "function"
+      ) {
+        window.maybeShowPullSyncWarning(data.sync_warning);
       }
-      if (currentCategory !== "all") {
-        const hasCurrentCat = db.some(
-          (item) => String(item.category || "") === currentCategory,
-        );
-        if (!hasCurrentCat) {
-          currentCategory = "all";
-        }
-      }
-      localStorage.setItem("db_cache", JSON.stringify(db));
+    } catch (e) {
+      console.error("Ошибка обработки полученных данных", e);
     }
-
-    if (data.staff) {
-      staffList = data.staff;
-      localStorage.setItem("staff_cache", JSON.stringify(staffList));
-    }
-    if (data.synonyms && Object.keys(data.synonyms).length > 0)
-      invoiceSynonyms = data.synonyms;
-    if (data.suppliers) {
-      window.suppliersList = data.suppliers;
-      localStorage.setItem("suppliers_cache", JSON.stringify(data.suppliers));
-    }
-    if (Array.isArray(data.logisticsBlocks)) {
-      window.logisticsBlocks = data.logisticsBlocks;
-      localStorage.setItem(
-        "logistics_blocks_cache",
-        JSON.stringify(data.logisticsBlocks),
-      );
-    }
-    if (
-      data.logisticsBlockMarkers &&
-      typeof data.logisticsBlockMarkers === "object"
-    ) {
-      window.logisticsBlockMarkers = data.logisticsBlockMarkers;
-      localStorage.setItem(
-        "logistics_markers_cache",
-        JSON.stringify(data.logisticsBlockMarkers),
-      );
-    }
-    if (typeof window.populateLogisticsSelect === "function") {
-      const intSel = document.getElementById("internalLogisticsSelect");
-      if (intSel) window.populateLogisticsSelect(intSel, intSel.value);
-    }
-
-    const t = data.totals || {
-      cash: 0,
-      qr_kaspi: 0,
-      installment: 0,
-      pos_terminal: 0,
-      transfer: 0,
-    };
-    document.getElementById("sum-cash").innerText =
-      (t.cash || 0).toLocaleString() + " ₸";
-    document.getElementById("sum-qr").innerText =
-      (t.qr_kaspi || t.qr || 0).toLocaleString() + " ₸";
-    document.getElementById("sum-red").innerText =
-      (t.installment || t.red || 0).toLocaleString() + " ₸";
-    document.getElementById("sum-card").innerText =
-      (t.pos_terminal || t.pos || t.card || 0).toLocaleString() + " ₸";
-    document.getElementById("sum-trans").innerText =
-      (t.transfer || 0).toLocaleString() + " ₸";
-
-    if (typeof render === "function") render();
-
-    localStorage.setItem(cacheKey, JSON.stringify(t));
-
-    const nextServerTs =
-      data.server_timestamp !== undefined &&
-      data.server_timestamp !== null &&
-      String(data.server_timestamp).trim() !== ""
-        ? String(data.server_timestamp).trim()
-        : window._pendingTimestamp !== undefined &&
-            window._pendingTimestamp !== null &&
-            String(window._pendingTimestamp).trim() !== ""
-          ? String(window._pendingTimestamp).trim()
-          : "";
-
-    if (nextServerTs) {
-      localStorage.setItem("db_timestamp", nextServerTs);
-    }
-    if (
-      data.catalog_sig !== undefined &&
-      data.catalog_sig !== null &&
-      String(data.catalog_sig).trim() !== ""
-    ) {
-      localStorage.setItem("db_catalog_sig", String(data.catalog_sig).trim());
-    }
-    if (window._pendingTimestamp !== undefined) {
-      delete window._pendingTimestamp;
-    }
-    if (data && data.sync_warning && typeof window.maybeShowPullSyncWarning === "function") {
-      window.maybeShowPullSyncWarning(data.sync_warning);
-    }
-  } catch (e) {
-    console.error("Ошибка обработки полученных данных", e);
+  } finally {
+    window.isPosDataLoading = false;
   }
 }
 
-async function refreshPosData(isSilent = false, isFullSync = false) {
+async function refreshPosData(isSilent = false, isFullSync = false, options = {}) {
+  const showSpinner =
+    options && options.showSpinner !== undefined
+      ? Boolean(options.showSpinner)
+      : !isSilent;
+  const silentErrors =
+    options && options.silentErrors !== undefined
+      ? Boolean(options.silentErrors)
+      : Boolean(isSilent);
+
   if (!navigator.onLine) {
+    // При офлайн-входе всё равно поднимаем локальный кэш каталога без сетевых запросов
+    if (options && options.hydrateCacheOnOffline && typeof load === "function") {
+      try {
+        await load(false, { silentErrors: true });
+      } catch (e) {}
+    }
     // Выдаем ошибку только если обновление запрошено вручную
     if (isSilent !== true) {
       alert(translations[currentLang].msg_no_internet);
@@ -2624,19 +2688,28 @@ async function refreshPosData(isSilent = false, isFullSync = false) {
     return;
   }
 
+  // Страховка: не запускаем дублирующий параллельный запрос синхронизации
+  if (window.isPosDataLoading) {
+    return;
+  }
+
   const btn = document.getElementById("btn-sync-data");
 
-  // Включаем анимацию ТОЛЬКО если это ручное обновление (не тихий режим)
-  if (!isSilent && btn) {
+  if (showSpinner && btn) {
     btn.classList.add("sync-spin");
   }
 
   try {
-    // ПЕРЕДАЕМ ПАРАМЕТР ДАЛЬШЕ В ФУНКЦИЮ ЗАГРУЗКИ
-    await load(isFullSync);
+    // ПЕРЕДАЕМ ПАРАМЕТРЫ ДАЛЬШЕ В ФУНКЦИЮ ЗАГРУЗКИ
+    await load(isFullSync, { silentErrors });
+  } catch (err) {
+    if (!silentErrors) {
+      console.error("Ошибка синхронизации:", err);
+    } else {
+      console.warn("Тихая фоновая синхронизация не удалась:", err);
+    }
   } finally {
-    // Выключаем анимацию ТОЛЬКО если мы её включали
-    if (!isSilent && btn) {
+    if (showSpinner && btn) {
       setTimeout(() => {
         btn.classList.remove("sync-spin");
       }, 600);
@@ -2672,11 +2745,14 @@ function handleItemClick(id, event) {
 function render() {
   const catalog = document.getElementById("catalog");
   if (currentCategory !== "all") {
+    const normCurrentCat = normalizeCategory(currentCategory);
     const hasCurrentCat =
       Array.isArray(db) &&
-      db.some((item) => String(item.category || "") === currentCategory);
+      db.some((item) => normalizeCategory(item.category) === normCurrentCat);
     if (!hasCurrentCat) {
       currentCategory = "all";
+    } else {
+      currentCategory = normCurrentCat;
     }
   }
   if (!db || db.length === 0) {
@@ -2691,7 +2767,7 @@ function render() {
         (i.img && i.img.toString().length > 10);
       const safeId = window.escapeHtml(i.id);
       const safeName = window.escapeHtml(i.name || "Без названия");
-      const safeCat = window.escapeHtml(i.category || "");
+      const safeCat = window.escapeHtml(normalizeCategory(i.category));
       // Компактная иконка вместо слова ФОТО с правильным курсором
       const photoBadge = `<span data-item-id="${safeId}" onclick="openItemMenu(this.dataset.itemId); event.stopPropagation();" style="display:flex; align-items:center; justify-content:center; width: 28px; height: 28px; background-color: ${hasPhoto ? "var(--accent-yellow)" : "var(--bg-hover)"}; color: ${hasPhoto ? "#000" : "var(--text-muted)"}; font-size: 15px; border-radius: 4px; margin-right: 8px; border: 1px solid ${hasPhoto ? "var(--accent-yellow)" : "var(--border-focus)"}; flex-shrink: 0; cursor: pointer; user-select: none;">📷</span>`;
 
@@ -2731,12 +2807,14 @@ function render() {
 
 function filter() {
   let q = document.getElementById("sb").value.toLowerCase();
+  const targetCat =
+    currentCategory === "all" ? "all" : normalizeCategory(currentCategory);
   document.querySelectorAll(".c-item").forEach((el) => {
     const name = el.querySelector(".i-name").innerText.toLowerCase();
-    const itemCat = el.getAttribute("data-cat") || "";
+    const itemCat = normalizeCategory(el.getAttribute("data-cat"));
 
     const matchesSearch = name.includes(q);
-    const matchesCat = currentCategory === "all" || itemCat === currentCategory;
+    const matchesCat = targetCat === "all" || itemCat === targetCat;
 
     el.style.display = matchesSearch && matchesCat ? "flex" : "none";
   });
@@ -6265,11 +6343,11 @@ window.renderNtCategories = function () {
   }
 
   let uniqueCategories = [
-    ...new Set(db.map((i) => i.category).filter(Boolean)),
+    ...new Set(db.map((i) => normalizeCategory(i.category)).filter(Boolean)),
   ];
-  // Убираем системные пустышки
+  // Убираем системные пустышки (в т.ч. «Без категории» и «Санатсыз»)
   uniqueCategories = uniqueCategories.filter(
-    (cat) => cat !== "0" && cat !== "Без категории" && cat !== "Не выбрано",
+    (cat) => normalizeCategory(cat) !== "Без категории",
   );
   uniqueCategories.sort((a, b) =>
     a.localeCompare(b, undefined, { sensitivity: "base" }),
