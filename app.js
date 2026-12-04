@@ -877,58 +877,6 @@ window.qeNumpad = function (val, event) {
   }
 };
 
-// 4. Умная проверка текстового поля
-window.checkScannerStatus = function (el) {
-  // Закрываем Numpad, если он был открыт
-  window.closeQeNumpad();
-
-  // Проверяем, запущен ли сканер (предполагаем, что у вас есть переменная или элемент, указывающий на это)
-  const scannerContainer = document.getElementById("quagga-scanner-container");
-  const isScannerActive =
-    scannerContainer && scannerContainer.style.display !== "none";
-
-  if (isScannerActive) {
-    // Делаем поле недоступным для ввода, чтобы не вылезла системная клава
-    el.blur();
-    alert(
-      "Внимание: Активен режим сканирования.\nДважды нажмите кнопку на Bluetooth-сканере для вызова клавиатуры или закройте сканер.",
-    );
-  }
-};
-
-// Вспомогательная функция отрисовки списка поставщиков
-window.renderSupplierList = function () {
-  const container = document.getElementById("qe-supplier-dropdown");
-  if (!container) return;
-
-  const suppliers = window.suppliersList || [];
-
-  // Динамически получаем перевод из словаря, используя глобальные переменные языка
-  const newBtnText =
-    translations[currentLang].qe_supplier_new || "+ Новый поставщик";
-
-  // Формируем вертикальный список поставщиков (display: block и рамка снизу)
-  let html = suppliers
-    .map((s) => {
-      const safeSup = window.escapeHtml(s);
-      return `
-        <div data-val="${safeSup}" onclick="window.selectSupplier(this.dataset.val)" style="padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; display: block; text-align: left;">
-            ${safeSup}
-        </div>
-    `;
-    })
-    .join("");
-
-  // Добавляем кнопку "+ Новый поставщик" в конец списка
-  html += `
-        <div onclick="window.selectSupplier('NEW')" style="padding: 12px; color: #ff9800; cursor: pointer; display: block; text-align: left; font-weight: bold;">
-            ${window.escapeHtml(newBtnText)}
-        </div>
-    `;
-
-  container.innerHTML = html;
-};
-
 window.openQuickEditModal = function (id) {
   function formatNumberSpaces(num) {
     if (num === null || num === undefined || num === "") return "";
@@ -996,19 +944,6 @@ window.openQuickEditModal = function (id) {
   const minStockVal = item.min_stock !== undefined ? item.min_stock : 1;
   const currentStock = Number(item.stock) || 0;
   const formattedPrice = Number(item.price || 0).toLocaleString("ru-RU");
-
-  // Собираем пункты списка поставщиков
-  let supplierDropdownHtml = "";
-  const supplierList =
-    Array.isArray(window.suppliers) && window.suppliers.length > 0
-      ? window.suppliers
-      : [];
-
-  supplierList.forEach((sup) => {
-    const safeSup = escapeHtml(sup);
-    supplierDropdownHtml += `<div data-val="${safeSup}" data-text="${safeSup}" onclick="window.handleQeSupplierClick(this)" style="padding: 10px; cursor: pointer; border-bottom: 1px solid rgba(128,128,128,0.2);">${safeSup}</div>`;
-  });
-  supplierDropdownHtml += `<div data-val="new" data-text="${escapeHtml(t("qe_supplier_new") || "Новый поставщик")}" onclick="window.handleQeSupplierClick(this)" style="padding: 10px; cursor: pointer; color: #ff9800; font-weight: bold;">${escapeHtml(t("qe_supplier_new") || "Новый поставщик")}</div>`;
 
   // 3. HTML И СТИЛИ С ПОДДЕРЖКОЙ СВЕТЛОЙ ТЕМЫ
   const modalHtml = `
@@ -1402,130 +1337,6 @@ window.stopQuaggaScanner = function () {
   quaggaScanCount = 0;
   lastScannedCode = "";
 };
-
-// === ОЧИЩЕННАЯ ОСТАНОВКА РЕЗЕРВНОГО СКАНЕРА ===
-window.stopScanner = function () {
-  const scannerDiv = document.getElementById("scanner-container");
-  if (html5QrCode && html5QrCode.isScanning) {
-    html5QrCode
-      .stop()
-      .then(() => {
-        if (scannerDiv) {
-          scannerDiv.style.display = "none";
-          scannerDiv.innerHTML = "";
-        }
-      })
-      .catch((err) => console.error(err));
-  } else if (scannerDiv) {
-    scannerDiv.style.display = "none";
-    scannerDiv.innerHTML = "";
-  }
-};
-
-// Вспомогательная функция: сжимает гигантское фото до 1200px и подготавливает для распознавания
-function processImageForScan(file) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d");
-
-      // Ограничиваем максимальную ширину до 1200px (идеально для алгоритмов сканирования)
-      const MAX_WIDTH = 1200;
-      let width = img.width;
-      let height = img.height;
-
-      if (width > MAX_WIDTH) {
-        height = Math.round((height * MAX_WIDTH) / width);
-        width = MAX_WIDTH;
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-
-      // Рисуем сглаженное изображение
-      ctx.drawImage(img, 0, 0, width, height);
-
-      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
-    };
-    img.src = URL.createObjectURL(file);
-  });
-}
-
-// 🎯 ФУНКЦИЯ МОМЕНТАЛЬНОГО СНИМКА И РАСПОЗНАВАНИЯ
-window.captureAndDecode = async function () {
-  const videoEl = document.querySelector("#qe-reader-view video");
-  const barcodeInput = document.getElementById("qe-barcode");
-
-  if (!videoEl) {
-    alert("Камера еще не готова.");
-    return;
-  }
-
-  // 1. Захватываем текущий кадр с видео на виртуальный холст
-  const canvas = document.createElement("canvas");
-  canvas.width = videoEl.videoWidth || 640;
-  canvas.height = videoEl.videoHeight || 480;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-
-  // 2. Обрабатываем снимок
-  canvas.toBlob(async (blob) => {
-    if (!blob) return;
-
-    try {
-      let code = null;
-
-      // ШАГ А: Пробуем молниеносный нативный движок браузера (Chrome / Safari iOS 17+)
-      if ("BarcodeDetector" in window) {
-        try {
-          const detector = new BarcodeDetector({
-            formats: [
-              "ean_13",
-              "ean_8",
-              "upc_a",
-              "upc_e",
-              "code_128",
-              "qr_code",
-            ],
-          });
-          const bitmap = await createImageBitmap(blob);
-          const barcodes = await detector.detect(bitmap);
-          if (barcodes.length > 0) {
-            code = barcodes[0].rawValue;
-          }
-        } catch (e) {
-          console.log("Fallback to JS decoder", e);
-        }
-      }
-
-      // ШАГ Б: Резервное распознавание со снимка через библиотеку
-      if (!code && html5QrCode) {
-        const file = new File([blob], "snapshot.png", { type: "image/png" });
-        code = await html5QrCode.scanFile(file, false);
-      }
-
-      if (code) {
-        barcodeInput.value = code;
-        window.stopScanner();
-      } else {
-        alert(
-          "Штрихкод на снимке не распознан. Поправьте фокус и нажмите еще раз.",
-        );
-      }
-    } catch (err) {
-      alert("Не удалось считать код со снимка. Попробуйте еще раз.");
-    }
-  }, "image/png");
-};
-
-// Функция-помощник для безопасного считывания данных (чтобы обходить скрытые окна-дубликаты)
-function getLatestValue(id) {
-  const elements = document.querySelectorAll("#" + id);
-  if (elements.length === 0) return "";
-  // Берем значение из последнего созданного элемента (самого актуального окна)
-  return elements[elements.length - 1].value || "";
-}
 
 // Функция для защиты от фантомных окон на iOS и адаптивной верстке
 window.getLatestValue = function (idPrefix) {
@@ -2717,31 +2528,6 @@ async function refreshPosData(isSilent = false, isFullSync = false, options = {}
   }
 }
 
-function startItemHold(id, event) {
-  isItemLongPress = false;
-  // Запускаем таймер на 1 секунду
-  itemHoldTimer = setTimeout(() => {
-    isItemLongPress = true;
-    openQuickEditModal(id);
-  }, 1000);
-}
-
-function cancelItemHold() {
-  if (itemHoldTimer) {
-    clearTimeout(itemHoldTimer);
-    itemHoldTimer = null;
-  }
-}
-
-function handleItemClick(id, event) {
-  // Если это было долгое нажатие, отменяем обычную продажу/добавление
-  if (isItemLongPress) {
-    event.preventDefault();
-    return;
-  }
-  add(id);
-}
-
 function render() {
   const catalog = document.getElementById("catalog");
   if (currentCategory !== "all") {
@@ -3241,46 +3027,6 @@ async function confirmTx() {
     alert("ОШИБКА: " + e.message);
   } finally {
     btn.disabled = false;
-  }
-}
-
-function moveTxToCacheLocally(tx) {
-  try {
-    const qDate = tx.created_at.split(" ")[0];
-    const parts = qDate.split(".");
-    if (parts.length !== 3) return;
-    const localISO = `${parts[2]}-${parts[1]}-${parts[0]}`;
-
-    const keys = [
-      `report_${localISO}_${localISO}_all`,
-      `report_${localISO}_${localISO}_${tx.seller_id}`,
-    ];
-
-    keys.forEach((key) => {
-      let cached = localStorage.getItem(key);
-      if (cached) {
-        let reportData = JSON.parse(cached);
-        let qTotal = tx.cart.reduce((sum, c) => sum + c.qty * c.price, 0);
-        let qTime = tx.created_at.split(" ")[1].substring(0, 5);
-
-        reportData.push({
-          type: tx.tx_type,
-          total: qTotal,
-          cart: tx.cart.map((c) => ({
-            name: c.item_name,
-            qty: c.qty,
-            price: c.price,
-          })),
-          methodCode: tx.payment_method,
-          time: qTime,
-          date: qDate,
-          seller: tx.seller_id, // <-- Добавили это поле
-        });
-        localStorage.setItem(key, JSON.stringify(reportData));
-      }
-    });
-  } catch (e) {
-    console.error("Ошибка переливания кэша", e);
   }
 }
 
@@ -4627,29 +4373,6 @@ document.addEventListener("click", function (event) {
   }
 });
 
-// --- КРОШЕЧНЫЙ ПОМОЩНИК ПЕРЕВОДА (Без локальных словарей!) ---
-// Читает данные только из вашей глобальной базы.
-function t(key, defaultText) {
-  // Берем текущий язык из переменной, которую ставит наш Шпион, или из памяти
-  let lang =
-    window.appCurrentLang ||
-    localStorage.getItem("lang") ||
-    localStorage.getItem("language") ||
-    "ru";
-
-  // Если глобальный словарь существует и в нем есть перевод — отдаем его
-  if (
-    typeof translations !== "undefined" &&
-    translations[lang] &&
-    translations[lang][key]
-  ) {
-    return translations[lang][key];
-  }
-
-  // Если перевода нет (или словарь еще грузится) — отдаем русский оригинал
-  return defaultText;
-}
-
 // 3. ОКНО УМНОГО СПРАВОЧНИКА (С автономным микро-переводчиком)
 let currentModalColIndex = -1;
 
@@ -4696,30 +4419,6 @@ function t(key) {
   return localDict[lang] && localDict[lang][key]
     ? localDict[lang][key]
     : localDict["ru"][key];
-}
-
-// НОВАЯ ФУНКЦИЯ: Сброс при пустом поле ввода
-function handleInputBlur(inputElem, colIndex) {
-  if (inputElem.value.trim() === "") {
-    const selectElem = document.querySelector(
-      `select[data-col-index="${colIndex}"]`,
-    );
-    if (selectElem && selectElem.value === "custom_input") {
-      selectElem.value = ""; // Возвращаем на "Не выгружать"
-      updateSelectStates();
-    }
-  }
-}
-
-// НОВАЯ ФУНКЦИЯ: Активация ручного ввода по клику на подсказку
-function activateCustomInput(colIndex) {
-  const selectElem = document.querySelector(
-    `select[data-col-index="${colIndex}"]`,
-  );
-  if (selectElem) {
-    selectElem.value = "custom_input";
-    updateSelectStates();
-  }
 }
 
 // Глобальное хранилище состояния (чтобы передать данные от Фазы 1 к Фазе 2)
@@ -5236,10 +4935,6 @@ function qeClearField(e) {
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }
-}
-
-function initQeNumpad() {
-  setQeActiveField("qe-price");
 }
 
 let tokenClient;
@@ -5867,125 +5562,6 @@ window.receiveNumpad = function (val, e) {
 };
 
 // 3. Логика кастомного списка поставщиков
-// Открывает/закрывает кастомный список поставщиков
-window.toggleSupplierDropdown = function () {
-  const dropdown = document.getElementById("qe-supplier-dropdown");
-  const arrow = document.getElementById("qe-supplier-arrow");
-
-  if (dropdown.style.display === "none" || dropdown.style.display === "") {
-    dropdown.style.display = "block";
-    if (arrow) arrow.style.transform = "rotate(180deg)";
-  } else {
-    dropdown.style.display = "none";
-    if (arrow) arrow.style.transform = "rotate(0deg)";
-  }
-};
-
-// Обработчик клика для выбора поставщика или нажатия "Новый"
-window.handleQeSupplierClick = function (element) {
-  const value = element.getAttribute("data-val");
-  const text = element.getAttribute("data-text");
-
-  const dropdown = document.getElementById("qe-supplier-dropdown");
-  const trigger = document.getElementById("qe-supplier-trigger");
-  const display = document.getElementById("qe-supplier-display");
-  const hiddenInput = document.getElementById("qe-supplier");
-  const newSupplierWrapper = document.getElementById("qe-new-supplier-wrapper");
-  const newSupplierInput = document.getElementById("qe-new-supplier-input");
-
-  if (value === "new") {
-    // Прячем кнопку и список
-    if (trigger) trigger.style.display = "none";
-    if (dropdown) dropdown.style.display = "none";
-
-    // Показываем поле ввода
-    if (newSupplierWrapper) newSupplierWrapper.style.display = "flex";
-    if (hiddenInput) hiddenInput.value = "new";
-
-    if (newSupplierInput) newSupplierInput.focus();
-  } else {
-    // Подставляем выбранное значение
-    if (display) display.innerText = text;
-    if (hiddenInput) hiddenInput.value = text; // Сохраняем текст, а не value, так как в базу пишем имя
-    if (dropdown) dropdown.style.display = "none";
-  }
-
-  // Сброс стрелки
-  const arrow = document.getElementById("qe-supplier-arrow");
-  if (arrow) {
-    arrow.style.transform = "rotate(0deg)";
-  }
-};
-
-// Кнопка отмены "крестик" для нового поставщика
-window.cancelNewSupplier = function () {
-  const wrapper = document.getElementById("qe-new-supplier-wrapper");
-  const trigger = document.getElementById("qe-supplier-trigger");
-  const input = document.getElementById("qe-new-supplier-input");
-  const display = document.getElementById("qe-supplier-display");
-  const hiddenInput = document.getElementById("qe-supplier");
-  // Ищем дефолтную строку именно внутри списка поставщиков
-  const defaultTextElement = document.querySelector(
-    '#qe-supplier-dropdown [data-val="0"]',
-  );
-
-  if (wrapper) wrapper.style.display = "none";
-  if (trigger) trigger.style.display = "flex";
-  if (input) input.value = "";
-  if (hiddenInput) hiddenInput.value = "0";
-
-  if (display && defaultTextElement) {
-    display.innerText = defaultTextElement.getAttribute("data-text");
-  }
-};
-
-window.selectSupplier = function (val) {
-  document.getElementById("qe-supplier-dropdown").style.display = "none";
-  document.getElementById("qe-supplier-arrow").style.transform = "rotate(0deg)";
-
-  if (val === "NEW") {
-    document.getElementById("qe-supplier-trigger").style.display = "none";
-    const wrapper = document.getElementById("qe-new-supplier-wrapper");
-    const input = document.getElementById("qe-new-supplier-input");
-
-    wrapper.style.display = "flex";
-    input.focus();
-
-    // Увеличенный таймаут для iOS и принудительная прокрутка
-    setTimeout(() => {
-      input.scrollIntoView({ behavior: "smooth", block: "end" });
-
-      // Если модалка имеет свой скролл, принудительно опускаем его в самый низ
-      const modalContent = document.getElementById("quickEditModal");
-      if (modalContent) {
-        modalContent.scrollTop = modalContent.scrollHeight;
-      }
-    }, 500);
-  } else {
-    document.getElementById("qe-supplier-display").innerText = val;
-    document.getElementById("qe-supplier-hidden").value = val;
-  }
-};
-
-// 1. Создаем физическое пространство для выезда системной клавиатуры
-window.onSupplierFocus = function () {
-  const modal = document.getElementById("quickEditModal");
-  if (modal) {
-    // Добавляем плавность и сдвигаем окно вверх на 180px (можно регулировать)
-    modal.style.transition = "transform 0.3s ease";
-    modal.style.transform = "translateY(-180px)";
-  }
-};
-
-// Убираем пространство, когда системная клавиатура прячется
-window.onSupplierBlur = function () {
-  const modal = document.getElementById("quickEditModal");
-  if (modal) {
-    // Возвращаем окно на место
-    modal.style.transform = "translateY(0)";
-  }
-};
-
 // 4. Глобальный перехват открытия/закрытия блока для управления футером
 document.addEventListener("click", function (e) {
   // Если нажали ПРИХОД (открываем блок)
@@ -5995,46 +5571,6 @@ document.addEventListener("click", function (e) {
     document.getElementById("qe-top-section").classList.add("form-disabled");
   }
 });
-
-// Отрисовка и фильтрация списка
-window.renderCustomSupplierDropdown = function (filterText = "") {
-  const dropdown = document.getElementById("qe-supplier-dropdown");
-  if (!dropdown) return;
-
-  // Если массив поставщиков пуст или не загружен
-  const suppliers = window.suppliers || [];
-  const lowerFilter = filterText.toLowerCase();
-
-  // Оставляем только те элементы, которые содержат введенный текст
-  const filtered = suppliers.filter((s) =>
-    s.toLowerCase().includes(lowerFilter),
-  );
-
-  // Если ничего не найдено, показываем заглушку
-  if (filtered.length === 0) {
-    dropdown.innerHTML = `<div style="padding: 12px; color: #888; text-align: center; font-size: 13px;">Совпадений нет. Будет добавлен новый контрагент.</div>`;
-    return;
-  }
-
-  // Рисуем список
-  dropdown.innerHTML = filtered
-    .map((s) => {
-      const safeSup = window.escapeHtml(s);
-      return `
-        <div data-val="${safeSup}" onclick="window.selectCustomSupplier(this.dataset.val)" style="padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; display: block; text-align: left; color: #fff;">
-            ${safeSup}
-        </div>
-    `;
-    })
-    .join("");
-};
-
-// Функция срабатывает при каждом нажатии клавиши
-window.filterSuppliers = function () {
-  const input = document.getElementById("qe-supplier-input");
-  window.renderCustomSupplierDropdown(input.value);
-  document.getElementById("qe-supplier-dropdown").style.display = "block";
-};
 
 // ==========================================
 // ЛОГИКА ПОИСКА ПОСТАВЩИКА И ФИКС ДЛЯ iOS
@@ -6300,25 +5836,6 @@ window.toggleNtCategoryDropdown = function (event) {
   }
 };
 
-// Выбор существующей категории
-window.selectNtCategory = function (event, catName) {
-  if (event) event.stopPropagation(); // Блокируем лишние срабатывания
-
-  const input = document.getElementById("nt-category-input");
-  const arrow = document.getElementById("nt-category-arrow");
-
-  if (input) {
-    input.readOnly = true;
-    input.value = catName;
-    input.dispatchEvent(new Event("input"));
-    input.dispatchEvent(new Event("change"));
-  }
-
-  const dropdown = document.getElementById("nt-category-dropdown");
-  if (dropdown) dropdown.style.display = "none";
-  if (arrow) arrow.style.transform = "translateY(-50%) rotate(0deg)";
-};
-
 // Сброс списка и стрелки при тапе в любую пустую область экрана
 document.addEventListener("click", function (e) {
   const dropdown = document.getElementById("nt-category-dropdown");
@@ -6465,111 +5982,6 @@ window.selectFullscreenSupplier = function (val, isAddingNew) {
       "Оригинальная функция поставщика проигнорировала отсутствие старого окна.",
     );
   }
-};
-
-// ==========================================
-// НЕЗАВИСИМЫЕ МОДУЛИ ДЛЯ ОКНА "НОВЫЙ ТОВАР"
-// ==========================================
-
-// 1. Своя функция вызова клавиатуры
-
-// 2. Своя функция вызова сканера
-window.startNtScanner = function () {
-  const container = document.getElementById("quagga-scanner-container");
-  const target = document.getElementById("quagga-video-target");
-  const incomeModal = document.getElementById("income-modal");
-
-  if (!container || !target || !incomeModal) return;
-
-  // Переносим камеру внутрь новой модалки
-  if (container.parentNode !== incomeModal) {
-    incomeModal.appendChild(container);
-  }
-
-  // Задаем стили окна сканера напрямую, чтобы он не пропал
-  container.style.position = "absolute";
-  container.style.top = "10%";
-  container.style.left = "50%";
-  container.style.transform = "translateX(-50%)";
-  container.style.width = "90%";
-  container.style.maxWidth = "400px";
-  container.style.zIndex = "999999";
-  container.style.background = "#000";
-  container.style.borderRadius = "8px";
-  container.style.overflow = "hidden";
-
-  // Закрываем, если уже открыто
-  if (container.style.display === "block") {
-    window.stopNtScanner();
-    return;
-  }
-
-  container.style.display = "block";
-
-  // Инициализация ядра Quagga
-  Quagga.init(
-    {
-      inputStream: {
-        name: "Live",
-        type: "LiveStream",
-        target: target,
-        constraints: { facingMode: "environment" }, // Задняя камера
-      },
-      decoder: {
-        readers: [
-          "ean_reader",
-          "ean_8_reader",
-          "upc_reader",
-          "upc_e_reader",
-          "code_128_reader",
-        ],
-      },
-    },
-    function (err) {
-      if (err) {
-        console.error("Ошибка камеры:", err);
-        window.stopNtScanner();
-        return;
-      }
-      const videoEl = target.querySelector("video");
-      if (videoEl) {
-        videoEl.style.width = "100%";
-        videoEl.style.height = "100%";
-        videoEl.style.objectFit = "cover";
-      }
-      Quagga.start();
-    },
-  );
-
-  Quagga.onDetected(window.handleNtQuaggaDetection);
-};
-
-// 3. Свой перехватчик результата сканирования
-window.handleNtQuaggaDetection = function (result) {
-  if (!result || !result.codeResult || !result.codeResult.code) return;
-  const code = result.codeResult.code;
-
-  if (code && code.length >= 3) {
-    const barcodeInput = document.getElementById("nt-barcode"); // Шлем сразу в наше поле!
-    if (barcodeInput) {
-      barcodeInput.value = code;
-      barcodeInput.dispatchEvent(new Event("input"));
-      barcodeInput.dispatchEvent(new Event("change"));
-
-      window.stopNtScanner();
-      barcodeInput.blur();
-    }
-  }
-};
-
-// 4. Остановка камеры
-window.stopNtScanner = function () {
-  const container = document.getElementById("quagga-scanner-container");
-  try {
-    Quagga.stop();
-    Quagga.offDetected(window.handleNtQuaggaDetection);
-  } catch (e) {}
-  if (container) container.style.display = "none";
 };
 
 // ==========================================
@@ -7416,19 +6828,6 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
 
 function closeDriveModal() {
   document.getElementById("drive-base-modal").style.display = "none";
-}
-
-// Вспомогательная функция для безопасного извлечения перевода внутри JS
-function getSwalText(key) {
-  const lang = typeof currentLang !== "undefined" ? currentLang : "ru";
-  if (
-    typeof translations !== "undefined" &&
-    translations[lang] &&
-    translations[lang][key]
-  ) {
-    return translations[lang][key];
-  }
-  return key; // Возврат ключа, если перевод не найден
 }
 
 // ==========================================
@@ -8943,38 +8342,6 @@ window.generateExportFile = async function (target = "local") {
 // Глобальная переменная для отслеживания режима
 window.currentImportMode = "internal";
 
-// Вспомогательная функция для визуала кнопки загрузки
-function setUploadButtonState(isActive, textHTML) {
-  const wrapper = document.getElementById("invoiceUploadWrapper");
-  if (!wrapper) return;
-
-  wrapper.style.opacity = isActive ? "1" : "0.5";
-  wrapper.style.pointerEvents = isActive ? "auto" : "none";
-
-  // Ищем элемент, в котором лежит текст с замком
-  const label = wrapper.querySelector("label") || wrapper;
-  if (label) {
-    // Осторожно меняем текст, сохраняя невидимый <input type="file">, если он внутри label
-    const input = wrapper.querySelector('input[type="file"]');
-    label.innerHTML = textHTML;
-    if (input) label.appendChild(input);
-  }
-}
-
-window.lockInvoiceUpload = function () {
-  if (typeof setUploadButtonState === "function") {
-    // Передаем false (заблокировано) и нужный текст с иконкой
-    setUploadButtonState(false, "🔒 Выберите шаблон из списка");
-  }
-};
-
-window.unlockInvoiceUpload = function () {
-  if (typeof setUploadButtonState === "function") {
-    // Передаем true (разблокировано) и нужный текст с иконкой
-    setUploadButtonState(true, "📁 Загрузите файл Excel");
-  }
-};
-
 window.setUploadButtonState = function (
   isEnabled,
   i18nKey,
@@ -9329,50 +8696,3 @@ document.addEventListener("DOMContentLoaded", () => {
     if (el) el.setAttribute("accept", ".xlsx, .xls, .xlsm, .xml");
   });
 });
-
-window.handleMapper2Back = function () {
-  // 1. Прячем текущее окно старого маппера
-  const mapper2Area = document.getElementById("mapper2Area");
-  if (mapper2Area) mapper2Area.style.display = "none";
-
-  const applyBtn = document.getElementById("applyMapper2Btn");
-  if (applyBtn) applyBtn.style.display = "none";
-
-  // 2. Умный возврат на основе флага
-  if (window.mapper2State && window.mapper2State.usedSmartMapper) {
-    // СЦЕНАРИЙ А: Возвращаемся в Умное сито
-    const container = document.getElementById("smartMapperContainer");
-    if (container) container.className = "smart-mapper-overlay";
-
-    if (window.renderSmartMapperModal) {
-      window.renderSmartMapperModal(window.mapper2State.lastComplexColumns);
-    }
-  } else {
-    // СЦЕНАРИЙ Б: Возвращаемся в самое начало (Окно приемки)
-    // Восстанавливаем блоки, которые скрыла renderMapper2Cards
-    const parseBtn = document.getElementById("parseInvoiceBtn");
-    if (parseBtn) parseBtn.style.display = "";
-
-    const importModeContainer = document.getElementById("importModeContainer");
-    if (importModeContainer) importModeContainer.style.display = "";
-
-    const invoiceUploadWrapper = document.getElementById(
-      "invoiceUploadWrapper",
-    );
-    if (invoiceUploadWrapper) invoiceUploadWrapper.style.display = "";
-
-    const tabs = document.getElementById("mapperTabsContainer");
-    if (tabs) tabs.style.display = "";
-
-    const currency = document.getElementById("mapperCurrencyBlock");
-    if (currency) currency.style.display = "";
-
-    // Снимаем блокировку со стартового окна
-    const incomModal = document.getElementById("incom_modal");
-    if (incomModal) {
-      incomModal.style.removeProperty("display");
-      const overlay = incomModal.closest(".modal-overlay");
-      if (overlay) overlay.style.removeProperty("display");
-    }
-  }
-};
