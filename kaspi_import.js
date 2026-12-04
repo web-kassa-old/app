@@ -2,13 +2,27 @@
 window.parsedInvoiceData = [];
 window.invoiceGroups = {};
 
-// Обработчик загрузки нового шаблона Kaspi при выборе "Новый шаблон"
+// Обработчик загрузки нового шаблона Kaspi при выборе "Новый шаблон" и автовыбора KZT для Initial_Stock
 document.addEventListener("change", function (e) {
-  if (e.target && e.target.id === "kaspiTemplateSelect") {
+  if (!e.target) return;
+  if (e.target.id === "kaspiTemplateSelect") {
     if (e.target.value === "new") {
       const modal = document.getElementById("newTemplateModal");
       if (modal) modal.style.display = "flex";
       e.target.value = ""; // Сбрасываем, чтобы можно было выбрать снова
+    }
+    return;
+  }
+  if (e.target.id === "invoiceFileInput") {
+    const pickedFile =
+      e.target.files && e.target.files.length > 0 ? e.target.files[0] : null;
+    const isInitialByFile = Boolean(
+      pickedFile && isInitialStockUpload(pickedFile.name, ""),
+    );
+    window.mapper2State = window.mapper2State || {};
+    window.mapper2State.isInitialStock = isInitialByFile;
+    if (isInitialByFile) {
+      selectCurrency("KZT");
     }
   }
 });
@@ -2835,26 +2849,7 @@ window.processInvoiceFile = async function () {
     );
     window.mapper2State.isInitialStock = detectedInitialStock;
     if (detectedInitialStock) {
-      const currencyEl = document.getElementById("invoiceCurrency");
-      if (currencyEl) {
-        const canSetKzt =
-          currencyEl.tagName !== "SELECT" ||
-          Array.from(currencyEl.options || []).some((opt) => opt.value === "KZT");
-        if (canSetKzt) {
-          currencyEl.value = "KZT";
-          currencyEl.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-      }
-      const selectedCodeEl = document.getElementById("dropdownSelectedCode");
-      if (selectedCodeEl) selectedCodeEl.innerText = "KZT";
-      document.querySelectorAll(".currency-minimal-item").forEach((el) => {
-        el.classList.toggle(
-          "selected",
-          String(el.textContent || "").trim().toUpperCase() === "KZT",
-        );
-      });
-      const dynSpan = document.getElementById("dynamicCurrencySpan");
-      if (dynSpan) dynSpan.innerText = "KZT";
+      selectCurrency("KZT");
     }
 
     let file_doc_no = "UNKNOWN";
@@ -2963,6 +2958,11 @@ window.navigateIncomeStep = function (stepNumber, isBack = false) {
 
     if (tabs) tabs.style.display = "flex";
     if (currency) currency.style.display = "flex";
+
+    const curInputEl = document.getElementById("invoiceCurrency");
+    if (curInputEl && curInputEl.value) {
+      syncCurrencyDisplayUI(curInputEl.value);
+    }
 
     const importMode = document.getElementById("importModeContainer");
     if (importMode) importMode.style.display = "block";
@@ -3823,6 +3823,11 @@ window.renderMapper2Cards = function (templateData) {
 
   const currency = document.getElementById("mapperCurrencyBlock");
   if (currency) currency.style.display = "none";
+
+  const curInputForPreview = document.getElementById("invoiceCurrency");
+  if (curInputForPreview && curInputForPreview.value) {
+    syncCurrencyDisplayUI(curInputForPreview.value);
+  }
 
   if (mapper2AreaEl) mapper2AreaEl.style.display = "flex";
   if (typeof window.resetMapper2ModalLayout === "function") {
@@ -6887,6 +6892,11 @@ window.renderPreviewTable = function () {
 
   const currency = document.getElementById("mapperCurrencyBlock");
   if (currency) currency.style.display = "none";
+
+  const curInputForPreview = document.getElementById("invoiceCurrency");
+  if (curInputForPreview && curInputForPreview.value) {
+    syncCurrencyDisplayUI(curInputForPreview.value);
+  }
 
   let realDocNo = state.docNo;
   if (isExportBranch && ctx.mode === "full_template") {
@@ -11098,19 +11108,49 @@ function toggleDropdown() {
   header.classList.toggle("active");
 }
 
-function selectCurrency(value) {
-  document.getElementById("dropdownSelectedCode").innerText = value;
-  document.getElementById("invoiceCurrency").value = value;
-  const items = document.querySelectorAll(".currency-minimal-item");
-  items.forEach((item) => item.classList.remove("selected"));
-  event.target.classList.add("selected");
-  document.getElementById("dropdownList").classList.remove("show");
-  document.getElementById("dropdownHeader").classList.remove("active");
+function syncCurrencyDisplayUI(value) {
+  const normalized = String(value || "").trim().toUpperCase();
+  if (!normalized) return;
 
-  // НОВОЕ: Меняем валюту в шапке таблицы
-  let headerSpan = document.getElementById("dynamicCurrencySpan");
-  if (headerSpan) headerSpan.innerText = value;
+  const selectedCodeEl = document.getElementById("dropdownSelectedCode");
+  if (selectedCodeEl) selectedCodeEl.textContent = normalized;
+
+  const items = document.querySelectorAll(".currency-minimal-item");
+  items.forEach((item) => {
+    item.classList.toggle(
+      "selected",
+      String(item.textContent || "").trim().toUpperCase() === normalized,
+    );
+  });
+
+  const headerSpan = document.getElementById("dynamicCurrencySpan");
+  if (headerSpan) headerSpan.textContent = normalized;
 }
+
+function selectCurrency(value) {
+  const normalized = String(value || "").trim().toUpperCase();
+  if (!normalized) return;
+
+  const currencyEl = document.getElementById("invoiceCurrency");
+  if (currencyEl) {
+    const canSet =
+      currencyEl.tagName !== "SELECT" ||
+      Array.from(currencyEl.options || []).some(
+        (opt) => String(opt.value || "").trim().toUpperCase() === normalized,
+      );
+    if (!canSet) return;
+    currencyEl.value = normalized;
+    currencyEl.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  syncCurrencyDisplayUI(normalized);
+
+  const listEl = document.getElementById("dropdownList");
+  if (listEl) listEl.classList.remove("show");
+  const headerEl = document.getElementById("dropdownHeader");
+  if (headerEl) headerEl.classList.remove("active");
+}
+window.selectCurrency = selectCurrency;
 
 // Глобальный объект для хранения словарей Каспи
 window.kaspiDicts = {};
