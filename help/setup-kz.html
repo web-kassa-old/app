@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#121212">
+    <title>Trade Control кассалық терминалын орнату</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <style>
+        :root {
+            --bg-page: #121212;
+            --bg-card: #1c1c1e;
+            --bg-subcard: #242428;
+            --border-card: #2c2c30;
+            --border-img: #34343a;
+            --text-main: #f0f0f0;
+            --text-muted: #b8b8c0;
+            --accent-yellow: #f1c40f;
+            --accent-green: #2ecc71;
+            --accent-green-hover: #27ae60;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 16px;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .container {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 20px 14px 48px;
+        }
+
+        .hero {
+            background: linear-gradient(180deg, #212125 0%, var(--bg-card) 100%);
+            border: 1px solid var(--border-card);
+            border-radius: 18px;
+            padding: 24px 20px;
+            margin-bottom: 18px;
+        }
+
+        .hero-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .brand-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background-color: rgba(241, 196, 15, 0.14);
+            border: 1px solid rgba(241, 196, 15, 0.35);
+            color: var(--accent-yellow);
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .lang-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background-color: #161618;
+            border: 1px solid var(--border-card);
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
+
+        .lang-active {
+            color: var(--accent-yellow);
+            padding: 1px 4px;
+        }
+
+        .lang-sep {
+            color: #55555e;
+            user-select: none;
+        }
+
+        .lang-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 1px 4px;
+            transition: color 0.15s ease;
+        }
+
+        .lang-link:hover,
+        .lang-link:focus-visible {
+            color: #ffffff;
+            outline: none;
+        }
+
+        h1 {
+            margin: 0 0 14px;
+            font-size: 24px;
+            line-height: 1.28;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        p {
+            margin: 0 0 12px;
+        }
+
+        p:last-child {
+            margin-bottom: 0;
+        }
+
+        .lead-note {
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background-color: rgba(46, 204, 113, 0.09);
+            border-left: 3px solid var(--accent-green);
+            color: var(--text-main);
+        }
+
+        .step-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 16px;
+            padding: 20px 18px;
+            margin-bottom: 16px;
+            transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .step-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .step-badge {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 34px;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 10px;
+            background-color: rgba(241, 196, 15, 0.16);
+            border: 1px solid rgba(241, 196, 15, 0.4);
+            color: var(--accent-yellow);
+            font-weight: 800;
+            font-size: 15px;
+        }
+
+        h2 {
+            margin: 3px 0 0;
+            font-size: 19px;
+            line-height: 1.35;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        h3 {
+            margin: 18px 0 10px;
+            font-size: 16px;
+            line-height: 1.4;
+            font-weight: 700;
+            color: var(--accent-yellow);
+        }
+
+        ul, ol {
+            margin: 10px 0 14px;
+            padding-left: 22px;
+        }
+
+        li {
+            margin-bottom: 10px;
+        }
+
+        li:last-child {
+            margin-bottom: 0;
+        }
+
+        ul ul {
+            margin-top: 8px;
+            margin-bottom: 4px;
+        }
+
+        strong {
+            color: #ffffff;
+        }
+
+        .screen-label {
+            display: inline-block;
+            margin: 14px 0 8px;
+            padding: 5px 12px;
+            border-radius: 8px;
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-card);
+            color: var(--accent-yellow);
+            font-weight: 600;
+            font-size: 15px;
+        }
+
+        .img-wrap {
+            margin: 12px 0 16px;
+            text-align: center;
+        }
+
+        .img-wrap:last-child {
+            margin-bottom: 0;
+        }
+
+        img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 10px;
+            border: 1px solid var(--border-img);
+            display: block;
+            margin: 0 auto;
+            background-color: #161618;
+        }
+
+        .img-portrait {
+            max-width: min(100%, 360px);
+        }
+
+        .folder-box {
+            margin: 12px 0 14px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background-color: #141416;
+            border: 1px solid rgba(241, 196, 15, 0.35);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 15px;
+            color: var(--accent-yellow);
+            word-break: break-word;
+        }
+
+        code,
+        .code-inline {
+            display: inline;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background-color: rgba(241, 196, 15, 0.12);
+            border: none;
+            color: #f1c40f;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 14px;
+            overflow-wrap: anywhere;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+        }
+
+        .platform-block {
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-card);
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-top: 14px;
+        }
+
+        .platform-block h3 {
+            margin-top: 0;
+            color: var(--accent-green);
+        }
+
+        .callout-tip {
+            margin: 14px 0;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background-color: rgba(46, 204, 113, 0.1);
+            border: 1px solid rgba(46, 204, 113, 0.32);
+            color: var(--text-main);
+        }
+
+        .callout-warn {
+            margin: 16px 0 6px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background-color: rgba(241, 196, 15, 0.08);
+            border: 1px solid rgba(241, 196, 15, 0.35);
+        }
+
+        .callout-warn-title {
+            margin: 0 0 10px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--accent-yellow);
+        }
+
+        .cta-card {
+            background: linear-gradient(180deg, #1f2a22 0%, var(--bg-card) 100%);
+            border: 1px solid rgba(46, 204, 113, 0.45);
+            border-radius: 18px;
+            padding: 24px 18px;
+            margin-top: 22px;
+            text-align: center;
+        }
+
+        .cta-btn {
+            display: inline-block;
+            width: 100%;
+            max-width: 440px;
+            padding: 16px 22px;
+            border-radius: 12px;
+            background-color: var(--accent-green);
+            color: #0b1f12;
+            font-size: 17px;
+            font-weight: 800;
+            text-decoration: none;
+            text-align: center;
+            box-shadow: 0 6px 20px rgba(46, 204, 113, 0.25);
+            transition: background-color 0.2s ease, transform 0.15s ease;
+        }
+
+        .cta-btn:hover,
+        .cta-btn:focus-visible {
+            background-color: var(--accent-green-hover);
+            color: #ffffff;
+            outline: none;
+        }
+
+        .cta-btn:active {
+            transform: scale(0.98);
+        }
+
+        .cta-url {
+            margin-top: 12px;
+            font-size: 14px;
+            color: var(--text-muted);
+            word-break: break-all;
+        }
+
+        .cta-url a {
+            color: var(--accent-yellow);
+            text-decoration: underline;
+        }
+
+        .inline-link {
+            color: var(--accent-yellow);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        @media (min-width: 560px) {
+            .container {
+                padding: 32px 20px 64px;
+            }
+
+            .hero {
+                padding: 30px 28px;
+            }
+
+            h1 {
+                font-size: 28px;
+            }
+
+            .step-card {
+                padding: 26px 24px;
+            }
+
+            h2 {
+                font-size: 21px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Нұсқаулық (KZ)</div>
+                <nav class="lang-switch" aria-label="Тілді таңдау">
+                    <a class="lang-link" href="./setup-ru.html">RU</a>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <span class="lang-active" aria-current="page">KZ</span>
+                </nav>
+            </div>
+            <h1>📱 Trade Control кассалық терминалын орнату</h1>
+            <p>Сәлем! Жаңа кассалық терминалыңыз жұмысқа дайын. Орнату процесі бар болғаны бірнеше минут алады.</p>
+            <p>Trade Control терминалы сіздің жеке дерекқорыңызбен тікелей жұмыс істейді. Деректеріңізге сізден басқа ешкімнің қолжетімділігі жоқ. Жүйе толығымен әмбебап: касса интерфейсі кез келген құрылғыға ыңғайлы бейімделеді. Смартфоннан да, планшеттен де, компьютерден де еркін жұмыс істей аласыз.</p>
+            <div class="lead-note">
+                Іске қоспас бұрын орнату сәтті өтуі үшін төмендегі баптау қадамдарымен танысып шығыңыз.
+            </div>
+        </header>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>1-қадам. Google арқылы кіруге рұқсат беру</h2>
+            </div>
+            <p>Алғаш іске қосқан кезде Google жүйесі Trade Control қосымшасына аккаунтыңызға қолжетімділік беруді растауды сұрайды. Бұл жүйені бастапқы баптау және Google Дискіңізде жұмыс файлдарын жасау үшін қажет.</p>
+            <p>Терминал жеке орнатылатындықтан және жаппай пайдалануға жарияланбайтындықтан, Google қосымшаның тексерілмегені туралы қосымша растау экранын көрсетуі мүмкін. Авторизацияны аяқтап, қажетті рұқсаттарды беру үшін экрандағы нұсқауларды орындаңыз (<strong>Advanced</strong> → қосымшаға өту → <strong>Select all</strong> → <strong>Continue</strong>). Растағаннан кейін жүйені іске қосу экраны автоматты түрде ашылады.</p>
+
+            <div class="screen-label">👉 Google растау экраны</div>
+            <div class="img-wrap">
+                <img src="./img/setup/step1_google_advanced.png" alt="Google ескерту экраны: Advanced түймесін басыңыз">
+            </div>
+            <div class="img-wrap">
+                <img src="./img/setup/step1_google_proceed.png" alt="Google ескерту экраны: қосымшаға өту">
+            </div>
+
+            <div class="screen-label">👉 Рұқсаттарды беру экраны</div>
+            <div class="img-wrap">
+                <img src="./img/setup/step1_google_perms.png" alt="Google рұқсаттар экраны: Select all және Continue" loading="lazy">
+            </div>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>2-қадам. Жүйені іске қосу</h2>
+            </div>
+            <p>Қолжетімділік құқықтарын растағаннан кейін бірден «Жүйені іске қосу» («Активация Системы») экраны ашылады. Мұнда сауда нүктеңіздің негізгі баптауларын жасау қажет:</p>
+            <ul>
+                <li><strong>Тіл және безендіру тақырыбы:</strong> Жоғарғы оң жақ бұрышта ашық (Light) немесе қараңғы тақырыпты, сондай-ақ интерфейс тілін (мысалы, KZ немесе RU) таңдай аласыз. Уайымдамаңыз, бұл параметрлерді кейінірек қосымшаның баптауларынан оңай өзгертуге болады.</li>
+                <li><strong>Дүкен атауы:</strong> Сауда нүктеңіздің атауын енгізіңіз (ол жүйеде көрсетіледі).</li>
+                <li>
+                    <strong>Лицензия түрі:</strong> Өзіңізге ыңғайлы форматты таңдаңыз.
+                    <ul>
+                        <li><em>Сынақ (7 күн)</em> — бір апта бойы жүйенің барлық функцияларын шектеусіз қолдануға болатын танысу кезеңі.</li>
+                        <li><em>Толық нұсқа</em> — жүйеге мерзімсіз жұмыс қолжетімділігі.</li>
+                    </ul>
+                </li>
+                <li>Көк түсті <strong>«ДЕРЕКҚОРДЫ ОРНАТУ»</strong> («Развернуть базу данных») түймесін басыңыз. Процесс жылдам өтеді.</li>
+            </ul>
+            <div class="img-wrap">
+                <img src="./img/setup/step2_activation.png" alt="Жүйені іске қосу экраны" loading="lazy">
+            </div>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>3-қадам. Деректеріңіз қайда сақталады</h2>
+            </div>
+            <p>Іске қосу түймесін басқан кезде жүйе Google Дискіңізде жұмыс қалталарының құрылымын автоматты түрде жасайды:</p>
+            <div class="folder-box">POS_System_Data - [Дүкеніңіздің атауы]</div>
+            <p>Бұл қалтаның ішінде мыналар болады:</p>
+            <ol>
+                <li><code>[POS] [Дүкеніңіздің атауы] - Trade Control</code> кестесі (сіздің дерекқорыңыз) — барлық тауарлар, бағалар және сатылған чектер осында автоматты түрде жазылады. Аналитиканы көру немесе тауарларды жаппай өңдеу үшін бұл базаны кез келген құрылғыдан аша аласыз.</li>
+                <li><code>[POS] [Дүкеніңіздің атауы] - Config</code> кестесі (жеке баптаулар файлыңыз) — мұнда дүкеніңіздің параметрлерін орнатасыз (менеджерлер мен сатушылардың PIN-кодтары мен логиндері, логистика коэффициенттері және т.б.). Бұл файлда құпия деректеріңіз сақталады, оған ешкімге рұқсат бермеңіз.</li>
+                <li>Тауар суреттерін, жүкқұжаттарды және жұмыс кестелеріңіздің резервтік көшірмелерін сақтауға арналған 4 қалта.</li>
+            </ol>
+            <p>Оларды кез келген уақытта аша аласыз: телефондағы <strong>Google Диск</strong> қосымшасына кіріңіз немесе компьютер браузерінде <a class="inline-link" href="https://drive.google.com" target="_blank" rel="noopener"><strong>drive.google.com</strong></a> сайтын ашыңыз (кассаны белсендірген сол Google аккаунтымен).</p>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>4-қадам. Кассаны басты экранға шығару (Телефон, Планшет, Компьютер)</h2>
+            </div>
+            <p>Белсендіру аяқталып, касса ашылған соң оны құрылғыңыздың басты экранына шығарып алыңыз. Бұл терминалды бөлек қосымша сияқты ыңғайлы пайдалануға мүмкіндік береді.</p>
+
+            <div class="platform-block">
+                <h3>Егер сізде iPhone немесе iPad болса (Safari):</h3>
+                <ol>
+                    <li>
+                        Экранның ең төменгі жағындағы <strong>«Бөлісу»</strong> («Поделиться», жоғары бағытталған көрсеткісі бар шаршы) белгішесін басыңыз.
+                        <div class="img-wrap">
+                            <img src="./img/setup/step4_ios_share.png" alt="Safari браузеріндегі Бөлісу белгішесі" loading="lazy">
+                        </div>
+                    </li>
+                    <li>
+                        <strong>«Басты экранға»</strong> («На экран "Домой"» / Add to Home Screen) тармағын таңдаңыз.
+                        <div class="img-wrap">
+                            <img class="img-portrait" src="./img/setup/step4_ios_homescreen.png" alt="Safari мәзірі: Басты экранға қосу" loading="lazy">
+                        </div>
+                    </li>
+                    <li><strong>«Қосу»</strong> («Добавить») түймесін басыңыз.</li>
+                </ol>
+            </div>
+
+            <div class="platform-block">
+                <h3>Егер сізде Android болса (Chrome):</h3>
+                <ol>
+                    <li>Жоғарғы оң жақ бұрыштағы <strong>үш нүктені</strong> басыңыз.</li>
+                    <li><strong>«Басты экранға қосу»</strong> (Add to Home screen) тармағын таңдаңыз.</li>
+                    <li>Орнатуды растаңыз.</li>
+                </ol>
+            </div>
+
+            <div class="platform-block">
+                <h3>Егер сіз компьютерде болсаңыз (Chrome немесе Edge):</h3>
+                <ol>
+                    <li>Браузердің мекенжай жолағында (сілтеме жазылған жерде) оң жақта арнайы орнату белгішесі (төмен бағытталған көрсеткісі бар монитор) пайда болады. Соны басыңыз.</li>
+                    <li><em>Балама жол:</em> Браузердің жоғарғы оң жақ бұрышындағы үш нүктені басыңыз ➔ «Сақтау және бөлісу» (немесе «Қосымшалар») тармағын таңдаңыз ➔ «Бетті қосымша ретінде орнату».</li>
+                    <li>Компьютердің жұмыс үстелінде касса белгішесі пайда болады.</li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>5-қадам. Орнатуды бастау (Маңызды ескертулер)</h2>
+            </div>
+            <p>Барлық қадамдармен танысып шықтыңыз. Енді орнатуға кірісуге болады!</p>
+
+            <div class="callout-tip">
+                💡 <strong>Уайымдамаңыз:</strong> <em>Төмендегі сілтемені басқан кезде касса жаңа терезеде ашылады. Бұл нұсқаулық ешқайда жоғалып кетпейді — келесі қадамдарды қарап отыру үшін телефон экрандары немесе браузер қойындылары арасында еркін ауыса аласыз.</em>
+            </div>
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">⚠️ Сілтемені басқан кездегі маңызды нюанстар:</div>
+                <ul>
+                    <li><strong>Қай браузерде ашу керек:</strong> Орнату <strong>тек</strong> ресми браузерлерде — <strong>Google Chrome</strong> (Android үшін) немесе <strong>Safari</strong> (iPhone/iPad үшін) арқылы сәтті өтеді. Егер бұл нұсқаулықты мессенджер ішінде (WhatsApp, Telegram) немесе смартфонның стандартты емес зауыттық браузерінде ашқан болсаңыз, <strong>төмендегі сілтемені көшіріп алып, Chrome немесе Safari мекенжай жолағына қолмен қойыңыз</strong>.</li>
+                    <li>
+                        <strong>Android үшін (Планшеттер мен Телефондар):</strong> Егер сілтемені басқаннан кейін ескертуі бар қара экран (<em>Continue to external site</em>) шықса, <strong>click here</strong> дегенді басыңыз:
+                        <div class="img-wrap">
+                            <img src="./img/setup/step5_android_external.png" alt="Continue to external site қара экраны: click here басыңыз" loading="lazy">
+                        </div>
+                    </li>
+                    <li>
+                        <strong>iPhone/iPad үшін (⚠️ Өте маңызды):</strong> Егер бет ашылып, экранның төменгі оң жақ бұрышында <strong>компас белгішесі</strong> тұрса, оны міндетті түрде басыңыз! Бұл кассаны толыққанды Safari браузерінде ашады. Әйтпесе авторизация жұмыс істемейді.
+                        <div class="img-wrap">
+                            <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="iPhone экраны: төменгі оң жақ бұрыштағы компас белгішесін басыңыз" loading="lazy">
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="cta-card">
+            <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Trade Control орнатуға өту</a>
+            <p class="cta-url">Chrome / Safari браузеріне көшіруге арналған сілтеме: <a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
+        </section>
+    </main>
+</body>
+</html>
