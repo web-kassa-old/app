@@ -1658,7 +1658,7 @@ const INVOICE_STANDALONE_TOTAL_RE =
   /^(?:TOTAL|GRAND\s+TOTAL|SUB[-\s]?TOTAL|SUBTOTAL|ИТОГО|ВСЕГО)\s*[:：]?$/i;
 
 const INVOICE_CONTAINER_RE =
-  /(?:\b\d+\s*[xх×*]\s*(?:20|40|45)\s*(?:GP|HC|HQ|FT|OT|RF)?'?|\b(?:20GP|40GP|40HC|40HQ|45HC|45HQ)\b)/i;
+  /(?:(?:^|[\s(,;])\d{1,2}\s*[xх×*]\s*(?:20|40|45)(?:\s*(?:GP|HC|HQ|FT|OT|RF)\b|'(?:\s*(?:GP|HC|HQ|FT|OT|RF)\b)?(?=[\s,;)]|$))|\b(?:20GP|40GP|40HC|40HQ|45HC|45HQ)\b)/i;
 
 const INVOICE_INCOTERM_CELL_RE =
   /^(?:FOB|CIF|CFR|C&F|EXW|FCA|CPT|CIP|DAP|DPU|DDP)(?:\s+[A-ZА-Я0-9.,\-\s]{1,30})?$/i;
@@ -2196,6 +2196,31 @@ function parseInvoiceTableFromSheet(
   const headers = buildMergedInvoiceHeaders(rows, headerIdx, rawSheet, offset);
   const firstDataRowIdx = headerIdx + 1;
 
+  const INITIAL_STOCK_HEADERS = [
+    "артикул",
+    "наименование",
+    "артикул kaspi",
+    "категория",
+    "кол-во",
+    "цена закупа",
+  ];
+  const normalizedHeaders = headers.map((h) => cleanInvoiceCellText(h).toLowerCase());
+  const isInitialStockByHeaders =
+    normalizedHeaders.length === INITIAL_STOCK_HEADERS.length &&
+    INITIAL_STOCK_HEADERS.every((h, idx) => normalizedHeaders[idx] === h);
+  const isInitialStockTable =
+    Boolean(options && options.isInitialStock) ||
+    isInitialStockByHeaders ||
+    Boolean(
+      typeof window !== "undefined" &&
+        window.mapper2State &&
+        (window.mapper2State.isInitialStock ||
+          isInitialStockUpload(
+            window.mapper2State.fileName,
+            window.mapper2State.selectedSheetName,
+          )),
+    );
+
   // Извлекаем полезные строки товаров и жёстко обрубаем подвал
   const validRows = [];
   let strikes = 0;
@@ -2208,13 +2233,14 @@ function parseInvoiceTableFromSheet(
     ).length;
 
     if (filledCellsCount === 0) {
+      if (isInitialStockTable) continue;
       strikes++;
       if (strikes >= 2) break;
       continue;
     }
 
     // Жёсткая остановка на подвале (1x40HC', FOB, TOTAL AMOUNT SAY, итоги, пункты договора, широкие merge-баннеры)
-    if (isFooterInvoiceRow(row, rawSheet, excelRowIdx, headers.length)) {
+    if (!isInitialStockTable && isFooterInvoiceRow(row, rawSheet, excelRowIdx, headers.length)) {
       break;
     }
 
@@ -2225,6 +2251,8 @@ function parseInvoiceTableFromSheet(
     if (filledCellsCount >= minCols && uniqueCount >= minCols && numCount >= 1) {
       validRows.push(row);
       strikes = 0;
+    } else if (isInitialStockTable) {
+      continue;
     } else {
       strikes++;
       if (strikes >= 2) break;
@@ -2298,12 +2326,20 @@ function applyParsedInvoiceTable(
       ? invoiceSynonyms
       : window.invoiceSynonyms || {};
 
+  const isInitialStock =
+    Boolean(options && options.isInitialStock) ||
+    Boolean(window.mapper2State && window.mapper2State.isInitialStock) ||
+    isInitialStockUpload(
+      window.mapper2State && window.mapper2State.fileName,
+      selectedSheetName,
+    );
+
   const parsed = parseInvoiceTableFromSheet(
     rows,
     rawSheet,
     sheetRowOffset,
     globalSyns,
-    options,
+    Object.assign({}, options, { isInitialStock }),
   );
 
   if (parsed.headerIdx < 0) return false;
@@ -5472,6 +5508,10 @@ window.applyMapper2Logic = function () {
     let parsedQty = parseInvoiceNumber(rawQty);
     let qty = !isNaN(parsedQty) && parsedQty >= 0 ? parsedQty : 0;
     let price = parseInvoiceNumber(rawPrice);
+
+    if (!isExportBranch && (!Number.isFinite(qty) || qty <= 0)) {
+      return;
+    }
 
     if (!isExportBranch && (isNaN(price) || price <= 0)) {
       return;
