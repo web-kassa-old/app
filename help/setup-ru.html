@@ -211,15 +211,19 @@
             word-break: break-word;
         }
 
+        code,
         .code-inline {
-            display: inline-block;
-            padding: 1px 7px;
-            border-radius: 6px;
-            background-color: #26262b;
-            border: 1px solid #35353c;
-            color: #ffffff;
+            display: inline;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background-color: rgba(241, 196, 15, 0.12);
+            border: none;
+            color: #f1c40f;
             font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
             font-size: 14px;
+            overflow-wrap: anywhere;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
         }
 
         .platform-block {
@@ -402,8 +406,8 @@
             <div class="folder-box">POS_System_Data - [Название вашего магазина]</div>
             <p>В этой папке будут лежать:</p>
             <ol>
-                <li>таблица <span class="code-inline">[POS] [Название вашего магазина] - Trade Control</span> (ваша база данных), куда автоматически записываются все товары, цены и пробитые чеки. Вы можете открыть эту базу с любого устройства, чтобы посмотреть аналитику или массово отредактировать товары.</li>
-                <li>таблица <span class="code-inline">[POS] [Название вашего магазина] - Config</span> (ваш файл с личными настройками), где вы устанавливаете параметры вашего магазина (пин коды и логины для менеджеров и продавцов, коэффициенты логистики и тд). Этот файл хранит ваши конфиденциальные данные, никому не давайте к нему доступ.</li>
+                <li>таблица <code>[POS] [Название вашего магазина] - Trade Control</code> (ваша база данных), куда автоматически записываются все товары, цены и пробитые чеки. Вы можете открыть эту базу с любого устройства, чтобы посмотреть аналитику или массово отредактировать товары.</li>
+                <li>таблица <code>[POS] [Название вашего магазина] - Config</code> (ваш файл с личными настройками), где вы устанавливаете параметры вашего магазина (пин коды и логины для менеджеров и продавцов, коэффициенты логистики и тд). Этот файл хранит ваши конфиденциальные данные, никому не давайте к нему доступ.</li>
                 <li>4 папки для хранения фото товаров, накладных, резервных копий ваших рабочих таблиц.</li>
             </ol>
             <p>Вы можете открыть их в любой момент: просто зайдите в приложение <strong>Google Диск</strong> на телефоне или откройте сайт <a class="inline-link" href="https://drive.google.com" target="_blank" rel="noopener"><strong>drive.google.com</strong></a> в браузере компьютера (под тем же аккаунтом Google, через который вы активировали кассу).</p>
