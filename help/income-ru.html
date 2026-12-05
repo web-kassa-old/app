@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#121212">
+    <title>Приёмка товара — Справка Trade Control</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <style>
+        :root {
+            --bg-page: #121212;
+            --bg-card: #1c1c1e;
+            --bg-subcard: #242428;
+            --border-card: #2c2c30;
+            --border-img: #34343a;
+            --text-main: #d4d4d8;
+            --text-muted: #b8b8c0;
+            --accent-yellow: #f1c40f;
+            --accent-green: #2ecc71;
+            --accent-green-hover: #27ae60;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 16px;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .container {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 20px 14px 48px;
+        }
+
+        .hero {
+            background: linear-gradient(180deg, #212125 0%, var(--bg-card) 100%);
+            border: 1px solid var(--border-card);
+            border-radius: 18px;
+            padding: 24px 20px;
+            margin-bottom: 18px;
+        }
+
+        .hero-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .brand-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background-color: rgba(241, 196, 15, 0.14);
+            border: 1px solid rgba(241, 196, 15, 0.35);
+            color: var(--accent-yellow);
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .lang-switch {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background-color: #161618;
+            border: 1px solid var(--border-card);
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
+
+        .lang-active {
+            color: var(--accent-yellow);
+            padding: 1px 4px;
+        }
+
+        .lang-sep {
+            color: #55555e;
+            user-select: none;
+        }
+
+        .lang-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 1px 4px;
+            transition: color 0.15s ease;
+        }
+
+        .lang-link:hover,
+        .lang-link:focus-visible {
+            color: #ffffff;
+            outline: none;
+        }
+
+        h1 {
+            margin: 0 0 14px;
+            font-size: 24px;
+            line-height: 1.28;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        p {
+            margin: 0 0 12px;
+        }
+
+        p:last-child {
+            margin-bottom: 0;
+        }
+
+        .lead-note {
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background-color: rgba(46, 204, 113, 0.09);
+            border-left: 3px solid var(--accent-green);
+            color: var(--text-main);
+        }
+
+        .toc-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 16px;
+            padding: 16px 18px;
+            margin-bottom: 18px;
+        }
+
+        .toc-title {
+            margin: 0 0 10px;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        .toc-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: grid;
+            gap: 8px;
+        }
+
+        .toc-list li {
+            margin: 0;
+        }
+
+        .toc-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            border-radius: 10px;
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-card);
+            color: var(--text-main);
+            text-decoration: none;
+            font-size: 15px;
+            font-weight: 600;
+            transition: border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .toc-link:hover,
+        .toc-link:focus-visible {
+            border-color: rgba(241, 196, 15, 0.5);
+            color: #ffffff;
+            outline: none;
+        }
+
+        .toc-num {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 7px;
+            background-color: rgba(241, 196, 15, 0.15);
+            border: 1px solid rgba(241, 196, 15, 0.35);
+            color: var(--accent-yellow);
+            font-size: 13px;
+            font-weight: 800;
+        }
+
+        .step-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 16px;
+            padding: 20px 18px;
+            margin-bottom: 16px;
+            scroll-margin-top: 14px;
+            transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .step-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .step-badge {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 34px;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 10px;
+            background-color: rgba(241, 196, 15, 0.16);
+            border: 1px solid rgba(241, 196, 15, 0.4);
+            color: var(--accent-yellow);
+            font-weight: 800;
+            font-size: 15px;
+        }
+
+        h2 {
+            margin: 3px 0 0;
+            font-size: 19px;
+            line-height: 1.35;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        h3 {
+            margin: 18px 0 10px;
+            font-size: 16px;
+            line-height: 1.4;
+            font-weight: 700;
+            color: var(--accent-yellow);
+        }
+
+        ul, ol {
+            margin: 10px 0 14px;
+            padding-left: 22px;
+        }
+
+        li {
+            margin-bottom: 10px;
+        }
+
+        li:last-child {
+            margin-bottom: 0;
+        }
+
+        ul ul {
+            margin-top: 8px;
+            margin-bottom: 4px;
+        }
+
+        p strong,
+        p b,
+        li strong,
+        li b,
+        .lead-note strong,
+        .lead-note b,
+        .callout-tip strong,
+        .callout-tip b,
+        .callout-warn strong,
+        .callout-warn b {
+            color: #7dd3fc;
+            font-weight: 600;
+        }
+
+        code,
+        .code-inline {
+            display: inline;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background-color: rgba(241, 196, 15, 0.12);
+            border: none;
+            color: #f1c40f;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 14px;
+            overflow-wrap: anywhere;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+        }
+
+        .platform-block {
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-card);
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-top: 14px;
+        }
+
+        .platform-block h3 {
+            margin-top: 0;
+            color: var(--accent-green);
+        }
+
+        .callout-tip {
+            margin: 14px 0;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background-color: rgba(46, 204, 113, 0.1);
+            border: 1px solid rgba(46, 204, 113, 0.32);
+            color: var(--text-main);
+        }
+
+        .callout-warn {
+            margin: 16px 0 6px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background-color: rgba(241, 196, 15, 0.08);
+            border: 1px solid rgba(241, 196, 15, 0.35);
+        }
+
+        .callout-warn-title {
+            margin: 0 0 10px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--accent-yellow);
+        }
+
+        .inline-link {
+            color: var(--accent-yellow);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .inline-link strong,
+        .inline-link b {
+            color: inherit;
+            font-weight: 600;
+        }
+
+        @media (max-width: 440px) {
+            .hero-top {
+                gap: 8px;
+            }
+
+            .brand-pill {
+                font-size: 11px;
+                padding: 4px 9px;
+                letter-spacing: 0.02em;
+            }
+
+            .lang-switch {
+                font-size: 12px;
+                padding: 4px 8px;
+                gap: 4px;
+            }
+        }
+
+        @media (min-width: 560px) {
+            .container {
+                padding: 32px 20px 64px;
+            }
+
+            .hero {
+                padding: 30px 28px;
+            }
+
+            h1 {
+                font-size: 28px;
+            }
+
+            .step-card {
+                padding: 26px 24px;
+            }
+
+            h2 {
+                font-size: 21px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Справка (RU)</div>
+                <nav class="lang-switch" aria-label="Выбор языка">
+                    <span class="lang-active" aria-current="page">RU</span>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <a class="lang-link" href="./income-kz.html">KZ</a>
+                </nav>
+            </div>
+            <h1>📦 Приёмка товара в Trade Control</h1>
+            <p>В этом разделе собрано всё, что нужно менеджеру для быстрого оприходования товара на склад: от разового добавления одной позиции до загрузки больших Excel-накладных с подготовкой характеристик для Kaspi Магазина.</p>
+            <div class="lead-note">
+                Чтобы открыть модуль приёмки, нажмите <strong>зелёную кнопку со стрелкой вниз (↓)</strong> в верхней панели кассового терминала.
+            </div>
+        </header>
+
+        <nav class="toc-card" aria-label="Содержание раздела">
+            <div class="toc-title">Быстрый переход</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#block-ways"><span class="toc-num">1</span><span>Два способа приёмки</span></a></li>
+                <li><a class="toc-link" href="#block-step1"><span class="toc-num">2</span><span>Шаг 1 — Загрузка Excel</span></a></li>
+                <li><a class="toc-link" href="#block-step2"><span class="toc-num">3</span><span>Шаг 2 — Листы и Маппер 2.0</span></a></li>
+                <li><a class="toc-link" href="#block-step3"><span class="toc-num">4</span><span>Шаг 3 — Сверка и оприходование</span></a></li>
+                <li><a class="toc-link" href="#block-sheets"><span class="toc-num">5</span><span>Доработка в Google Таблице</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="block-ways" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Два способа приёмки</h2>
+            </div>
+            <p>В верхней части окна приёмки есть две вкладки — выбирайте подходящую под вашу задачу:</p>
+
+            <div class="platform-block">
+                <h3>📊 Вкладка «Импорт Excel»</h3>
+                <p>Основной инструмент для приёмки поставок от поставщиков. Позволяет загрузить десятки и сотни позиций из накладной за пару минут, автоматически пересчитать валюту по курсу Нацбанка РК, подобрать логистику и сразу разложить характеристики товаров для Kaspi.</p>
+            </div>
+
+            <div class="platform-block">
+                <h3>➕ Вкладка «Новый товар»</h3>
+                <p>Удобна, когда нужно вручную добавить <strong>одну новую позицию</strong> без Excel-файла:</p>
+                <ul>
+                    <li><strong>Штрихкод:</strong> введите вручную или нажмите на значок камеры <code>📷</code> — откроется встроенный видеосканер, который считает штрихкод с упаковки.</li>
+                    <li><strong>Данные товара:</strong> укажите наименование, выберите поставщика (или добавьте нового прямо из поиска) и категорию.</li>
+                    <li><strong>Количество и цены:</strong> на телефоне автоматически появится удобная встроенная цифровая клавиатура (нумпад) для быстрого ввода количества, цены закупа и розничной цены.</li>
+                    <li>Нажмите <strong>«Оприходовать на склад»</strong> — товар сразу появится на витрине кассы.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="block-step1" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Шаг 1 — Загрузка Excel</h2>
+            </div>
+            <p>На первом шаге вкладки <strong>«Импорт Excel»</strong> настройте параметры поставки и выберите файл накладной:</p>
+            <ol>
+                <li>
+                    <strong>Выберите валюту накладной:</strong> доступны <code>KZT</code>, <code>USD</code>, <code>CNY</code>, <code>EUR</code> и <code>RUB</code>. Если цены в иностранной валюте, касса сама подтянет актуальный курс Нацбанка РК и пересчитает себестоимость в тенге.
+                </li>
+                <li>
+                    <strong>Выберите режим приёмки:</strong>
+                    <ul>
+                        <li><strong>«Только в базу» (Быстрая приёмка)</strong> — когда нужно просто оприходовать товар на склад и продавать через кассу. При желании здесь можно сразу указать группу логистики.</li>
+                        <li><strong>«База + Kaspi» (Умный импорт)</strong> — когда товар планируется выгружать на Kaspi Магазин. Выберите из списка нужный шаблон категории (или загрузите новый пустой шаблон Kaspi через пункт <strong>«+ Новый шаблон»</strong>), чтобы сразу заполнить обязательные атрибуты.</li>
+                    </ul>
+                </li>
+                <li>
+                    <strong>Загрузите файл накладной:</strong> нажмите на кнопку выбора файла и укажите нужный Excel (<code>.xlsx</code>, <code>.xls</code> или <code>.csv</code>). Поддерживается выбор <strong>нескольких файлов сразу</strong> и <strong>многостраничных книг Excel</strong>. Затем нажмите <strong>«Обработать файл»</strong>.
+                </li>
+            </ol>
+
+            <!-- SCREENSHOT: income_step1.png -->
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">⚠️ Важные правила загрузки</div>
+                <ul>
+                    <li><strong>Удаляйте картинки из Excel:</strong> если поставщик вставил фотографии товаров прямо в ячейки накладной, удалите их перед загрузкой — изображения сильно утяжеляют файл и могут мешать чтению строк.</li>
+                    <li><strong>Защита от повторов:</strong> система автоматически проверяет номер и состав накладной — случайно загрузить один и тот же файл дважды и задвоить остатки не получится.</li>
+                    <li><strong>Авторежим для <code>Initial_Stock</code>:</strong> если вы загружаете файл начальных остатков (имя файла начинается с <code>Initial_Stock</code>, например шаблон после импорта прайса Kaspi), касса сама включит валюту <code>KZT</code>, установит НДС <code>0%</code> и отключит автоматический расчёт логистики.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="block-step2" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Шаг 2 — Предпросмотр листов и Маппер 2.0</h2>
+            </div>
+            <p>После чтения файла касса поможет аккуратно разобрать структуру накладной и привязать её колонки к нужным полям.</p>
+
+            <h3>Выбор листа и строки заголовков</h3>
+            <ul>
+                <li><strong>Многостраничные книги:</strong> если в Excel несколько листов, откроется предпросмотр таблицы «как есть» — переключайтесь между вкладками сверху и выберите нужный лист. Листы, которые вы уже обработали в текущей сессии, помечаются зелёной галочкой <code>✅</code>.</li>
+                <li><strong>Нестандартная шапка:</strong> если таблица начинается нестандартно и заголовки колонок определились неправильно, нажмите кнопку <strong>«Неверная шапка? Выбрать строку вручную»</strong> и просто нажмите на нужную строку прямо в таблице предпросмотра.</li>
+            </ul>
+
+            <h3>«Умное сито» и Токенизатор 2.0 (для составных колонок)</h3>
+            <p>В режиме <strong>«База + Kaspi»</strong> поставщики часто пишут несколько характеристик в одной ячейке — например, <code>205/55 R16 91V</code>. Чтобы не разбирать сотни строк вручную:</p>
+            <ol>
+                <li>Отметьте галочкой сложную колонку в списке и нажмите <strong>«Далее»</strong>.</li>
+                <li>В окне <strong>«Умного сита»</strong> отметьте, какие характеристики спрятаны в этой колонке (например: ширина, высота профиля, диаметр, индекс нагрузки и скорости).</li>
+                <li>В <strong>Токенизаторе 2.0</strong> касса разобьёт пример строки на отдельные фрагменты — нажмите на нужный фрагмент сверху и укажите, к какому параметру он относится. После подтверждения вся колонка разберётся автоматически.</li>
+            </ol>
+
+            <h3>Работа с Маппером 2.0</h3>
+            <ul>
+                <li><strong>Привязка колонок:</strong> нажимайте на карточки полей (Наименование, Количество, Цена, Бренд и др.) — снизу откроется удобная шторка со списком колонок вашей накладной.</li>
+                <li><strong>Единое значение из справочника Kaspi:</strong> если какой-то параметр одинаковый для всей партии (например, сезонность или страна производства), его можно не искать в накладной, а выбрать один раз прямо из справочника Kaspi или ввести вручную.</li>
+                <li><strong>Автозапоминание:</strong> система запоминает ваши настройки и правила разбора для выбранного шаблона. При загрузке следующих накладных от этого поставщика большинство полей заполнится автоматически.</li>
+            </ul>
+
+            <!-- SCREENSHOT: income_mapper2.png -->
+        </section>
+
+        <section id="block-step3" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Шаг 3 — Сверка и оприходование</h2>
+            </div>
+            <p>Когда обязательные поля заполнены, нажмите <strong>«Собрать накладную»</strong> — откроется итоговая таблица сверки всех позиций перед записью на склад.</p>
+            <ul>
+                <li><strong>Проверка и точечная правка:</strong> просмотрите наименования, количество, цены и собранные характеристики. Если нужно подправить конкретный товар — просто нажмите на нужную ячейку или строку и выберите правильное значение. Правка применяется <strong>только к этому товару</strong> и не меняет остальные позиции.</li>
+                <li><strong>Предупреждения <code>⚠️</code>:</strong> если у каких-то товаров значение характеристики не совпадает со справочником Kaspi, сверху появится жёлтая плашка с предупреждением <code>⚠️</code>. Нажмите на неё, чтобы быстро отфильтровать проблемные строки и исправить их сразу.</li>
+                <li><strong>Запись на склад:</strong> нажмите <strong>«Оприходовать»</strong> и дождитесь заполнения зелёной полосы прогресса. Товары сразу появятся на складе и в кассе, а каждой новой позиции автоматически присвоится уникальный 13-значный штрихкод <code>EAN-13</code>.</li>
+            </ul>
+
+            <div class="callout-tip">
+                💡 <strong>Важно про выгрузку в Kaspi:</strong> на этом шаге товары только оприходуются на склад и сохраняются в базе вместе со всеми характеристиками. Сама сборка и скачивание готового файла <code>.xlsx</code> для загрузки в кабинет Kaspi выполняются отдельно — через <strong>синюю кнопку выгрузки (стрелка вверх ↑)</strong> на главном экране кассы.
+            </div>
+        </section>
+
+        <section id="block-sheets" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>Доработка в Google Таблице (при необходимости)</h2>
+            </div>
+            <p>Ежедневную приёмку удобно делать полностью с телефона в кассе. Если нужно один раз «научить» систему новым заголовкам поставщика или точно разнести расходы по доставке и растаможке, откройте таблицу <code>Trade Control</code> на Google Диске (или в кассе через <strong>Настройки → База</strong>).</p>
+
+            <div class="platform-block">
+                <h3>1. Лист <code>Synonyms</code> — обучение новым колонкам поставщиков</h3>
+                <p>Если поставщик называет колонки непривычно (например, <code>Unit Price</code> вместо «Цена»), вы можете один раз добавить это слово в словарь:</p>
+                <ul>
+                    <li>Откройте лист <code>Synonyms</code> и найдите строку с нужным полем кассы.</li>
+                    <li>В колонке синонимов допишите название колонки из файла поставщика строго <strong>через запятую с пробелом</strong> (например: <code>цена, price, Unit Price</code>).</li>
+                    <li>В следующий раз касса узнает эту колонку сама.</li>
+                </ul>
+            </div>
+
+            <!-- SCREENSHOT: income_synonyms.png -->
+
+            <div class="platform-block">
+                <h3>2. Лист <code>Logistics</code> — автоподбор объёма и веса</h3>
+                <p>На этом листе хранятся маркеры (ключевые слова в названии товара), по которым система автоматически подставляет объём (<code>CBM</code>) и вес в килограммах для каждой позиции.</p>
+                <p><strong>Правило редактирования:</strong> добавляйте новые маркеры и корректируйте нормы <strong>только внутри уже существующих категорий</strong> — новые строки с собственными категориями добавлять не нужно, чтобы не нарушить логику автоподбора.</p>
+            </div>
+
+            <div class="platform-block">
+                <h3>3. Лист <code>Shipments</code> — финальный расчёт себестоимости</h3>
+                <p>Каждая принятая накладная создаёт строку на листе <code>Shipments</code>. Изменения в этой строке автоматически пересчитывают итоговую себестоимость каждого товара этой партии на листе <code>Incomes</code>:</p>
+                <ul>
+                    <li><strong>Курс валюты:</strong> если вы покупали валюту по коммерческому курсу, просто замените автоматически подставленный курс Нацбанка РК на свой.</li>
+                    <li><strong>Тип логистики:</strong> укажите способ доставки — <strong>Авто</strong>, <strong>Авиа</strong> или <strong>ЖД</strong> (влияет на расчёт объёмного веса).</li>
+                    <li><strong>Ставка НДС:</strong> по умолчанию подставляется базовая ставка. Поставьте <code>0</code>, если ваше ТОО берёт НДС в зачёт и не должно включать его в себестоимость товара.</li>
+                    <li>
+                        <strong>Распределение расходов (две колонки — две логики):</strong>
+                        <ul>
+                            <li><strong>Доставка / Карго</strong> — распределяется <strong>по объёму и весу</strong>. Идеально для габаритного и тяжёлого товара (шины, диски, крупные коробки).</li>
+                            <li><strong>Растаможка / Банк / Прочие</strong> — распределяются <strong>пропорционально стоимости товара</strong>. Справедливо для компактного, но дорогого товара.</li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- SCREENSHOT: income_shipments.png -->
+        </section>
+    </main>
+</body>
+</html>
