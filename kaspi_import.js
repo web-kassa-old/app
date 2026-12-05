@@ -2199,7 +2199,7 @@ function parseInvoiceTableFromSheet(
   const INITIAL_STOCK_HEADERS = [
     "артикул",
     "наименование",
-    "артикул kaspi",
+    ["артикул kaspi", "артикул каспи"],
     "категория",
     "кол-во",
     "цена закупа",
@@ -2207,7 +2207,9 @@ function parseInvoiceTableFromSheet(
   const normalizedHeaders = headers.map((h) => cleanInvoiceCellText(h).toLowerCase());
   const isInitialStockByHeaders =
     normalizedHeaders.length === INITIAL_STOCK_HEADERS.length &&
-    INITIAL_STOCK_HEADERS.every((h, idx) => normalizedHeaders[idx] === h);
+    INITIAL_STOCK_HEADERS.every((h, idx) =>
+      Array.isArray(h) ? h.includes(normalizedHeaders[idx]) : normalizedHeaders[idx] === h,
+    );
   const isInitialStockTable =
     Boolean(options && options.isInitialStock) ||
     isInitialStockByHeaders ||
