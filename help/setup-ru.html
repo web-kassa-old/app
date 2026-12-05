@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#121212">
+    <title>Установка кассового терминала Trade Control</title>
+    <style>
+        :root {
+            --bg-page: #121212;
+            --bg-card: #1c1c1e;
+            --bg-subcard: #242428;
+            --border-card: #2c2c30;
+            --border-img: #34343a;
+            --text-main: #f0f0f0;
+            --text-muted: #b8b8c0;
+            --accent-yellow: #f1c40f;
+            --accent-green: #2ecc71;
+            --accent-green-hover: #27ae60;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 16px;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .container {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 20px 14px 48px;
+        }
+
+        .hero {
+            background: linear-gradient(180deg, #212125 0%, var(--bg-card) 100%);
+            border: 1px solid var(--border-card);
+            border-radius: 18px;
+            padding: 24px 20px;
+            margin-bottom: 18px;
+        }
+
+        .brand-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background-color: rgba(241, 196, 15, 0.14);
+            border: 1px solid rgba(241, 196, 15, 0.35);
+            color: var(--accent-yellow);
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            margin-bottom: 14px;
+        }
+
+        h1 {
+            margin: 0 0 14px;
+            font-size: 24px;
+            line-height: 1.28;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        p {
+            margin: 0 0 12px;
+        }
+
+        p:last-child {
+            margin-bottom: 0;
+        }
+
+        .lead-note {
+            margin-top: 14px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background-color: rgba(46, 204, 113, 0.09);
+            border-left: 3px solid var(--accent-green);
+            color: var(--text-main);
+        }
+
+        .step-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 16px;
+            padding: 20px 18px;
+            margin-bottom: 16px;
+            transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .step-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .step-badge {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 34px;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 10px;
+            background-color: rgba(241, 196, 15, 0.16);
+            border: 1px solid rgba(241, 196, 15, 0.4);
+            color: var(--accent-yellow);
+            font-weight: 800;
+            font-size: 15px;
+        }
+
+        h2 {
+            margin: 3px 0 0;
+            font-size: 19px;
+            line-height: 1.35;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        h3 {
+            margin: 18px 0 10px;
+            font-size: 16px;
+            line-height: 1.4;
+            font-weight: 700;
+            color: var(--accent-yellow);
+        }
+
+        ul, ol {
+            margin: 10px 0 14px;
+            padding-left: 22px;
+        }
+
+        li {
+            margin-bottom: 10px;
+        }
+
+        li:last-child {
+            margin-bottom: 0;
+        }
+
+        ul ul {
+            margin-top: 8px;
+            margin-bottom: 4px;
+        }
+
+        strong {
+            color: #ffffff;
+        }
+
+        .screen-label {
+            display: inline-block;
+            margin: 14px 0 8px;
+            padding: 5px 12px;
+            border-radius: 8px;
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-card);
+            color: var(--accent-yellow);
+            font-weight: 600;
+            font-size: 15px;
+        }
+
+        .img-wrap {
+            margin: 12px 0 16px;
+            text-align: center;
+        }
+
+        .img-wrap:last-child {
+            margin-bottom: 0;
+        }
+
+        img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 10px;
+            border: 1px solid var(--border-img);
+            display: block;
+            margin: 0 auto;
+            background-color: #161618;
+        }
+
+        .img-portrait {
+            max-width: min(100%, 360px);
+        }
+
+        .folder-box {
+            margin: 12px 0 14px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background-color: #141416;
+            border: 1px solid rgba(241, 196, 15, 0.35);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 15px;
+            color: var(--accent-yellow);
+            word-break: break-word;
+        }
+
+        .code-inline {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 6px;
+            background-color: #26262b;
+            border: 1px solid #35353c;
+            color: #ffffff;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 14px;
+        }
+
+        .platform-block {
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-card);
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-top: 14px;
+        }
+
+        .platform-block h3 {
+            margin-top: 0;
+            color: var(--accent-green);
+        }
+
+        .callout-tip {
+            margin: 14px 0;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background-color: rgba(46, 204, 113, 0.1);
+            border: 1px solid rgba(46, 204, 113, 0.32);
+            color: var(--text-main);
+        }
+
+        .callout-warn {
+            margin: 16px 0 6px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background-color: rgba(241, 196, 15, 0.08);
+            border: 1px solid rgba(241, 196, 15, 0.35);
+        }
+
+        .callout-warn-title {
+            margin: 0 0 10px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--accent-yellow);
+        }
+
+        .cta-card {
+            background: linear-gradient(180deg, #1f2a22 0%, var(--bg-card) 100%);
+            border: 1px solid rgba(46, 204, 113, 0.45);
+            border-radius: 18px;
+            padding: 24px 18px;
+            margin-top: 22px;
+            text-align: center;
+        }
+
+        .cta-btn {
+            display: inline-block;
+            width: 100%;
+            max-width: 440px;
+            padding: 16px 22px;
+            border-radius: 12px;
+            background-color: var(--accent-green);
+            color: #0b1f12;
+            font-size: 17px;
+            font-weight: 800;
+            text-decoration: none;
+            text-align: center;
+            box-shadow: 0 6px 20px rgba(46, 204, 113, 0.25);
+            transition: background-color 0.2s ease, transform 0.15s ease;
+        }
+
+        .cta-btn:hover,
+        .cta-btn:focus-visible {
+            background-color: var(--accent-green-hover);
+            color: #ffffff;
+            outline: none;
+        }
+
+        .cta-btn:active {
+            transform: scale(0.98);
+        }
+
+        .cta-url {
+            margin-top: 12px;
+            font-size: 14px;
+            color: var(--text-muted);
+            word-break: break-all;
+        }
+
+        .cta-url a {
+            color: var(--accent-yellow);
+            text-decoration: underline;
+        }
+
+        .inline-link {
+            color: var(--accent-yellow);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        @media (min-width: 560px) {
+            .container {
+                padding: 32px 20px 64px;
+            }
+
+            .hero {
+                padding: 30px 28px;
+            }
+
+            h1 {
+                font-size: 28px;
+            }
+
+            .step-card {
+                padding: 26px 24px;
+            }
+
+            h2 {
+                font-size: 21px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="brand-pill">Trade Control · Инструкция (RU)</div>
+            <h1>📱 Установка кассового терминала Trade Control</h1>
+            <p>Привет! Ваш новый кассовый терминал готов к работе. Процесс установки займет всего пару минут.</p>
+            <p>Терминал Trade Control работает напрямую с вашей личной базой данных. Никто, кроме вас, не имеет доступа к вашим цифрам. Система абсолютно универсальна: интерфейс кассы отлично адаптируется под любые устройства. Вы можете комфортно работать как с экрана смартфона, так и с планшета или ПК.</p>
+            <div class="lead-note">
+                Перед запуском, пожалуйста, ознакомьтесь с шагами настройки, чтобы процесс прошел гладко.
+            </div>
+        </header>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Шаг 1. Предоставление доступа Google</h2>
+            </div>
+            <p>При первом запуске Google попросит подтвердить доступ Trade Control к вашему аккаунту. Это необходимо для первоначальной настройки системы и создания рабочих файлов на вашем Google Диске.</p>
+            <p>Поскольку терминал устанавливается индивидуально и не публикуется для массового использования, Google может показать дополнительный экран подтверждения о том, что приложение не проверено. Следуйте подсказкам на экране, чтобы завершить авторизацию и предоставить необходимые разрешения. После подтверждения автоматически откроется экран активации.</p>
+
+            <div class="screen-label">👉 Экран подтверждения Google</div>
+            <div class="img-wrap">
+                <img src="img/setup/step1_google_advanced.png" alt="Экран предупреждения Google: нажмите Advanced">
+            </div>
+            <div class="img-wrap">
+                <img src="img/setup/step1_google_proceed.png" alt="Экран предупреждения Google: переход к приложению">
+            </div>
+
+            <div class="screen-label">👉 Экран предоставления разрешений</div>
+            <div class="img-wrap">
+                <img src="img/setup/step1_google_perms.png" alt="Экран предоставления разрешений Google: Select all и Continue" loading="lazy">
+            </div>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Шаг 2. Активация Системы</h2>
+            </div>
+            <p>Сразу после подтверждения прав доступа перед вами откроется экран «Активация Системы». Здесь нужно сделать базовую настройку вашей торговой точки:</p>
+            <ul>
+                <li><strong>Язык и тема оформления:</strong> В правом верхнем углу вы можете выбрать светлую (Light) или темную тему, а также язык интерфейса (например, KZ или RU). Не переживайте, эти параметры можно будет легко изменить позже в настройках самого приложения.</li>
+                <li><strong>Название магазина:</strong> Введите название вашей торговой точки (оно будет отображаться в системе).</li>
+                <li>
+                    <strong>Тип лицензии:</strong> Выберите подходящий формат.
+                    <ul>
+                        <li><em>Тест (7 дней)</em> — ознакомительный период, в котором вам доступны все функции системы без ограничений на одну неделю.</li>
+                        <li><em>Полная версия</em> — бессрочный рабочий доступ к системе.</li>
+                    </ul>
+                </li>
+                <li>Нажмите синюю кнопку <strong>«Развернуть базу данных»</strong>. Процесс пройдет быстро.</li>
+            </ul>
+            <div class="img-wrap">
+                <img src="img/setup/step2_activation.png" alt="Экран Активация Системы" loading="lazy">
+            </div>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Шаг 3. Где хранятся ваши данные</h2>
+            </div>
+            <p>Когда вы нажмете кнопку активации, система автоматически создаст структуру рабочих папок прямо на вашем Google Диске:</p>
+            <div class="folder-box">POS_System_Data - [Название вашего магазина]</div>
+            <p>В этой папке будут лежать:</p>
+            <ol>
+                <li>таблица <span class="code-inline">[POS] [Название вашего магазина] - Trade Control</span> (ваша база данных), куда автоматически записываются все товары, цены и пробитые чеки. Вы можете открыть эту базу с любого устройства, чтобы посмотреть аналитику или массово отредактировать товары.</li>
+                <li>таблица <span class="code-inline">[POS] [Название вашего магазина] - Config</span> (ваш файл с личными настройками), где вы устанавливаете параметры вашего магазина (пин коды и логины для менеджеров и продавцов, коэффициенты логистики и тд). Этот файл хранит ваши конфиденциальные данные, никому не давайте к нему доступ.</li>
+                <li>4 папки для хранения фото товаров, накладных, резервных копий ваших рабочих таблиц.</li>
+            </ol>
+            <p>Вы можете открыть их в любой момент: просто зайдите в приложение <strong>Google Диск</strong> на телефоне или откройте сайт <a class="inline-link" href="https://drive.google.com" target="_blank" rel="noopener"><strong>drive.google.com</strong></a> в браузере компьютера (под тем же аккаунтом Google, через который вы активировали кассу).</p>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Шаг 4. Вывод кассы на рабочий экран (Телефон, Планшет, ПК)</h2>
+            </div>
+            <p>Как только активация завершится и касса откроется, выведите ее на главный экран устройства. Это позволит пользоваться терминалом как отдельным приложением.</p>
+
+            <div class="platform-block">
+                <h3>Если у вас iPhone или iPad (Safari):</h3>
+                <ol>
+                    <li>
+                        Нажмите на иконку <strong>«Поделиться»</strong> (квадрат со стрелочкой вверх) в самом низу экрана.
+                        <div class="img-wrap">
+                            <img src="img/setup/step4_ios_share.png" alt="Иконка Поделиться в браузере Safari" loading="lazy">
+                        </div>
+                    </li>
+                    <li>
+                        Выберите <strong>«На экран "Домой"»</strong> (Add to Home Screen).
+                        <div class="img-wrap">
+                            <img class="img-portrait" src="img/setup/step4_ios_homescreen.png" alt="Меню Safari: На экран Домой" loading="lazy">
+                        </div>
+                    </li>
+                    <li>Нажмите <strong>«Добавить»</strong>.</li>
+                </ol>
+            </div>
+
+            <div class="platform-block">
+                <h3>Если у вас Android (Chrome):</h3>
+                <ol>
+                    <li>Нажмите на <strong>три точки</strong> в правом верхнем углу.</li>
+                    <li>Выберите пункт <strong>«Добавить на главный экран»</strong> (Add to Home screen).</li>
+                    <li>Подтвердите установку.</li>
+                </ol>
+            </div>
+
+            <div class="platform-block">
+                <h3>Если вы за стационарным ПК (Chrome или Edge):</h3>
+                <ol>
+                    <li>В адресной строке браузера (где написана ссылка) справа появится специальный значок установки (монитор со стрелочкой вниз). Нажмите на него.</li>
+                    <li><em>Альтернативный путь:</em> Нажмите на три точки в правом верхнем углу браузера ➔ выберите «Сохранить и поделиться» (или «Приложения») ➔ «Установить страницу как приложение»</li>
+                    <li>На рабочем столе компьютера появится иконка кассы.</li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>Шаг 5. Запуск установки (Важные нюансы)</h2>
+            </div>
+            <p>Вы ознакомились со всеми шагами. Теперь можно приступать к установке!</p>
+
+            <div class="callout-tip">
+                💡 <strong>Не переживайте:</strong> <em>Когда вы нажмете на ссылку ниже, касса откроется в новом окне. Эта инструкция никуда не исчезнет — вы сможете спокойно переключаться между экранами телефона или вкладками браузера, чтобы подсматривать в следующие шаги.</em>
+            </div>
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">⚠️ Важные нюансы при клике:</div>
+                <ul>
+                    <li><strong>В каком браузере открывать:</strong> Установка пройдет успешно <strong>только</strong> в официальных браузерах — <strong>Google Chrome</strong> (для Android) или <strong>Safari</strong> (для iPhone/iPad). Если вы открыли эту инструкцию внутри мессенджера (WhatsApp, Telegram) или в нестандартном заводском браузере смартфона, <strong>скопируйте ссылку ниже и вручную вставьте её в адресную строку Chrome или Safari</strong>.</li>
+                    <li>
+                        <strong>Для Android (Планшеты и Телефоны):</strong> Если после нажатия на ссылку появится черный экран с предупреждением (<em>Continue to external site</em>), нажмите <strong>click here</strong>:
+                        <div class="img-wrap">
+                            <img src="img/setup/step5_android_external.png" alt="Чёрный экран Continue to external site: нажмите click here" loading="lazy">
+                        </div>
+                    </li>
+                    <li>
+                        <strong>Для iPhone/iPad (⚠️ Критически важно):</strong> Если страница открылась, и в правом нижнем углу экрана есть <strong>значок компаса</strong>, обязательно нажмите на него! Это откроет кассу в полноценном браузере Safari. Иначе авторизация не сработает.
+                        <div class="img-wrap">
+                            <img class="img-portrait" src="img/setup/step5_ios_compass.png" alt="Экран iPhone: нажмите на значок компаса в правом нижнем углу" loading="lazy">
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="cta-card">
+            <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Перейти к установке Trade Control</a>
+            <p class="cta-url">Ссылка для копирования в Chrome / Safari: <a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
+        </section>
+    </main>
+</body>
+</html>
