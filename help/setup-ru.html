@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#121212">
     <title>Установка кассового терминала Trade Control</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
     <style>
         :root {
             --bg-page: #121212;
@@ -13,7 +14,7 @@
             --bg-subcard: #242428;
             --border-card: #2c2c30;
             --border-img: #34343a;
-            --text-main: #f0f0f0;
+            --text-main: #d4d4d8;
             --text-muted: #b8b8c0;
             --accent-yellow: #f1c40f;
             --accent-green: #2ecc71;
@@ -53,6 +54,15 @@
             margin-bottom: 18px;
         }
 
+        .hero-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
         .brand-pill {
             display: inline-flex;
             align-items: center;
@@ -66,7 +76,43 @@
             font-weight: 700;
             letter-spacing: 0.04em;
             text-transform: uppercase;
-            margin-bottom: 14px;
+        }
+
+        .lang-switch {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background-color: #161618;
+            border: 1px solid var(--border-card);
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
+
+        .lang-active {
+            color: var(--accent-yellow);
+            padding: 1px 4px;
+        }
+
+        .lang-sep {
+            color: #55555e;
+            user-select: none;
+        }
+
+        .lang-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 1px 4px;
+            transition: color 0.15s ease;
+        }
+
+        .lang-link:hover,
+        .lang-link:focus-visible {
+            color: #ffffff;
+            outline: none;
         }
 
         h1 {
@@ -160,8 +206,18 @@
             margin-bottom: 4px;
         }
 
-        strong {
-            color: #ffffff;
+        p strong,
+        p b,
+        li strong,
+        li b,
+        .lead-note strong,
+        .lead-note b,
+        .callout-tip strong,
+        .callout-tip b,
+        .callout-warn strong,
+        .callout-warn b {
+            color: #7dd3fc;
+            font-weight: 600;
         }
 
         .screen-label {
@@ -317,6 +373,30 @@
             text-underline-offset: 3px;
         }
 
+        .inline-link strong,
+        .inline-link b {
+            color: inherit;
+            font-weight: 600;
+        }
+
+        @media (max-width: 440px) {
+            .hero-top {
+                gap: 8px;
+            }
+
+            .brand-pill {
+                font-size: 11px;
+                padding: 4px 9px;
+                letter-spacing: 0.02em;
+            }
+
+            .lang-switch {
+                font-size: 12px;
+                padding: 4px 8px;
+                gap: 4px;
+            }
+        }
+
         @media (min-width: 560px) {
             .container {
                 padding: 32px 20px 64px;
@@ -343,7 +423,14 @@
 <body>
     <main class="container">
         <header class="hero">
-            <div class="brand-pill">Trade Control · Инструкция (RU)</div>
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Инструкция (RU)</div>
+                <nav class="lang-switch" aria-label="Выбор языка">
+                    <span class="lang-active" aria-current="page">RU</span>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <a class="lang-link" href="./setup-kz.html">KZ</a>
+                </nav>
+            </div>
             <h1>📱 Установка кассового терминала Trade Control</h1>
             <p>Привет! Ваш новый кассовый терминал готов к работе. Процесс установки займет всего пару минут.</p>
             <p>Терминал Trade Control работает напрямую с вашей личной базой данных. Никто, кроме вас, не имеет доступа к вашим цифрам. Система абсолютно универсальна: интерфейс кассы отлично адаптируется под любые устройства. Вы можете комфортно работать как с экрана смартфона, так и с планшета или ПК.</p>

@@ -14,7 +14,7 @@
             --bg-subcard: #242428;
             --border-card: #2c2c30;
             --border-img: #34343a;
-            --text-main: #f0f0f0;
+            --text-main: #d4d4d8;
             --text-muted: #b8b8c0;
             --accent-yellow: #f1c40f;
             --accent-green: #2ecc71;
@@ -79,6 +79,7 @@
         }
 
         .lang-switch {
+            flex-shrink: 0;
             display: inline-flex;
             align-items: center;
             gap: 6px;
@@ -205,8 +206,18 @@
             margin-bottom: 4px;
         }
 
-        strong {
-            color: #ffffff;
+        p strong,
+        p b,
+        li strong,
+        li b,
+        .lead-note strong,
+        .lead-note b,
+        .callout-tip strong,
+        .callout-tip b,
+        .callout-warn strong,
+        .callout-warn b {
+            color: #7dd3fc;
+            font-weight: 600;
         }
 
         .screen-label {
@@ -360,6 +371,30 @@
             color: var(--accent-yellow);
             text-decoration: underline;
             text-underline-offset: 3px;
+        }
+
+        .inline-link strong,
+        .inline-link b {
+            color: inherit;
+            font-weight: 600;
+        }
+
+        @media (max-width: 440px) {
+            .hero-top {
+                gap: 8px;
+            }
+
+            .brand-pill {
+                font-size: 11px;
+                padding: 4px 9px;
+                letter-spacing: 0.02em;
+            }
+
+            .lang-switch {
+                font-size: 12px;
+                padding: 4px 8px;
+                gap: 4px;
+            }
         }
 
         @media (min-width: 560px) {
