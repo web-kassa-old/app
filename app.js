@@ -736,6 +736,9 @@ let blockUntil = parseInt(localStorage.getItem("pos_block")) || 0;
 let invoiceSynonyms = {};
 let currentCategory = "all";
 window.isPosDataLoading = false;
+window._isFullSyncInFlight = false;
+window._pendingFullSyncAfterLoad = false;
+window._syncSpinStopTimer = null;
 
 function normalizeCategory(cat) {
   const trimmed = String(cat === null || cat === undefined ? "" : cat).trim();
@@ -2144,6 +2147,7 @@ function showSyncNotice(icon, textKey, detailText = "") {
 async function load(isFullSync = false, options = {}) {
   if (window.isPosDataLoading) return;
   window.isPosDataLoading = true;
+  window._isFullSyncInFlight = Boolean(isFullSync);
   const silentErrors = Boolean(options && options.silentErrors);
 
   try {
@@ -2472,7 +2476,43 @@ async function load(isFullSync = false, options = {}) {
     }
   } finally {
     window.isPosDataLoading = false;
+    window._isFullSyncInFlight = false;
+    if (window._pendingFullSyncAfterLoad) {
+      window._pendingFullSyncAfterLoad = false;
+      setTimeout(() => refreshPosData(false, true), 0);
+    } else {
+      const syncBtn = document.getElementById("btn-sync-data");
+      if (syncBtn && syncBtn.classList.contains("sync-spin")) {
+        stopSyncSpinner_(600);
+      }
+    }
   }
+}
+
+function startSyncSpinner_() {
+  if (window._syncSpinStopTimer) {
+    clearTimeout(window._syncSpinStopTimer);
+    window._syncSpinStopTimer = null;
+  }
+  const btn = document.getElementById("btn-sync-data");
+  if (btn) {
+    btn.classList.add("sync-spin");
+  }
+}
+
+function stopSyncSpinner_(delayMs = 600) {
+  if (window._syncSpinStopTimer) {
+    clearTimeout(window._syncSpinStopTimer);
+    window._syncSpinStopTimer = null;
+  }
+  window._syncSpinStopTimer = setTimeout(() => {
+    window._syncSpinStopTimer = null;
+    if (window.isPosDataLoading) return;
+    const btn = document.getElementById("btn-sync-data");
+    if (btn) {
+      btn.classList.remove("sync-spin");
+    }
+  }, delayMs);
 }
 
 async function refreshPosData(isSilent = false, isFullSync = false, options = {}) {
@@ -2501,13 +2541,17 @@ async function refreshPosData(isSilent = false, isFullSync = false, options = {}
 
   // Страховка: не запускаем дублирующий параллельный запрос синхронизации
   if (window.isPosDataLoading) {
+    if (showSpinner) {
+      startSyncSpinner_();
+    }
+    if (isFullSync && !window._isFullSyncInFlight) {
+      window._pendingFullSyncAfterLoad = true;
+    }
     return;
   }
 
-  const btn = document.getElementById("btn-sync-data");
-
-  if (showSpinner && btn) {
-    btn.classList.add("sync-spin");
+  if (showSpinner) {
+    startSyncSpinner_();
   }
 
   try {
@@ -2520,10 +2564,8 @@ async function refreshPosData(isSilent = false, isFullSync = false, options = {}
       console.warn("Тихая фоновая синхронизация не удалась:", err);
     }
   } finally {
-    if (showSpinner && btn) {
-      setTimeout(() => {
-        btn.classList.remove("sync-spin");
-      }, 600);
+    if (showSpinner && !window._pendingFullSyncAfterLoad) {
+      stopSyncSpinner_(600);
     }
   }
 }
@@ -8252,7 +8294,11 @@ window.generateExportFile = async function (target = "local") {
       window.kaspiExportItems = [];
       window.kaspiExportRowIndexes = [];
 
-      if (typeof load === "function") load();
+      if (typeof refreshPosData === "function") {
+        refreshPosData(true, false, { showSpinner: true });
+      } else if (typeof load === "function") {
+        load();
+      }
 
       if (typeof window.openExportModal === "function") {
         await window.openExportModal({ tab: prevTab, keepFilter: true });

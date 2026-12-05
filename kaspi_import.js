@@ -9003,7 +9003,11 @@ async function sendInvoiceToBackend() {
     }
 
     toggleIncomeModule();
-    if (typeof load === "function") load();
+    if (typeof window.refreshPosData === "function") {
+      window.refreshPosData(true, false, { showSpinner: true });
+    } else if (typeof load === "function") {
+      load();
+    }
   }, 800);
 
   if (btn) {
@@ -12510,7 +12514,7 @@ window.checkMapperReadiness = function () {
     if (st.didMutateCatalog) {
       st.didMutateCatalog = false;
       if (typeof window.refreshPosData === "function") {
-        window.refreshPosData(true, false);
+        window.refreshPosData(true, false, { showSpinner: true });
       } else if (typeof window.load === "function") {
         window.load(false);
       }
