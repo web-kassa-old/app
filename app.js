@@ -7269,78 +7269,15 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 // ===================================================================
-// Глобальные переменные для таймера кнопки обновления
-let syncPressTimer;
-let isSyncLongPress = false;
-
-// 1. Отключаем меню браузера при долгом нажатии (прямой + делегированный перехват)
-const syncBtnElForContext = document.getElementById("btn-sync-data");
-if (syncBtnElForContext) {
-  syncBtnElForContext.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-  });
-}
-document.addEventListener("contextmenu", (e) => {
-  if (e.target.closest("#btn-sync-data")) {
-    e.preventDefault();
-  }
-});
-
-// 2. Начало нажатия
-document.addEventListener("pointerdown", (e) => {
+// Кнопка ручной синхронизации (#btn-sync-data): полная синхронизация по обычному клику
+document.addEventListener("click", (e) => {
   const syncBtn = e.target.closest("#btn-sync-data");
   if (!syncBtn) return;
 
-  if (e.pointerType === "mouse" && e.button !== 0) return;
-
-  isSyncLongPress = false;
-  syncBtn.style.opacity = "0.5";
-
-  syncPressTimer = setTimeout(() => {
-    isSyncLongPress = true;
-    console.log("Экстренная ПОЛНАЯ загрузка базы...");
-
-    // === ВИЗУАЛЬНЫЙ ЭФФЕКТ: ВСПЫШКА ===
-    const flash = document.createElement("div");
-    flash.style.position = "fixed";
-    flash.style.top = "0";
-    flash.style.left = "0";
-    flash.style.width = "100vw";
-    flash.style.height = "100vh";
-    flash.style.backgroundColor = "rgba(255, 0, 0, 0.4)";
-    flash.style.zIndex = "999999";
-    flash.style.pointerEvents = "none";
-    flash.style.transition = "opacity 0.4s ease-out";
-    document.body.appendChild(flash);
-
-    setTimeout(() => {
-      flash.style.opacity = "0";
-      setTimeout(() => flash.remove(), 400);
-    }, 100);
-
-    if (typeof refreshPosData === "function") refreshPosData(false, true);
-  }, 1500);
-});
-
-// 3. Отпускание или отмена нажатия
-const endSyncPress = (e) => {
-  const syncBtn = e.target.closest("#btn-sync-data");
-  if (!syncBtn) return;
-
-  syncBtn.style.opacity = "1";
-  clearTimeout(syncPressTimer);
-
-  // Если это событие pointerup и не было долгого нажатия — запускаем быструю синхронизацию
-  if (e.type === "pointerup" && !isSyncLongPress) {
-    console.log("Быстрая ДЕЛЬТА-синхронизация...");
-    if (typeof refreshPosData === "function") refreshPosData(false, false);
+  if (typeof refreshPosData === "function") {
+    refreshPosData(false, true);
   }
-};
-
-document.addEventListener("pointerup", endSyncPress);
-document.addEventListener("pointerout", endSyncPress);
-document.addEventListener("pointercancel", endSyncPress);
+});
 
 // === ХЕЛПЕРЫ МУЛЬТИ-КАБИНЕТНОГО KASPI_SKU (СОВМЕСТИМОСТЬ С ЭТАПОМ 3А) ===
 window.parseKaspiSkuCell = function (rawValue) {
