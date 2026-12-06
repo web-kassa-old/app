@@ -1679,24 +1679,25 @@
         id="incomeModalCard"
         class="income-modal-card"
       >
-        <button
-          onclick="toggleIncomeModule()"
-          class="income-modal-close-btn"
-          style="
-            position: absolute;
-            right: 14px;
-            top: 14px;
-            background: transparent;
-            border: none;
-            color: var(--accent-red);
-            font-size: 20px;
-            cursor: pointer;
-            font-weight: bold;
-            z-index: 2;
-          "
-        >
-          ✕
-        </button>
+        <div class="income-modal-header-actions">
+          <button
+            type="button"
+            id="incomeHelpBtn"
+            class="ctx-help-trigger"
+            onclick="openContextHelp('income')"
+            aria-label="?"
+          >
+            ?
+          </button>
+          <button
+            type="button"
+            onclick="toggleIncomeModule()"
+            class="income-modal-close-btn"
+            aria-label="✕"
+          >
+            ✕
+          </button>
+        </div>
 
         <h3 class="income-modal-title">
           <span id="incomeModalTitleIcon">📦</span>

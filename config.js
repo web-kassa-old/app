@@ -1,6 +1,6 @@
 // Файл глобальных настроек (config.js)
 
-const APP_VERSION = "5.5.04"; // Меняйте версию только здесь
+const APP_VERSION = "6.0.20"; // Меняйте версию только здесь
 
 // 1. Ссылки на роутер и шлюз (единые для всех арендаторов)
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyOp6fzexVQwUHVNmL50hF62pz20TW9nNoTL1SKyBEVGb095SVh_h6kNdyOIaMdroyW/exec"; 
@@ -16,10 +16,14 @@ const TEMPLATE_CONFIG_URL = "https://docs.google.com/spreadsheets/d/18J1wePHlRtq
 const ADMIN_EMAIL = "muratanel7@gmail.com"; 
 
 // === 4. СПРАВОЧНЫЕ МАТЕРИАЛЫ ===
-// Ссылки на руководство пользователя POS
+// Базовый URL контекстной справки и расширяемый словарь ссылок
+const HELP_BASE_URL = "https://tc-hub.cc/help/";
 const HELP_LINKS = {
+  // Ссылки на общее руководство пользователя POS (используются в Настройках)
   ru: "https://dot-leaf-a35.notion.site/POS-39d1cf6d5f4f8038841fe8104985d573?source=copy_link",
-  kz: "https://dot-leaf-a35.notion.site/POS-39e1cf6d5f4f80aea32ee33e3f31bd03?source=copy_link"
+  kz: "https://dot-leaf-a35.notion.site/POS-39e1cf6d5f4f80aea32ee33e3f31bd03?source=copy_link",
+  // Контекстная справка по разделам
+  income: { ru: "income-ru.html", kz: "income-kz.html" }
 };
 
 // Динамически берем ключ из памяти телефона (он сохраняется туда после логина через Google)

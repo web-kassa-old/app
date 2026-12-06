@@ -8587,6 +8587,148 @@ window.showImportHelp = function () {
   }
 };
 
+// === УНИВЕРСАЛЬНАЯ КОНТЕКСТНАЯ СПРАВКА (?) ===
+window.openContextHelp = function (sectionKey) {
+  const key = String(sectionKey || "").trim();
+  if (!key) return;
+
+  const existing = document.getElementById("context-help-modal");
+  if (existing) existing.remove();
+  if (window._ctxHelpEscHandler) {
+    document.removeEventListener("keydown", window._ctxHelpEscHandler);
+    window._ctxHelpEscHandler = null;
+  }
+
+  const rawLang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const lang = rawLang === "kz" ? "kz" : "ru";
+
+  const dict =
+    typeof translations !== "undefined" && translations
+      ? translations[lang] || translations.ru || {}
+      : {};
+  const fallbackDict =
+    typeof translations !== "undefined" && translations && translations.ru
+      ? translations.ru
+      : {};
+
+  const titleText =
+    dict[`help_${key}_title`] || fallbackDict[`help_${key}_title`] || "";
+  const bodyHtml =
+    dict[`help_${key}_body`] || fallbackDict[`help_${key}_body`] || "";
+  const guideLabel =
+    dict.help_open_full_guide || fallbackDict.help_open_full_guide || "";
+  const closeLabel = dict.help_close || fallbackDict.help_close || "";
+
+  const sectionEntry =
+    typeof HELP_LINKS !== "undefined" &&
+    HELP_LINKS &&
+    typeof HELP_LINKS[key] === "object" &&
+    HELP_LINKS[key] !== null
+      ? HELP_LINKS[key]
+      : null;
+  const fileSlug = sectionEntry ? sectionEntry[lang] || sectionEntry.ru || "" : "";
+  const baseUrl =
+    typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
+      ? String(HELP_BASE_URL)
+      : "";
+  const appVer =
+    typeof APP_VERSION !== "undefined" && APP_VERSION
+      ? String(APP_VERSION)
+      : "";
+  const fullGuideUrl = fileSlug
+    ? baseUrl + fileSlug + (appVer ? "?v=" + encodeURIComponent(appVer) : "")
+    : "";
+
+  const overlay = document.createElement("div");
+  overlay.id = "context-help-modal";
+  overlay.className = "ctx-help-overlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+
+  const card = document.createElement("div");
+  card.className = "ctx-help-card";
+
+  const closeModal = () => {
+    overlay.remove();
+    if (window._ctxHelpEscHandler) {
+      document.removeEventListener("keydown", window._ctxHelpEscHandler);
+      window._ctxHelpEscHandler = null;
+    }
+  };
+
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) closeModal();
+  });
+
+  window._ctxHelpEscHandler = (e) => {
+    if (e.key === "Escape") closeModal();
+  };
+  document.addEventListener("keydown", window._ctxHelpEscHandler);
+
+  const header = document.createElement("div");
+  header.className = "ctx-help-header";
+
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "ctx-help-title-wrap";
+
+  const badge = document.createElement("span");
+  badge.className = "ctx-help-badge";
+  badge.setAttribute("aria-hidden", "true");
+  badge.textContent = "?";
+
+  const titleEl = document.createElement("h3");
+  titleEl.className = "ctx-help-title";
+  titleEl.textContent = titleText;
+
+  titleWrap.appendChild(badge);
+  titleWrap.appendChild(titleEl);
+
+  const closeXBtn = document.createElement("button");
+  closeXBtn.type = "button";
+  closeXBtn.className = "ctx-help-x";
+  closeXBtn.setAttribute("aria-label", closeLabel || "Close");
+  closeXBtn.textContent = "✕";
+  closeXBtn.addEventListener("click", closeModal);
+
+  header.appendChild(titleWrap);
+  header.appendChild(closeXBtn);
+
+  const bodyEl = document.createElement("div");
+  bodyEl.className = "ctx-help-body";
+  bodyEl.innerHTML = bodyHtml;
+
+  const actions = document.createElement("div");
+  actions.className = "ctx-help-actions";
+
+  if (fullGuideUrl) {
+    const guideLink = document.createElement("a");
+    guideLink.className = "ctx-help-btn ctx-help-btn--guide";
+    guideLink.href = fullGuideUrl;
+    guideLink.target = "_blank";
+    guideLink.rel = "noopener";
+    guideLink.textContent = guideLabel;
+    actions.appendChild(guideLink);
+  }
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "ctx-help-btn ctx-help-btn--close";
+  closeBtn.textContent = closeLabel;
+  closeBtn.addEventListener("click", closeModal);
+  actions.appendChild(closeBtn);
+
+  card.appendChild(header);
+  card.appendChild(bodyEl);
+  card.appendChild(actions);
+  overlay.appendChild(card);
+
+  document.body.appendChild(overlay);
+};
+
 // --- ФАЙЛ app.js (КЛИЕНТСКАЯ ЧАСТЬ) ---
 
 // Функция запроса списка шаблонов
