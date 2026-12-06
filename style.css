@@ -4618,10 +4618,10 @@ button,
 .ctx-help-x {
     width: 32px;
     height: 32px;
-    border-radius: 8px;
-    border: 1px solid var(--border-light);
-    background: var(--bg-panel);
-    color: var(--text-muted);
+    border-radius: 6px;
+    border: 1px solid var(--accent-red);
+    background: var(--bg-danger-dim);
+    color: var(--accent-red);
     font-size: 16px;
     font-weight: 700;
     line-height: 1;
@@ -4631,11 +4631,14 @@ button,
     cursor: pointer;
     flex-shrink: 0;
     padding: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
 }
 
+.ctx-help-x:hover,
 .ctx-help-x:active {
-    background: var(--bg-hover);
-    color: var(--text-main);
+    background: var(--accent-red);
+    color: #ffffff;
 }
 
 .ctx-help-body {
