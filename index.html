@@ -284,25 +284,49 @@
             placeholder="ПОИСК..."
             oninput="handleSearchInput()"
           />
-          <span
+          <button
+            type="button"
             id="clear-search"
+            class="s-clear-btn"
             onclick="clearSearch()"
-            style="
-              position: absolute;
-              right: 10px;
-              top: 50%;
-              transform: translateY(-50%);
-              color: var(--text-muted);
-              font-size: 16px;
-              cursor: pointer;
-              display: none;
-              padding: 5px;
-              height: 100%;
-              align-items: center;
-              justify-content: center;
-            "
-            >✕</span
+            data-i18n-aria="search_clear_btn"
+            data-i18n-title="search_clear_btn"
+            aria-label="Очистить поиск"
+            title="Очистить поиск"
           >
+            ✕
+          </button>
+          <button
+            type="button"
+            id="btn-pos-scan"
+            class="s-scan-btn"
+            onclick="window.startPosSearchScanner()"
+            data-i18n-aria="scan_barcode_btn"
+            data-i18n-title="scan_barcode_btn"
+            aria-label="Сканировать штрихкод"
+            title="Сканировать штрихкод"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+              <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+              <line x1="7" y1="8" x2="7" y2="16" />
+              <line x1="11" y1="8" x2="11" y2="16" />
+              <line x1="14" y1="8" x2="14" y2="16" />
+              <line x1="17" y1="8" x2="17" y2="16" />
+            </svg>
+          </button>
         </div>
 
         <button
@@ -4238,6 +4262,54 @@
     </div>
 
     <div id="smartMapperContainer"></div>
+
+    <!-- МОДАЛКА ВИДЕОСКАНЕРА ШТРИХКОДОВ ДЛЯ ПОИСКА НА КАССЕ -->
+    <div
+      id="pos-scanner-modal"
+      class="pos-scanner-overlay"
+      role="dialog"
+      aria-modal="true"
+      style="display: none"
+      onclick="if (event.target === this) window.stopPosSearchScanner();"
+    >
+      <div class="pos-scanner-card">
+        <div class="pos-scanner-header">
+          <span
+            class="pos-scanner-title"
+            data-i18n="scanner_modal_title"
+            >Сканер штрихкодов</span
+          >
+          <button
+            type="button"
+            class="pos-scanner-close"
+            onclick="window.stopPosSearchScanner()"
+            data-i18n-aria="btn_close"
+            data-i18n-title="btn_close"
+            aria-label="ЗАКРЫТЬ"
+            title="ЗАКРЫТЬ"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="pos-scanner-viewport">
+          <div id="pos-video-target" class="pos-scanner-target"></div>
+          <div class="pos-scanner-laser" aria-hidden="true"></div>
+        </div>
+        <div class="pos-scanner-footer">
+          <span class="pos-scanner-hint" data-i18n="scanner_hint"
+            >Наведите камеру на штрихкод</span
+          >
+          <button
+            type="button"
+            class="pos-scanner-cancel"
+            onclick="window.stopPosSearchScanner()"
+            data-i18n="btn_close"
+          >
+            ЗАКРЫТЬ
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Внешние библиотеки оставляем как есть -->
     <script

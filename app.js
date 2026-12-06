@@ -1120,7 +1120,7 @@ window.openQuickEditModal = function (id) {
                     <!-- Кнопка открытия прихода -->
                     <button type="button" id="btn-open-receive" data-i18n="qe_btn_open_receive" style="flex: 1; padding: 12px; border: none; background: #ff9800; color: #fff; border-radius: 4px; font-weight: bold; font-size: 16px; cursor: pointer;">${t("qe_btn_open_receive")}</button>
                     
-                    <button type="button" onclick="document.getElementById('quickEditModal').remove()" style="flex: 1; padding: 10px; border: none; background: #c62828; color: #fff; border-radius: 4px; font-weight: bold; font-size: 16px; cursor: pointer;">✖</button>
+                    <button type="button" onclick="if (typeof window.stopQuaggaScanner === 'function') window.stopQuaggaScanner(); document.getElementById('quickEditModal').remove()" style="flex: 1; padding: 10px; border: none; background: #c62828; color: #fff; border-radius: 4px; font-weight: bold; font-size: 16px; cursor: pointer;">✖</button>
                 </div>
             </div>
         </div>
@@ -1222,21 +1222,161 @@ window.cancelNewCategory = function () {
 };
 
 // ==========================================
-// ИСПРАВЛЕННЫЙ ВИДЕО-СКАНЕР QUAGGA2
+// ЕДИНЫЙ ВИДЕО-СКАНЕР QUAGGA2 (POS / Quick Edit / Новый товар)
 // ==========================================
+let quaggaScanCount = 0;
+let lastScannedCode = "";
+let activeQuaggaSession = null;
+let quaggaSessionSeq = 0;
 
-window.startQuaggaScanner = function () {
-  const container = document.getElementById("quagga-scanner-container");
-  const target = document.getElementById("quagga-video-target");
+function getScannerTr(key, fallback) {
+  const lang =
+    (typeof currentLang !== "undefined" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  if (
+    typeof translations !== "undefined" &&
+    translations &&
+    translations[lang] &&
+    translations[lang][key]
+  ) {
+    return translations[lang][key];
+  }
+  if (
+    typeof translations !== "undefined" &&
+    translations &&
+    translations.ru &&
+    translations.ru[key]
+  ) {
+    return translations.ru[key];
+  }
+  return fallback || "";
+}
 
-  if (!container || !target) return;
+window.handleQuaggaDetection = function (result) {
+  if (!activeQuaggaSession) return;
+  if (!result || !result.codeResult || !result.codeResult.code) return;
+  const code = String(result.codeResult.code).trim();
+  if (code.length < 3) return;
 
-  if (container.style.display === "block") {
-    window.stopQuaggaScanner();
+  // Ждем 3 одинаковых подтверждения подряд для защиты от ложных срабатываний
+  if (code === lastScannedCode) {
+    quaggaScanCount++;
+  } else {
+    quaggaScanCount = 1;
+    lastScannedCode = code;
+  }
+
+  if (quaggaScanCount >= 3) {
+    const onDetectedCb = activeQuaggaSession.onDetected;
+    window.stopSharedQuaggaScanner();
+    if (typeof onDetectedCb === "function") {
+      onDetectedCb(code);
+    }
+  }
+};
+
+window.stopSharedQuaggaScanner = function (expectedContainerId) {
+  const session = activeQuaggaSession;
+  if (
+    expectedContainerId &&
+    session &&
+    session.containerId !== expectedContainerId
+  ) {
+    const fallbackContainer = document.getElementById(expectedContainerId);
+    if (fallbackContainer) fallbackContainer.style.display = "none";
     return;
   }
 
-  container.style.display = "block";
+  quaggaSessionSeq++;
+  activeQuaggaSession = null;
+
+  if (session && session.escHandler) {
+    document.removeEventListener("keydown", session.escHandler);
+  }
+
+  try {
+    if (typeof Quagga !== "undefined") {
+      Quagga.offDetected(window.handleQuaggaDetection);
+      Quagga.stop();
+    }
+  } catch (e) {}
+
+  const targetEl =
+    (session && session.targetId && document.getElementById(session.targetId)) ||
+    null;
+  if (targetEl) {
+    try {
+      const videoEl = targetEl.querySelector("video");
+      if (videoEl && videoEl.srcObject && typeof videoEl.srcObject.getTracks === "function") {
+        videoEl.srcObject.getTracks().forEach((track) => track.stop());
+        videoEl.srcObject = null;
+      }
+    } catch (e) {}
+    targetEl.innerHTML = "";
+  }
+
+  const containerEl =
+    (session &&
+      session.containerId &&
+      document.getElementById(session.containerId)) ||
+    (expectedContainerId && document.getElementById(expectedContainerId)) ||
+    null;
+  if (containerEl) {
+    containerEl.style.display = "none";
+  }
+
+  quaggaScanCount = 0;
+  lastScannedCode = "";
+};
+
+window.startSharedQuaggaScanner = function (options) {
+  const opts = options || {};
+  const container = document.getElementById(opts.containerId);
+  const target = document.getElementById(opts.targetId);
+
+  if (!container || !target) return;
+
+  // Повторное нажатие на ту же кнопку закрывает активный сканер
+  if (activeQuaggaSession && activeQuaggaSession.containerId === opts.containerId) {
+    window.stopSharedQuaggaScanner();
+    return;
+  }
+
+  if (typeof Quagga === "undefined") {
+    alert(getScannerTr("scanner_not_loaded", "Модуль сканера не загружен"));
+    return;
+  }
+
+  // Гарантированно закрываем любую другую активную сессию камеры
+  if (activeQuaggaSession) {
+    window.stopSharedQuaggaScanner();
+  }
+
+  const sessionId = ++quaggaSessionSeq;
+  const displayMode = opts.displayMode || "block";
+
+  let escHandler = null;
+  if (opts.closeOnEsc) {
+    escHandler = function (e) {
+      if (e.key === "Escape") {
+        window.stopSharedQuaggaScanner();
+      }
+    };
+    document.addEventListener("keydown", escHandler);
+  }
+
+  activeQuaggaSession = {
+    id: sessionId,
+    containerId: opts.containerId,
+    targetId: opts.targetId,
+    onDetected: opts.onDetected,
+    escHandler: escHandler,
+  };
+
+  quaggaScanCount = 0;
+  lastScannedCode = "";
+  container.style.display = displayMode;
 
   Quagga.init(
     {
@@ -1254,7 +1394,6 @@ window.startQuaggaScanner = function () {
         patchSize: "medium",
         halfSample: true,
         area: {
-          // Перенесли сюда
           top: "40%",
           bottom: "40%",
           left: "0%",
@@ -1265,7 +1404,7 @@ window.startQuaggaScanner = function () {
         ? Math.min(navigator.hardwareConcurrency, 4)
         : 2,
       decoder: {
-        // Возвращаем все основные кассовые форматы
+        // Все основные кассовые форматы
         readers: [
           "ean_reader",
           "ean_8_reader",
@@ -1277,10 +1416,21 @@ window.startQuaggaScanner = function () {
       locate: true,
     },
     function (err) {
+      // Если пользователь успел закрыть сканер до завершения инициализации
+      if (!activeQuaggaSession || activeQuaggaSession.id !== sessionId) {
+        try {
+          Quagga.stop();
+        } catch (e) {}
+        return;
+      }
+
       if (err) {
         console.error("Ошибка Quagga:", err);
-        alert("Ошибка доступа к камере: " + err.message);
-        window.stopQuaggaScanner();
+        alert(
+          getScannerTr("scanner_camera_err", "Ошибка доступа к камере: ") +
+            (err.message || err),
+        );
+        window.stopSharedQuaggaScanner();
         return;
       }
 
@@ -1292,53 +1442,90 @@ window.startQuaggaScanner = function () {
         videoEl.setAttribute("playsinline", "true");
       }
 
+      Quagga.offDetected(window.handleQuaggaDetection);
+      Quagga.onDetected(window.handleQuaggaDetection);
       Quagga.start();
     },
   );
-
-  Quagga.onDetected(window.handleQuaggaDetection);
 };
 
-// === ОЧИЩЕННЫЙ ВИДЕО-СКАНЕР QUAGGA2 ===
-let quaggaScanCount = 0;
-let lastScannedCode = "";
-
-window.handleQuaggaDetection = function (result) {
-  if (!result || !result.codeResult || !result.codeResult.code) return;
-  const code = result.codeResult.code;
-
-  // Ждем 3 одинаковых подтверждения подряд для защиты от ложных срабатываний
-  if (code === lastScannedCode) {
-    quaggaScanCount++;
-  } else {
-    quaggaScanCount = 1;
-    lastScannedCode = code;
-  }
-
-  if (quaggaScanCount >= 3) {
-    const barcodeInput = document.getElementById("qe-barcode");
-    if (barcodeInput) {
-      barcodeInput.value = code;
-      window.stopQuaggaScanner();
-      barcodeInput.blur();
-    }
-  }
+// Обертка для Quick Edit
+window.startQuaggaScanner = function () {
+  window.startSharedQuaggaScanner({
+    containerId: "quagga-scanner-container",
+    targetId: "quagga-video-target",
+    displayMode: "block",
+    onDetected: function (code) {
+      const barcodeInput = document.getElementById("qe-barcode");
+      if (barcodeInput) {
+        barcodeInput.value = code;
+        barcodeInput.blur();
+      }
+    },
+  });
 };
 
 window.stopQuaggaScanner = function () {
-  const container = document.getElementById("quagga-scanner-container");
-  const target = document.getElementById("quagga-video-target");
+  window.stopSharedQuaggaScanner("quagga-scanner-container");
+};
 
-  try {
-    Quagga.stop();
-    Quagga.offDetected(window.handleQuaggaDetection);
-  } catch (e) {}
+// Обертка для поиска на главном экране кассы (#sb)
+window.startPosSearchScanner = function () {
+  const sb = document.getElementById("sb");
+  if (sb) sb.blur();
 
-  if (target) target.innerHTML = "";
-  if (container) container.style.display = "none";
+  window.startSharedQuaggaScanner({
+    containerId: "pos-scanner-modal",
+    targetId: "pos-video-target",
+    displayMode: "flex",
+    closeOnEsc: true,
+    onDetected: function (code) {
+      const cleanCode = String(code || "").trim();
+      const searchInput = document.getElementById("sb");
+      if (!searchInput) return;
 
-  quaggaScanCount = 0;
-  lastScannedCode = "";
+      if (navigator.vibrate) {
+        navigator.vibrate(40);
+      }
+
+      // Если выбрана конкретная категория, а отсканированный товар в другой — переключаемся на "Все"
+      if (
+        typeof currentCategory !== "undefined" &&
+        currentCategory !== "all" &&
+        Array.isArray(db)
+      ) {
+        const targetCat = normalizeCategory(currentCategory);
+        const qLower = cleanCode.toLowerCase();
+        const matchesScanned = (item) => {
+          if (!item) return false;
+          const bc = String(item.barcode || "").trim().toLowerCase();
+          const idStr = String(item.id || "").trim().toLowerCase();
+          return (bc && bc.includes(qLower)) || (idStr && idStr.includes(qLower));
+        };
+        const foundInCurrent = db.some(
+          (item) =>
+            matchesScanned(item) && normalizeCategory(item.category) === targetCat,
+        );
+        const foundInAny = db.some(matchesScanned);
+        if (!foundInCurrent && foundInAny) {
+          currentCategory = "all";
+          if (typeof renderCategories === "function") renderCategories();
+        }
+      }
+
+      searchInput.value = cleanCode;
+      if (typeof handleSearchInput === "function") {
+        handleSearchInput();
+      } else if (typeof filter === "function") {
+        filter();
+      }
+      searchInput.blur();
+    },
+  });
+};
+
+window.stopPosSearchScanner = function () {
+  window.stopSharedQuaggaScanner("pos-scanner-modal");
 };
 
 // Функция для защиты от фантомных окон на iOS и адаптивной верстке
@@ -1767,6 +1954,18 @@ function applyLanguage(lang) {
       el.placeholder = translations[lang][key];
   });
 
+  document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria");
+    if (translations[lang] && translations[lang][key])
+      el.setAttribute("aria-label", translations[lang][key]);
+  });
+
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-title");
+    if (translations[lang] && translations[lang][key])
+      el.setAttribute("title", translations[lang][key]);
+  });
+
   sm(mode);
 }
 
@@ -2068,6 +2267,9 @@ async function login(user) {
 }
 
 function logout() {
+  if (typeof window.stopSharedQuaggaScanner === "function") {
+    window.stopSharedQuaggaScanner();
+  }
   currentUser = null;
   db = [];
   staffList = [];
@@ -2594,6 +2796,7 @@ function render() {
         photoRamCache.has(String(i.id)) ||
         (i.img && i.img.toString().length > 10);
       const safeId = window.escapeHtml(i.id);
+      const safeBarcode = window.escapeHtml(i.barcode || "");
       const safeName = window.escapeHtml(i.name || "Без названия");
       const safeCat = window.escapeHtml(normalizeCategory(i.category));
       // Компактная иконка вместо слова ФОТО с правильным курсором
@@ -2603,6 +2806,7 @@ function render() {
 
       return `<div class="c-item" 
                     data-item-id="${safeId}"
+                    data-barcode="${safeBarcode}"
                     onmousedown="window.startItemHold(this.dataset.itemId, event)" 
                     onmouseup="window.cancelItemHold()" 
                     onmouseleave="window.cancelItemHold()" 
@@ -2634,14 +2838,17 @@ function render() {
 }
 
 function filter() {
-  let q = document.getElementById("sb").value.toLowerCase();
+  const sb = document.getElementById("sb");
+  const q = sb ? sb.value.trim().toLowerCase() : "";
   const targetCat =
     currentCategory === "all" ? "all" : normalizeCategory(currentCategory);
   document.querySelectorAll(".c-item").forEach((el) => {
     const name = el.querySelector(".i-name").innerText.toLowerCase();
+    const barcode = (el.getAttribute("data-barcode") || "").toLowerCase();
     const itemCat = normalizeCategory(el.getAttribute("data-cat"));
 
-    const matchesSearch = name.includes(q);
+    const matchesSearch =
+      !q || name.includes(q) || (barcode !== "" && barcode.includes(q));
     const matchesCat = targetCat === "all" || itemCat === targetCat;
 
     el.style.display = matchesSearch && matchesCat ? "flex" : "none";
@@ -2649,16 +2856,24 @@ function filter() {
 }
 
 function handleSearchInput() {
-  document.getElementById("clear-search").style.display =
-    document.getElementById("sb").value.length > 0 ? "flex" : "none";
+  const sb = document.getElementById("sb");
+  const clearBtn = document.getElementById("clear-search");
+  const hasValue = Boolean(sb && sb.value.length > 0);
+  if (sb) sb.classList.toggle("has-value", hasValue);
+  if (clearBtn) clearBtn.style.display = hasValue ? "flex" : "none";
   filter();
 }
 
 function clearSearch() {
-  document.getElementById("sb").value = "";
-  document.getElementById("clear-search").style.display = "none";
+  const sb = document.getElementById("sb");
+  const clearBtn = document.getElementById("clear-search");
+  if (sb) {
+    sb.value = "";
+    sb.classList.remove("has-value");
+  }
+  if (clearBtn) clearBtn.style.display = "none";
   filter();
-  document.getElementById("sb").focus();
+  if (sb) sb.focus();
 }
 
 function add(id) {
@@ -3063,6 +3278,9 @@ async function confirmTx() {
     sm("sale");
     const searchInput = document.getElementById("sb");
     searchInput.value = "";
+    searchInput.classList.remove("has-value");
+    const clearBtn = document.getElementById("clear-search");
+    if (clearBtn) clearBtn.style.display = "none";
     searchInput.blur();
     filter();
   } catch (e) {
@@ -6055,92 +6273,26 @@ window.setNtActive = function (el, event) {
   }
 };
 
-// 2. Вызов встроенного сканера
+// 2. Вызов встроенного сканера (переиспользует единое ядро Quagga2)
 window.startNtScanner = function () {
-  const container = document.getElementById("nt-scanner-container");
-  const target = document.getElementById("nt-video-target");
-
-  if (!container || !target) return;
-
-  // Скрываем, если открыт
-  if (container.style.display === "block") {
-    window.stopNtScanner();
-    return;
-  }
-
-  container.style.display = "block";
-
-  Quagga.init(
-    {
-      inputStream: {
-        name: "Live",
-        type: "LiveStream",
-        target: target,
-        constraints: {
-          // Убираем жесткое требование задней камеры, чтобы работало везде!
-          facingMode: "environment",
-        },
-      },
-      decoder: {
-        readers: [
-          "ean_reader",
-          "ean_8_reader",
-          "upc_reader",
-          "upc_e_reader",
-          "code_128_reader",
-        ],
-      },
-    },
-    function (err) {
-      if (err) {
-        console.error("Ошибка камеры:", err);
-        alert("Не удалось запустить камеру. Проверьте разрешения.");
-        window.stopNtScanner();
-        return;
+  window.startSharedQuaggaScanner({
+    containerId: "nt-scanner-container",
+    targetId: "nt-video-target",
+    displayMode: "block",
+    onDetected: function (code) {
+      const barcodeInput = document.getElementById("nt-barcode");
+      if (barcodeInput) {
+        barcodeInput.value = code;
+        barcodeInput.dispatchEvent(new Event("input"));
+        barcodeInput.dispatchEvent(new Event("change"));
       }
-
-      const videoEl = target.querySelector("video");
-      if (videoEl) {
-        videoEl.style.width = "100%";
-        videoEl.style.height = "100%";
-        videoEl.style.objectFit = "cover";
-      }
-      Quagga.start();
     },
-  );
-
-  Quagga.onDetected(window.handleNtQuaggaDetection);
+  });
 };
 
-// 3. Обработка штрихкода
-window.handleNtQuaggaDetection = function (result) {
-  if (!result || !result.codeResult || !result.codeResult.code) return;
-  const code = result.codeResult.code;
-
-  if (code && code.length >= 3) {
-    const barcodeInput = document.getElementById("nt-barcode");
-    if (barcodeInput) {
-      barcodeInput.value = code;
-      barcodeInput.dispatchEvent(new Event("input"));
-      barcodeInput.dispatchEvent(new Event("change"));
-
-      window.stopNtScanner();
-    }
-  }
-};
-
-// 4. Остановка камеры
+// 3. Остановка камеры
 window.stopNtScanner = function () {
-  const container = document.getElementById("nt-scanner-container");
-  const target = document.getElementById("nt-video-target");
-
-  try {
-    Quagga.stop();
-    Quagga.offDetected(window.handleNtQuaggaDetection);
-  } catch (e) {}
-
-  if (target) target.innerHTML = "";
-  if (container) container.style.display = "none";
+  window.stopSharedQuaggaScanner("nt-scanner-container");
 };
 // Фильтр и форматирование полей "Нового товара"
 window.formatNtInput = function (el) {
