@@ -745,6 +745,8 @@ const translations = {
     scanner_hint: "Наведите камеру на штрихкод",
     scanner_camera_err: "Ошибка доступа к камере: ",
     scanner_not_loaded: "Модуль сканера не загружен",
+    settings_reports: "ОТЧЁТНОСТЬ",
+    btn_reports: "ОТЧЁТЫ",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1492,5 +1494,7 @@ const translations = {
     scanner_hint: "Камераны штрихкодқа бағыттаңыз",
     scanner_camera_err: "Камераға кіру қатесі: ",
     scanner_not_loaded: "Сканер модулі жүктелмеген",
+    settings_reports: "ЕСЕПТІЛІК",
+    btn_reports: "ЕСЕПТЕР",
   },
 };

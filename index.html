@@ -337,13 +337,6 @@
           ↻
         </button>
 
-        <button
-          class="header-action-btn header-btn-report"
-          onclick="openReport()"
-        >
-          📊
-        </button>
-
         <!-- Кнопка ПРИЕМКИ (Зеленая) -->
         <button
           id="btn-income"
@@ -980,6 +973,18 @@
               <span>📁</span>
             </button>
           </div>
+        </div>
+
+        <div class="s-group">
+          <div class="s-title" data-i18n="settings_reports">Отчётность</div>
+          <button
+            type="button"
+            id="btn-settings-report"
+            class="s-btn"
+            onclick="closeSettings(); openReport();"
+          >
+            <span data-i18n="btn_reports">ОТЧЁТЫ</span><span>📊</span>
+          </button>
         </div>
 
         <div class="s-group">

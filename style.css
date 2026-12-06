@@ -197,30 +197,34 @@
         /* Сжатая структура кнопок для увеличения поиска */
         .search-area { padding: 0 4px 4px; display: flex; gap: 4px; align-items: stretch; }
         .s-input-container { position: relative; flex-grow: 1; flex-shrink: 1; min-width: 0; }
-        .s-input { width: 100%; height: 100%; background: var(--bg-card); color: var(--text-main); font-weight: var(--font-weight-main); border: 1px solid var(--border-light); border-radius: 4px; padding: 8px 38px 8px 10px; font-size: 14px; outline: none; box-sizing: border-box; }
-        .s-input.has-value { padding-right: 64px; }
+        .s-input { width: 100%; height: 100%; background: var(--bg-card); color: var(--text-main); font-weight: var(--font-weight-main); border: 1px solid var(--border-light); border-radius: 4px; padding: 8px 36px 8px 10px; font-size: 14px; outline: none; box-sizing: border-box; }
         .s-input:focus { border-color: var(--border-focus); }
         .s-clear-btn {
             position: absolute;
-            right: 34px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 26px;
-            height: 100%;
+            right: 2px;
+            top: 2px;
+            bottom: 2px;
+            width: 32px;
             display: none;
             align-items: center;
             justify-content: center;
             background: transparent;
             border: none;
+            border-radius: 0 3px 3px 0;
             color: var(--text-muted);
             font-size: 15px;
             line-height: 1;
             cursor: pointer;
             padding: 0;
+            transition: background-color 0.15s ease, color 0.15s ease;
             -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
         }
         .s-clear-btn:hover,
-        .s-clear-btn:active { color: var(--text-main); }
+        .s-clear-btn:active {
+            background: var(--bg-hover);
+            color: var(--text-main);
+        }
         .s-scan-btn {
             position: absolute;
             right: 2px;
@@ -241,6 +245,8 @@
             -webkit-tap-highlight-color: transparent;
             touch-action: manipulation;
         }
+        .s-input.has-value ~ .s-scan-btn { display: none; }
+        .s-input.has-value ~ .s-clear-btn { display: flex; }
         .s-scan-btn:hover,
         .s-scan-btn:active {
             background: var(--bg-hover);
@@ -349,7 +355,7 @@
         .m-toggle input[type="radio"] { display: none; }
         .m-toggle input[type="radio"]:checked + label { background: var(--bg-panel); color: var(--accent-yellow); box-shadow: 0 2px 5px rgba(0,0,0,0.2); border: 1px solid var(--border-focus); }
 
-        .settings-box { width: 100%; max-width: 350px; background: var(--bg-modal); border: 1px solid var(--border-focus); padding: 20px; border-radius: 8px; color: var(--text-main); box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .settings-box { width: 100%; max-width: 350px; max-height: 92dvh; overflow-y: auto; background: var(--bg-modal); border: 1px solid var(--border-focus); padding: 20px; border-radius: 8px; color: var(--text-main); box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
         .s-group { margin-bottom: 15px; border-bottom: 1px solid var(--border-main); padding-bottom: 15px; }
         .s-title { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; text-transform: uppercase; font-weight: bold; }
         .s-btn { width: 100%; padding: 12px; background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-focus); border-radius: 4px; margin-bottom: 5px; cursor: pointer; text-align: left; display: flex; justify-content: space-between; font-size: 13px; align-items: center; font-weight: var(--font-weight-main); }

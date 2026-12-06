@@ -1488,7 +1488,14 @@ window.startPosSearchScanner = function () {
         navigator.vibrate(40);
       }
 
-      // Если выбрана конкретная категория, а отсканированный товар в другой — переключаемся на "Все"
+      // Сначала подставляем код в поле поиска и синхронизируем кнопки (#clear-search / #btn-pos-scan)
+      searchInput.value = cleanCode;
+      if (typeof handleSearchInput === "function") {
+        handleSearchInput();
+      }
+
+      // Если выбрана конкретная категория, проверяем точное (barcode / id) и частичное совпадение:
+      // если подходящий товар в другой категории — переключаемся на "Все"
       if (
         typeof currentCategory !== "undefined" &&
         currentCategory !== "all" &&
@@ -1496,29 +1503,53 @@ window.startPosSearchScanner = function () {
       ) {
         const targetCat = normalizeCategory(currentCategory);
         const qLower = cleanCode.toLowerCase();
-        const matchesScanned = (item) => {
+        const isExactMatch = (item) => {
+          if (!item) return false;
+          const bc = String(item.barcode || "").trim();
+          const idStr = String(item.id || "").trim();
+          return (bc !== "" && bc === cleanCode) || (idStr !== "" && idStr === cleanCode);
+        };
+        const isPartialMatch = (item) => {
           if (!item) return false;
           const bc = String(item.barcode || "").trim().toLowerCase();
           const idStr = String(item.id || "").trim().toLowerCase();
-          return (bc && bc.includes(qLower)) || (idStr && idStr.includes(qLower));
+          const nm = String(item.name || "").trim().toLowerCase();
+          return (
+            (bc !== "" && bc.includes(qLower)) ||
+            (idStr !== "" && idStr.includes(qLower)) ||
+            (nm !== "" && nm.includes(qLower))
+          );
         };
-        const foundInCurrent = db.some(
-          (item) =>
-            matchesScanned(item) && normalizeCategory(item.category) === targetCat,
+
+        const exactInAny = db.filter(isExactMatch);
+        const exactInCurrent = exactInAny.some(
+          (item) => normalizeCategory(item.category) === targetCat,
         );
-        const foundInAny = db.some(matchesScanned);
-        if (!foundInCurrent && foundInAny) {
+        const needAllCategory =
+          (exactInAny.length > 0 && !exactInCurrent) ||
+          (exactInAny.length === 0 &&
+            db.some(isPartialMatch) &&
+            !db.some(
+              (item) =>
+                isPartialMatch(item) && normalizeCategory(item.category) === targetCat,
+            ));
+
+        if (needAllCategory) {
           currentCategory = "all";
-          if (typeof renderCategories === "function") renderCategories();
+          if (typeof renderCategories === "function") {
+            renderCategories();
+          }
         }
       }
 
-      searchInput.value = cleanCode;
-      if (typeof handleSearchInput === "function") {
-        handleSearchInput();
-      } else if (typeof filter === "function") {
+      // Гарантируем, что filter() вызывается последним после любых обновлений UI
+      if (typeof filter === "function") {
         filter();
       }
+
+      const catalogEl = document.getElementById("catalog");
+      if (catalogEl) catalogEl.scrollTop = 0;
+
       searchInput.blur();
     },
   });
@@ -2844,11 +2875,15 @@ function filter() {
     currentCategory === "all" ? "all" : normalizeCategory(currentCategory);
   document.querySelectorAll(".c-item").forEach((el) => {
     const name = el.querySelector(".i-name").innerText.toLowerCase();
-    const barcode = (el.getAttribute("data-barcode") || "").toLowerCase();
+    const barcode = (el.getAttribute("data-barcode") || "").trim().toLowerCase();
+    const itemId = (el.getAttribute("data-item-id") || "").trim().toLowerCase();
     const itemCat = normalizeCategory(el.getAttribute("data-cat"));
 
     const matchesSearch =
-      !q || name.includes(q) || (barcode !== "" && barcode.includes(q));
+      !q ||
+      name.includes(q) ||
+      (barcode !== "" && barcode.includes(q)) ||
+      (itemId !== "" && itemId.includes(q));
     const matchesCat = targetCat === "all" || itemCat === targetCat;
 
     el.style.display = matchesSearch && matchesCat ? "flex" : "none";
@@ -2858,20 +2893,24 @@ function filter() {
 function handleSearchInput() {
   const sb = document.getElementById("sb");
   const clearBtn = document.getElementById("clear-search");
+  const scanBtn = document.getElementById("btn-pos-scan");
   const hasValue = Boolean(sb && sb.value.length > 0);
   if (sb) sb.classList.toggle("has-value", hasValue);
   if (clearBtn) clearBtn.style.display = hasValue ? "flex" : "none";
+  if (scanBtn) scanBtn.style.display = hasValue ? "none" : "flex";
   filter();
 }
 
 function clearSearch() {
   const sb = document.getElementById("sb");
   const clearBtn = document.getElementById("clear-search");
+  const scanBtn = document.getElementById("btn-pos-scan");
   if (sb) {
     sb.value = "";
     sb.classList.remove("has-value");
   }
   if (clearBtn) clearBtn.style.display = "none";
+  if (scanBtn) scanBtn.style.display = "flex";
   filter();
   if (sb) sb.focus();
 }
@@ -3281,6 +3320,8 @@ async function confirmTx() {
     searchInput.classList.remove("has-value");
     const clearBtn = document.getElementById("clear-search");
     if (clearBtn) clearBtn.style.display = "none";
+    const scanBtn = document.getElementById("btn-pos-scan");
+    if (scanBtn) scanBtn.style.display = "flex";
     searchInput.blur();
     filter();
   } catch (e) {
