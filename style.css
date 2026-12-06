@@ -364,6 +364,19 @@
         .lang-row { display: flex; gap: 5px; }
         .lang-btn { flex: 1; padding: 12px; background: var(--bg-hover); color: var(--text-muted); border: 1px solid var(--border-focus); border-radius: 4px; cursor: pointer; text-align: center; font-weight: bold; transition: 0.2s;}
         .lang-btn.active { background: var(--bg-success-dim); color: var(--accent-green); border-color: var(--accent-green); }
+
+        /* Компактная вёрстка окна настроек под один экран на мобильных */
+        #settings-modal { padding: 12px 16px; }
+        #settings-modal .settings-box { padding: 12px 16px; max-height: 94dvh; }
+        #settings-modal .r-title { font-size: 16px; margin-bottom: 10px !important; }
+        #settings-modal .s-group { margin-bottom: 8px; padding-bottom: 8px; }
+        #settings-modal .s-group:last-of-type { margin-bottom: 6px; padding-bottom: 0; }
+        #settings-modal .s-title { margin-bottom: 5px; line-height: 1.2; }
+        #settings-modal .lang-row { gap: 6px; }
+        #settings-modal .lang-btn { padding: 8px 10px; min-height: 36px; line-height: 1.2; }
+        #settings-modal .s-btn { padding: 9px 10px !important; min-height: 36px; margin-bottom: 0; line-height: 1.2; }
+        #settings-modal .s-btn + .s-btn { margin-top: 6px; }
+        #settings-modal .cancel-btn { padding: 11px 14px; min-height: 40px; margin-top: 6px !important; }
         
         .queue-badge { background: var(--accent-red); color: #fff; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: bold; display: none; margin-left: 5px; }
 
