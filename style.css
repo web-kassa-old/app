@@ -372,11 +372,17 @@
         #settings-modal .s-group { margin-bottom: 8px; padding-bottom: 8px; }
         #settings-modal .s-group:last-of-type { margin-bottom: 6px; padding-bottom: 0; }
         #settings-modal .s-title { margin-bottom: 5px; line-height: 1.2; }
-        #settings-modal .lang-row { gap: 6px; }
+        #settings-modal .lang-row { gap: 5px; }
         #settings-modal .lang-btn { padding: 8px 10px; min-height: 36px; line-height: 1.2; }
-        #settings-modal .s-btn { padding: 9px 10px !important; min-height: 36px; margin-bottom: 0; line-height: 1.2; }
+        #settings-modal .s-btn { padding: 9px 10px !important; min-height: 36px; margin-bottom: 0; line-height: 1.2; white-space: nowrap; }
+        #settings-modal .lang-row .s-btn { padding: 9px 7px !important; gap: 4px; min-width: 0; font-size: 12px; }
+        #settings-modal .lang-row .s-btn > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        #settings-modal .lang-row .s-btn > span:last-child { flex-shrink: 0; }
         #settings-modal .s-btn + .s-btn { margin-top: 6px; }
         #settings-modal .cancel-btn { padding: 11px 14px; min-height: 40px; margin-top: 6px !important; }
+        @media (max-width: 390px) {
+            #settings-modal .lang-row .s-btn { padding: 9px 6px !important; font-size: 11.5px; }
+        }
         
         .queue-badge { background: var(--accent-red); color: #fff; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: bold; display: none; margin-left: 5px; }
 
