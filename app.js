@@ -8621,6 +8621,8 @@ window.openContextHelp = function (sectionKey) {
     dict[`help_${key}_body`] || fallbackDict[`help_${key}_body`] || "";
   const guideLabel =
     dict.help_open_full_guide || fallbackDict.help_open_full_guide || "";
+  const backLabel =
+    dict.help_back_to_pos || fallbackDict.help_back_to_pos || "";
   const closeLabel = dict.help_close || fallbackDict.help_close || "";
 
   const sectionEntry =
@@ -8705,13 +8707,15 @@ window.openContextHelp = function (sectionKey) {
   actions.className = "ctx-help-actions";
 
   if (fullGuideUrl) {
-    const guideLink = document.createElement("a");
-    guideLink.className = "ctx-help-btn ctx-help-btn--guide";
-    guideLink.href = fullGuideUrl;
-    guideLink.target = "_blank";
-    guideLink.rel = "noopener";
-    guideLink.textContent = guideLabel;
-    actions.appendChild(guideLink);
+    const guideBtn = document.createElement("button");
+    guideBtn.type = "button";
+    guideBtn.className = "ctx-help-btn ctx-help-btn--guide";
+    guideBtn.textContent = guideLabel;
+    guideBtn.addEventListener("click", () => {
+      closeModal();
+      window.openContextHelpViewer(fullGuideUrl, backLabel);
+    });
+    actions.appendChild(guideBtn);
   }
 
   const closeBtn = document.createElement("button");
@@ -8727,6 +8731,60 @@ window.openContextHelp = function (sectionKey) {
   overlay.appendChild(card);
 
   document.body.appendChild(overlay);
+};
+
+window.openContextHelpViewer = function (url, backLabel) {
+  if (!url) return;
+
+  const existing = document.getElementById("context-help-viewer");
+  if (existing) existing.remove();
+  if (window._ctxHelpViewerEscHandler) {
+    document.removeEventListener("keydown", window._ctxHelpViewerEscHandler);
+    window._ctxHelpViewerEscHandler = null;
+  }
+
+  const viewer = document.createElement("div");
+  viewer.id = "context-help-viewer";
+  viewer.className = "ctx-help-viewer";
+  viewer.setAttribute("role", "dialog");
+  viewer.setAttribute("aria-modal", "true");
+
+  const closeViewer = () => {
+    viewer.remove();
+    if (window._ctxHelpViewerEscHandler) {
+      document.removeEventListener("keydown", window._ctxHelpViewerEscHandler);
+      window._ctxHelpViewerEscHandler = null;
+    }
+  };
+
+  window._ctxHelpViewerEscHandler = (e) => {
+    if (e.key === "Escape") closeViewer();
+  };
+  document.addEventListener("keydown", window._ctxHelpViewerEscHandler);
+
+  const header = document.createElement("div");
+  header.className = "ctx-help-viewer-header";
+
+  const backBtn = document.createElement("button");
+  backBtn.type = "button";
+  backBtn.className = "ctx-help-viewer-back";
+  backBtn.textContent = backLabel || "";
+  backBtn.addEventListener("click", closeViewer);
+  header.appendChild(backBtn);
+
+  const frameWrap = document.createElement("div");
+  frameWrap.className = "ctx-help-viewer-frame-wrap";
+
+  const iframe = document.createElement("iframe");
+  iframe.className = "ctx-help-viewer-frame";
+  iframe.src = url;
+  iframe.setAttribute("title", backLabel || "Help");
+  iframe.setAttribute("referrerpolicy", "no-referrer");
+  frameWrap.appendChild(iframe);
+
+  viewer.appendChild(header);
+  viewer.appendChild(frameWrap);
+  document.body.appendChild(viewer);
 };
 
 // --- ФАЙЛ app.js (КЛИЕНТСКАЯ ЧАСТЬ) ---

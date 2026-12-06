@@ -4677,6 +4677,18 @@ button,
     font-weight: 700;
 }
 
+.ctx-help-mode {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 5px;
+    background: var(--bg-success-dim);
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
 .ctx-help-actions {
     display: flex;
     flex-direction: column;
@@ -4715,6 +4727,74 @@ button,
     background: var(--bg-hover);
     border: 1px solid var(--border-light);
     color: var(--text-main);
+}
+
+/* Полноэкранный встроенный просмотрщик руководства (для iOS PWA) */
+.ctx-help-viewer {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    z-index: 1000050;
+    background: var(--bg-body);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.ctx-help-viewer-header {
+    display: flex;
+    align-items: center;
+    padding: max(10px, env(safe-area-inset-top, 10px)) 12px 10px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-light);
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+.ctx-help-viewer-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--accent-blue);
+    background: var(--accent-blue);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.15s ease;
+}
+
+.ctx-help-viewer-back:active {
+    opacity: 0.85;
+}
+
+.ctx-help-viewer-frame-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-body);
+    -webkit-overflow-scrolling: touch;
+}
+
+.ctx-help-viewer-frame {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    background: var(--bg-body);
 }
 
 @media (max-width: 440px) {
