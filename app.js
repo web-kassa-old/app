@@ -1298,7 +1298,10 @@ window.stopSharedQuaggaScanner = function (expectedContainerId) {
   try {
     if (typeof Quagga !== "undefined") {
       Quagga.offDetected(window.handleQuaggaDetection);
-      Quagga.stop();
+      const stopRes = Quagga.stop();
+      if (stopRes && typeof stopRes.catch === "function") {
+        stopRes.catch(() => {});
+      }
     }
   } catch (e) {}
 
@@ -1482,20 +1485,19 @@ window.startPosSearchScanner = function () {
     onDetected: function (code) {
       const cleanCode = String(code || "").trim();
       const searchInput = document.getElementById("sb");
-      if (!searchInput) return;
+      if (!searchInput || !cleanCode) return;
 
       if (navigator.vibrate) {
-        navigator.vibrate(40);
+        try {
+          navigator.vibrate(40);
+        } catch (e) {}
       }
 
-      // Сначала подставляем код в поле поиска и синхронизируем кнопки (#clear-search / #btn-pos-scan)
+      // 1. Подставляем считанный код в #sb
       searchInput.value = cleanCode;
-      if (typeof handleSearchInput === "function") {
-        handleSearchInput();
-      }
 
-      // Если выбрана конкретная категория, проверяем точное (barcode / id) и частичное совпадение:
-      // если подходящий товар в другой категории — переключаемся на "Все"
+      // 2. Если выбрана конкретная категория, проверяем точное (barcode / id) и частичное совпадение:
+      // если подходящий товар находится в другой категории — переключаемся на "Все"
       if (
         typeof currentCategory !== "undefined" &&
         currentCategory !== "all" &&
@@ -1507,7 +1509,10 @@ window.startPosSearchScanner = function () {
           if (!item) return false;
           const bc = String(item.barcode || "").trim();
           const idStr = String(item.id || "").trim();
-          return (bc !== "" && bc === cleanCode) || (idStr !== "" && idStr === cleanCode);
+          return (
+            (bc !== "" && bc === cleanCode) ||
+            (idStr !== "" && idStr === cleanCode)
+          );
         };
         const isPartialMatch = (item) => {
           if (!item) return false;
@@ -1531,7 +1536,8 @@ window.startPosSearchScanner = function () {
             db.some(isPartialMatch) &&
             !db.some(
               (item) =>
-                isPartialMatch(item) && normalizeCategory(item.category) === targetCat,
+                isPartialMatch(item) &&
+                normalizeCategory(item.category) === targetCat,
             ));
 
         if (needAllCategory) {
@@ -1542,15 +1548,25 @@ window.startPosSearchScanner = function () {
         }
       }
 
-      // Гарантируем, что filter() вызывается последним после любых обновлений UI
-      if (typeof filter === "function") {
-        filter();
-      }
+      // 3. Синхронизируем состояние поля (#clear-search / #btn-pos-scan) и гарантированно фильтруем каталог
+      const applyScanFilter = () => {
+        if (typeof handleSearchInput === "function") {
+          handleSearchInput();
+        } else if (typeof filter === "function") {
+          filter();
+        }
+        const catalogEl = document.getElementById("catalog");
+        if (catalogEl) catalogEl.scrollTop = 0;
+      };
 
-      const catalogEl = document.getElementById("catalog");
-      if (catalogEl) catalogEl.scrollTop = 0;
-
+      applyScanFilter();
       searchInput.blur();
+
+      // Повторное применение после завершения закрытия камеры/репейнта на мобильных
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(applyScanFilter);
+      }
+      setTimeout(applyScanFilter, 120);
     },
   });
 };
@@ -2870,25 +2886,58 @@ function render() {
 
 function filter() {
   const sb = document.getElementById("sb");
-  const q = sb ? sb.value.trim().toLowerCase() : "";
+  const q = sb ? String(sb.value || "").trim().toLowerCase() : "";
+  const qNoHash = q.replace(/^#+/, "");
   const targetCat =
     currentCategory === "all" ? "all" : normalizeCategory(currentCategory);
-  document.querySelectorAll(".c-item").forEach((el) => {
-    const name = el.querySelector(".i-name").innerText.toLowerCase();
-    const barcode = (el.getAttribute("data-barcode") || "").trim().toLowerCase();
+
+  let barcodeById = null;
+  if (q && Array.isArray(db) && db.length > 0) {
+    barcodeById = new Map();
+    for (let idx = 0; idx < db.length; idx++) {
+      const it = db[idx];
+      if (it && it.id !== undefined && it.id !== null) {
+        const bc = String(it.barcode || "").trim().toLowerCase();
+        if (bc) barcodeById.set(String(it.id).trim().toLowerCase(), bc);
+      }
+    }
+  }
+
+  document.querySelectorAll("#catalog .c-item, .c-item").forEach((el) => {
+    const nameEl = el.querySelector(".i-name");
+    const name = (nameEl ? nameEl.textContent : el.textContent || "").toLowerCase();
     const itemId = (el.getAttribute("data-item-id") || "").trim().toLowerCase();
+    let barcode = (el.getAttribute("data-barcode") || "").trim().toLowerCase();
+    if (!barcode && barcodeById && itemId && barcodeById.has(itemId)) {
+      barcode = barcodeById.get(itemId);
+    }
     const itemCat = normalizeCategory(el.getAttribute("data-cat"));
 
     const matchesSearch =
       !q ||
       name.includes(q) ||
-      (barcode !== "" && barcode.includes(q)) ||
-      (itemId !== "" && itemId.includes(q));
+      (qNoHash !== "" && name.includes(qNoHash)) ||
+      (barcode !== "" && (barcode.includes(q) || (qNoHash !== "" && barcode.includes(qNoHash)))) ||
+      (itemId !== "" && (itemId.includes(q) || (qNoHash !== "" && itemId.includes(qNoHash))));
     const matchesCat = targetCat === "all" || itemCat === targetCat;
+    const isVisible = matchesSearch && matchesCat;
+    const isExactMatch = Boolean(
+      qNoHash &&
+        isVisible &&
+        ((barcode !== "" && barcode === qNoHash) ||
+          (itemId !== "" && itemId === qNoHash)),
+    );
 
-    el.style.display = matchesSearch && matchesCat ? "flex" : "none";
+    el.classList.toggle("is-filtered-out", !isVisible);
+    el.classList.toggle("is-exact-match", isExactMatch);
+    if (isVisible) {
+      el.style.setProperty("display", "flex");
+    } else {
+      el.style.setProperty("display", "none", "important");
+    }
   });
 }
+window.filter = filter;
 
 function handleSearchInput() {
   const sb = document.getElementById("sb");
@@ -2899,7 +2948,12 @@ function handleSearchInput() {
   if (clearBtn) clearBtn.style.display = hasValue ? "flex" : "none";
   if (scanBtn) scanBtn.style.display = hasValue ? "none" : "flex";
   filter();
+  if (hasValue) {
+    const catalogEl = document.getElementById("catalog");
+    if (catalogEl) catalogEl.scrollTop = 0;
+  }
 }
+window.handleSearchInput = handleSearchInput;
 
 function clearSearch() {
   const sb = document.getElementById("sb");
@@ -2914,6 +2968,7 @@ function clearSearch() {
   filter();
   if (sb) sb.focus();
 }
+window.clearSearch = clearSearch;
 
 function add(id) {
   const p = db.find((x) => x.id === id);
