@@ -1526,11 +1526,18 @@ window.startPosSearchScanner = function () {
           );
         };
 
+        const exactIdInAny = db.filter(
+          (item) => item && String(item.id || "").trim() === cleanCode,
+        );
+        const exactIdInCurrent = exactIdInAny.some(
+          (item) => normalizeCategory(item.category) === targetCat,
+        );
         const exactInAny = db.filter(isExactMatch);
         const exactInCurrent = exactInAny.some(
           (item) => normalizeCategory(item.category) === targetCat,
         );
         const needAllCategory =
+          (exactIdInAny.length > 0 && !exactIdInCurrent) ||
           (exactInAny.length > 0 && !exactInCurrent) ||
           (exactInAny.length === 0 &&
             db.some(isPartialMatch) &&
@@ -2888,6 +2895,7 @@ function filter() {
   const sb = document.getElementById("sb");
   const q = sb ? String(sb.value || "").trim().toLowerCase() : "";
   const qNoHash = q.replace(/^#+/, "");
+  const isBarcodeQuery = /^\d{8,14}$/.test(qNoHash);
   const targetCat =
     currentCategory === "all" ? "all" : normalizeCategory(currentCategory);
 
@@ -2903,7 +2911,11 @@ function filter() {
     }
   }
 
-  document.querySelectorAll("#catalog .c-item, .c-item").forEach((el) => {
+  const rows = [];
+  let exactIdInCatCount = 0;
+  let exactBarcodeInCatCount = 0;
+
+  document.querySelectorAll("#catalog .c-item").forEach((el) => {
     const nameEl = el.querySelector(".i-name");
     const name = (nameEl ? nameEl.textContent : el.textContent || "").toLowerCase();
     const itemId = (el.getAttribute("data-item-id") || "").trim().toLowerCase();
@@ -2913,27 +2925,59 @@ function filter() {
     }
     const itemCat = normalizeCategory(el.getAttribute("data-cat"));
 
+    const matchesCat = targetCat === "all" || itemCat === targetCat;
+    const isExactId = Boolean(qNoHash && itemId !== "" && itemId === qNoHash);
+    const isExactBarcode = Boolean(
+      qNoHash && barcode !== "" && barcode === qNoHash,
+    );
     const matchesSearch =
       !q ||
       name.includes(q) ||
       (qNoHash !== "" && name.includes(qNoHash)) ||
-      (barcode !== "" && (barcode.includes(q) || (qNoHash !== "" && barcode.includes(qNoHash)))) ||
-      (itemId !== "" && (itemId.includes(q) || (qNoHash !== "" && itemId.includes(qNoHash))));
-    const matchesCat = targetCat === "all" || itemCat === targetCat;
-    const isVisible = matchesSearch && matchesCat;
-    const isExactMatch = Boolean(
-      qNoHash &&
-        isVisible &&
-        ((barcode !== "" && barcode === qNoHash) ||
-          (itemId !== "" && itemId === qNoHash)),
-    );
+      (barcode !== "" &&
+        (barcode.includes(q) ||
+          (qNoHash !== "" && barcode.includes(qNoHash)))) ||
+      (itemId !== "" &&
+        (itemId.includes(q) || (qNoHash !== "" && itemId.includes(qNoHash))));
 
-    el.classList.toggle("is-filtered-out", !isVisible);
-    el.classList.toggle("is-exact-match", isExactMatch);
-    if (isVisible) {
-      el.style.setProperty("display", "flex");
+    if (matchesCat && isExactId) exactIdInCatCount++;
+    if (matchesCat && isExactBarcode) exactBarcodeInCatCount++;
+
+    rows.push({
+      el,
+      matchesCat,
+      matchesSearch,
+      isExactId,
+      isExactBarcode,
+    });
+  });
+
+  // Если в базе у нескольких товаров продублирован один и тот же тестовый barcode,
+  // но у конкретной карточки item_id точно совпадает со сканированным кодом — показываем именно её
+  const preferExactIdOnly =
+    isBarcodeQuery && exactIdInCatCount > 0 && exactBarcodeInCatCount > 1;
+
+  let visibleCount = 0;
+  rows.forEach((r) => {
+    r.isVisible = preferExactIdOnly
+      ? r.matchesCat && r.isExactId
+      : r.matchesCat && r.matchesSearch;
+    if (r.isVisible) visibleCount++;
+  });
+
+  rows.forEach((r) => {
+    const isSingleExact = Boolean(
+      qNoHash &&
+        r.isVisible &&
+        visibleCount === 1 &&
+        (r.isExactId || r.isExactBarcode),
+    );
+    r.el.classList.toggle("is-filtered-out", !r.isVisible);
+    r.el.classList.toggle("is-exact-match", isSingleExact);
+    if (r.isVisible) {
+      r.el.style.setProperty("display", "flex");
     } else {
-      el.style.setProperty("display", "none", "important");
+      r.el.style.setProperty("display", "none", "important");
     }
   });
 }
@@ -2955,18 +2999,28 @@ function handleSearchInput() {
 }
 window.handleSearchInput = handleSearchInput;
 
-function clearSearch() {
+function clearSearch(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
   const sb = document.getElementById("sb");
   const clearBtn = document.getElementById("clear-search");
   const scanBtn = document.getElementById("btn-pos-scan");
   if (sb) {
     sb.value = "";
     sb.classList.remove("has-value");
+    sb.blur();
+  }
+  if (
+    document.activeElement &&
+    typeof document.activeElement.blur === "function"
+  ) {
+    document.activeElement.blur();
   }
   if (clearBtn) clearBtn.style.display = "none";
   if (scanBtn) scanBtn.style.display = "flex";
   filter();
-  if (sb) sb.focus();
 }
 window.clearSearch = clearSearch;
 
