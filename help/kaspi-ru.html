@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212">
+    <title>Kaspi Магазин — Справка Trade Control</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script src="./help-theme.js"></script>
+    <link rel="stylesheet" href="./help-theme.css">
+</head>
+<body>
+    <main class="container">
+        <nav class="back-toc-bar" aria-label="Навигация">
+            <a class="back-toc-link" href="./index-ru.html">← К оглавлению</a>
+        </nav>
+
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Справка (RU)</div>
+                <nav class="lang-switch" aria-label="Выбор языка">
+                    <span class="lang-active" aria-current="page">RU</span>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <a class="lang-link" href="./kaspi-kz.html">KZ</a>
+                </nav>
+            </div>
+            <h1>🏷️ Kaspi Магазин: импорт каталога, выгрузка и заказы</h1>
+            <p>Полная инструкция по подключению действующего магазина на Kaspi, загрузке шаблонов категорий, выгрузке новых товаров, работе с несколькими кабинетами и автоматической синхронизации заказов и остатков.</p>
+            <div class="lead-note">
+                Окно работы с Kaspi открывается <strong>синей кнопкой выгрузки</strong> (<span class="btn-ico-export" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>) в верхней панели кассы (доступно под PIN-кодом <strong>менеджера</strong>).
+            </div>
+        </header>
+
+        <nav class="toc-card" aria-label="Содержание раздела">
+            <div class="toc-title">Быстрый переход</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#block-catalog"><span class="toc-num">1</span><span>Оприходование действующего каталога из кабинета Kaspi</span></a></li>
+                <li><a class="toc-link" href="#block-export"><span class="toc-num">2</span><span>Шаблоны Kaspi и выгрузка товаров (↑)</span></a></li>
+                <li><a class="toc-link" href="#block-cabinets"><span class="toc-num">3</span><span>Работа с несколькими кабинетами Kaspi</span></a></li>
+                <li><a class="toc-link" href="#block-sync"><span class="toc-num">4</span><span>Синхронизация заказов и остатков</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="block-catalog" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Оприходование действующего каталога из кабинета Kaspi</h2>
+            </div>
+            <p>Если ваш магазин уже продаёт на Kaspi Магазине, вам не нужно заносить сотни позиций вручную. Через инструмент <strong>«Импорт прайса Kaspi»</strong> система привяжет ваши действующие артикулы (<code>SKU</code>), перенесёт названия, бренды и розничные цены, а затем подготовит готовый файл для быстрого ввода остатков и себестоимости.</p>
+
+            <h3>Шаг 1. Скачайте прайс-лист из кабинета продавца Kaspi</h3>
+            <ol>
+                <li>Войдите в кабинет продавца Kaspi и откройте раздел <strong>Управление товарами → Прайс-лист</strong>.</li>
+                <li>Нажмите <strong>«Скачать в Excel»</strong> и сохраните файл (<code>.xlsx</code>) на телефон или компьютер. В прайсе автоматически присутствуют обязательные колонки <code>SKU</code> и <code>model</code>, а также бренд (<code>brand</code>), цена (<code>price</code>) и доступность по точкам продаж (<code>PP1</code>, <code>PP2</code>…).</li>
+            </ol>
+
+            <h3>Шаг 2. Загрузите прайс-лист в Trade Control</h3>
+            <ol>
+                <li>На главном экране кассы нажмите <strong>синюю кнопку выгрузки</strong> (<span class="btn-ico-export" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>).</li>
+                <li>В правом верхнем углу окна нажмите кнопку <strong>«📥 Импорт прайса Kaspi»</strong> — откроется окно <strong>«ИМПОРТ ПРАЙС-ЛИСТА KASPI»</strong>.</li>
+                <li>Выберите нужный <strong>«Кабинет Kaspi»</strong> (если активный кабинет один, он выбирается автоматически; если кабинет пока отмечен как неактивный, импорт прайса всё равно доступен).</li>
+                <li>Нажмите <strong>«Выбрать прайс-лист (.xlsx)»</strong> и укажите скачанный файл из кабинета Kaspi.</li>
+            </ol>
+
+            <h3>Шаг 3. Сверьте товары на 3 вкладках и нажмите «Применить»</h3>
+            <p>Приложение автоматически сопоставит строки прайса с базой POS (с жёсткой защитой размеров — например, шины или диски разных размеров никогда не склеятся ошибочно) и распределит позиции по трём вкладкам:</p>
+            <ul>
+                <li><strong>«✅ Найдены»:</strong> товары, которые уже привязаны к этому кабинету (<strong>«Уже привязан»</strong>) или точно совпали по штрихкоду, коду или названию (<strong>«Точное совпадение»</strong> — отмечены галочкой автоматически). При необходимости другую карточку из базы можно выбрать кнопкой <strong>«Выбрать другой»</strong>.</li>
+                <li><strong>«⚠️ Похожие / Конфликты»:</strong> позиции, для которых нашёлся похожий товар в базе или у найденного товара уже записан другой SKU. Для каждой карточки выберите действие: <strong>«Подтвердить»</strong>, <strong>«Выбрать другой»</strong> (откроется поиск по базе POS) или <strong>«В новые»</strong>.</li>
+                <li><strong>«🆕 Нет в базе»:</strong> товары из прайса Kaspi, которых ещё нет в Trade Control. Выберите для них <strong>«Категория для новых карточек»</strong> (из существующих или через <strong>«+ Ввести свою категорию…»</strong>), отметьте нужные позиции (можно нажать <strong>«Выбрать все»</strong> / <strong>«Снять все»</strong>) или привяжите отдельную строку к существующему товару кнопкой <strong>«Привязать к товару»</strong>.</li>
+            </ul>
+            <p>Если в прайсе есть колонки точек продаж (<code>PP1</code>, <code>PP2</code>…), сверху доступен переключатель <strong>«Скрыть товары не в продаже»</strong> — он убирает из сверки позиции со статусом <code>no</code>. Также работает быстрый поиск по SKU, названию и бренду.</p>
+
+            <div class="callout-tip">
+                💡 <strong>Безопасная синхронизация:</strong> <strong>цены и остатки существующих товаров не изменятся</strong> — для найденных карточек обновляется только связка с <code>Kaspi SKU</code> (и снимается пометка «К выгрузке», если товар уже в продаже). Для новых карточек из прайса автоматически переносятся <strong>Kaspi SKU</strong>, <strong>название</strong>, <strong>бренд</strong>, <strong>розничная цена</strong> и присваивается уникальный 13-значный штрихкод <code>EAN-13</code>.
+            </div>
+
+            <h3>Шаг 4. Занесите начальные остатки и себестоимость без ручного ввода</h3>
+            <p>В прайс-листе Kaspi нет закупочных цен и складского количества, поэтому сразу после нажатия <strong>«Применить»</strong> на экране <strong>«Синхронизация завершена»</strong> (если были созданы новые карточки) появится кнопка для быстрого ввода остатков:</p>
+            <ol>
+                <li>Нажмите <strong>«📥 Скачать шаблон начальных остатков (.xlsx)»</strong> — сохранится файл вида <code>Initial_Stock_Kaspi_ГГГГ-ММ-ДД.xlsx</code>.</li>
+                <li>Откройте файл в Excel или Google Таблицах: колонки <code>Артикул</code>, <code>Наименование</code>, <code>Артикул Kaspi</code> и <code>Категория</code> уже заполнены. Вам нужно вписать только две подсвеченные жёлтым колонки — <strong>«Кол-во»</strong> и <strong>«Цена закупа»</strong> (в тенге).</li>
+                <li>Загрузите заполненный файл через <strong>Приёмку</strong> (<span class="btn-ico-income" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>) → вкладка <strong>«Импорт Excel»</strong> → режим <strong>«Только в базу»</strong> (подробнее в разделе <a class="inline-link" href="./income-ru.html#block-step1">Приёмка товара</a>).</li>
+            </ol>
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">⚡ Что система сделает автоматически для файла <code>Initial_Stock</code></div>
+                <p>Не переименовывайте файл (должен начинаться с <code>Initial_Stock</code>): касса сама выставит валюту <strong><code>KZT</code></strong>, ставку НДС <strong><code>0%</code></strong>, не будет начислять доставку, запишет остатки по указанной себестоимости «как есть» и <strong>зафиксирует точку старта синхронизации заказов Kaspi</strong> — благодаря этому старые заказы, оформленные до ввода начальных остатков, не спишутся повторно.</p>
+            </div>
+        </section>
+
+        <section id="block-export" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Шаблоны Kaspi и выгрузка товаров (↑)</h2>
+            </div>
+            <p>Для добавления <strong>новых товаров</strong> на витрину Kaspi Магазина нужно загрузить в Trade Control пустой Excel-шаблон нужной категории из кабинета Kaspi, принять товар в режиме <strong>«База + Kaspi»</strong>, а затем сформировать готовый файл выгрузки.</p>
+
+            <h3>Где загружать шаблоны категорий</h3>
+            <ul>
+                <li><strong>Через Настройки:</strong> откройте <strong>Настройки (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → «Шаблоны Kaspi» (🛒)</strong>. В окне <strong>«ШАБЛОНЫ KASPI»</strong> введите понятное <strong>«Название категории»</strong> (например: <code>Шины</code> или <code>Диски</code>), выберите скачанный из кабинета Kaspi пустой шаблон (<code>.xlsx</code> или <code>.xlsm</code>), проверьте автоматически подобранную <strong>«Группа логистики»</strong> и нажмите <strong>«Сохранить» (💾)</strong>.</li>
+                <li><strong>Прямо во время приёмки:</strong> в модуле приёмки в режиме <strong>«База + Kaspi»</strong> откройте список <strong>«Шаблон маркетплейса»</strong> и выберите <strong>«➕ Новый шаблон»</strong>.</li>
+            </ul>
+            <p>При загрузке система автоматически считывает все обязательные и дополнительные характеристики категории, а также встроенный справочник допустимых значений (<code>values</code>), и сохраняет шаблон в вашей книге настроек <code>Config</code>.</p>
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">🗑️ Примечание про удаление шаблона</div>
+                <p>Удаление шаблона нужно в трёх случаях: когда <strong>Kaspi обновил шаблон категории</strong> (изменились колонки или справочники), когда требуется <strong>сбросить накопленную память сопоставления</strong> или повторно загрузить тот же файл (в системе действует защита от дублей по структуре колонок), либо чтобы <strong>убрать неактуальные категории</strong>.</p>
+                <p>Чтобы удалить шаблон, откройте <strong>Настройки (⚙️) → База (📁) → «Таблица: Настройки (Config)»</strong>, перейдите на лист <code>Kaspi_Templates</code> (если он скрыт — откройте его через меню <em>«Вид → Скрытые листы»</em>), удалите строку нужной категории и обновите кэш в настройках кассы.</p>
+            </div>
+
+            <h3>Как работает выгрузка товаров (<span class="btn-ico-export" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>)</h3>
+            <p>При приёмке накладной в режиме <strong>«База + Kaspi»</strong> товары оприходуются на склад и сохраняют все разобранные характеристики в базе (в том числе из склеенных колонок). Выгрузка файла для Kaspi выполняется отдельно:</p>
+            <ol>
+                <li>Нажмите <strong>синюю кнопку выгрузки</strong> (<span class="btn-ico-export" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>) в верхней панели кассы. В окне выгрузки есть две вкладки:
+                    <ul>
+                        <li><strong>«К выгрузке»</strong> — принятые накладные с новыми позициями, которые ещё не выгружались (<code>1 карточка = 1 накладная</code>).</li>
+                        <li><strong>«Выгруженные»</strong> — история уже выгруженных партий. Здесь можно вернуть партию обратно кнопкой <strong>«↩ Вернуть»</strong> (артикулы <code>Kaspi SKU</code> и остатки при этом не стираются) или нажать <strong>«🔄 Выгрузить всю категорию заново»</strong>, чтобы пересобрать файл по всем выгруженным товарам выбранного шаблона.</li>
+                    </ul>
+                </li>
+                <li>Если шаблонов несколько, сверху появятся быстрые фильтры по категориям. Нажмите <strong>«Открыть»</strong> на нужной карточке.</li>
+                <li>Для новой партии из <strong>«К выгрузке»</strong> откроется экран сопоставления колонок с автоматически восстановленными привязками и памятью шаблона (для повторной выгрузки сразу открывается таблица сверки <strong>«ВЫГРУЗКА В KASPI»</strong>).</li>
+                <li>На экране сверки проверьте позиции:
+                    <ul>
+                        <li>Работают мгновенный поиск и чекбоксы выбора строк (<strong>«Снять все»</strong>, выбор всех видимых, быстрый отбор <strong>«Только с ⚠️»</strong>, а при выгрузке всей категории — тумблер <strong>«Только в наличии (остаток &gt; 0)»</strong>).</li>
+                        <li>Нажмите прямо на любую характеристику или кнопку <strong>«Изменить параметры»</strong>, чтобы точечно поправить один товар. Значения, которых нет в справочнике Kaspi, подсвечиваются жёлтым с <code>⚠️</code> — перед скачиванием система дополнительно предупредит о них.</li>
+                        <li>Поле <strong>Артикул (<code>merchant_sku</code>)</strong> заблокировано от случайных правок и заполняется автоматически: если у товара уже привязан <code>Kaspi SKU</code>, подставляется он; для новых товаров подставляется 13-значный штрихкод <code>EAN-13</code> из базы (заводской код поставщика туда не попадает).</li>
+                    </ul>
+                </li>
+                <li>Нажмите <strong>«📥 Скачать Excel (N)»</strong>. Программа сохранит все правки параметров в базу, скачает готовый файл <code>Kaspi_Export_ГГГГ-ММ-ДД.xlsx</code> в оригинальном шаблоне Kaspi и переведёт выбранные позиции в статус «Выгруженные». Загрузите этот файл в кабинет продавца Kaspi.</li>
+            </ol>
+        </section>
+
+        <section id="block-cabinets" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Работа с несколькими кабинетами Kaspi</h2>
+            </div>
+            <p>Trade Control поддерживает подключение сразу нескольких кабинетов (магазинов) Kaspi на одну общую складскую базу. Все кабинеты настраиваются в таблице настроек <strong><code>Config</code></strong>.</p>
+
+            <h3>Где настраиваются кабинеты</h3>
+            <p>Откройте <strong>Настройки (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → База (📁) → «Таблица: Настройки (Config)»</strong> и перейдите на лист <strong><code>Kaspi_Accounts</code></strong>. Данные начинаются с 3-й строки (в шаблоне уже есть заготовки для 1-го и 2-го магазина):</p>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Колонка</th>
+                            <th>Назначение</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>cabinet_id</code></td>
+                            <td>Порядковый ID кабинета (например: <code>1</code>, <code>2</code>, <code>3</code>).</td>
+                        </tr>
+                        <tr>
+                            <td><code>name</code></td>
+                            <td>Название магазина. Отображается в выборе кабинета и в транзакциях заказов (например, <code>Kaspi: Основной магазин</code>).</td>
+                        </tr>
+                        <tr>
+                            <td><code>kaspi_token</code></td>
+                            <td>API-токен из кабинета продавца Kaspi. Хранится строго в вашей таблице <code>Config</code> и никогда не передаётся в браузер кассиров.</td>
+                        </tr>
+                        <tr>
+                            <td><code>merchant_id</code></td>
+                            <td>Идентификатор продавца (<code>Merchant ID</code>) на Kaspi — используется в XML-прайсе.</td>
+                        </tr>
+                        <tr>
+                            <td><code>store_id</code></td>
+                            <td>ID склада / точки продаж (например, <code>PP1</code> или <code>123456_PP1</code>) для XML-прайса и фильтра точек при импорте прайса.</td>
+                        </tr>
+                        <tr>
+                            <td><code>markup_percent</code></td>
+                            <td>Наценка / комиссия маркета (<code>%</code>) — применяется к цене в XML-прайсе кабинета и для расчёта комиссии в отчётах.</td>
+                        </tr>
+                        <tr>
+                            <td><code>delivery_fee</code></td>
+                            <td>Средний тариф доставки (<code>₸</code>) — записывается в заказы этого кабинета для расчёта чистой суммы «К выплате».</td>
+                        </tr>
+                        <tr>
+                            <td><code>status</code></td>
+                            <td>Статус подключения: <code>active</code> (кабинет активен) или <code>inactive</code> (отключён).</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>Как выбирается кабинет и хранятся артикулы</h3>
+            <ul>
+                <li><strong>При импорте прайс-листа:</strong> в окне <strong>«Импорт прайса Kaspi»</strong> выберите нужный кабинет в списке <strong>«Кабинет Kaspi»</strong>. Если один и тот же товар продаётся в разных кабинетах под разными артикулами, система сохранит их в колонке <code>Items → kaspi_sku</code> в мульти-кабинетном формате <code>1:SKU_1; 2:SKU_2</code> — артикулы других кабинетов при этом не затираются.</li>
+                <li><strong>В XML-прайсе остатков и цен:</strong> для каждого активного кабинета используется отдельная XML-ссылка с параметром <code>&amp;cabinet=1</code>, <code>&amp;cabinet=2</code> и т. д. В XML автоматически подставляются <code>merchant_id</code>, <code>store_id</code>, собственный <code>kaspi_sku</code> именно этого кабинета (или штрихкод <code>EAN-13</code>, если отдельный SKU не задан) и цена с учётом его <code>markup_percent</code>.</li>
+                <li><strong>При выгрузке шаблона Excel:</strong> в колонку <code>merchant_sku</code> всегда подставляется один чистый артикул — служебная запись вида <code>1:…; 2:…</code> никогда не попадает в Excel-файл.</li>
+            </ul>
+
+            <div class="platform-block">
+                <h3>Как распределяются остатки и заказы между кабинетами</h3>
+                <ul>
+                    <li><strong>Остатки — общие на весь склад:</strong> все активные кабинеты работают с одного общего остатка на листе <code>Items</code>. Когда товар продаётся в зале или приходит заказ в любом из кабинетов, общий остаток уменьшается и обновляется для всех подключённых магазинов.</li>
+                    <li><strong>Заказы и отчёты — раздельно по кабинетам:</strong> сервер по очереди опрашивает каждый активный кабинет из <code>Kaspi_Accounts</code> (если на один и тот же API-токен заведено несколько строк, запросы автоматически объединяются без дублей). Каждый заказ записывается в лист <code>Transactions</code> с названием своего кабинета в поле продавца и с его индивидуальными <code>markup_percent</code> и <code>delivery_fee</code>.</li>
+                    <li><strong>Проверка резерва на кассе:</strong> кнопка <strong>«Проверить резерв Kaspi»</strong> в корзине проверяет свежие заказы сразу по всем активным кабинетам, чтобы исключить двойную продажу.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="block-sync" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Синхронизация заказов и остатков</h2>
+            </div>
+            <p>После настройки кабинета в <code>Config → Kaspi_Accounts</code> (статус <code>active</code> и действующий <code>kaspi_token</code>) синхронизация заказов работает автоматически на сервере, без участия кассира.</p>
+
+            <h3>Как подтягиваются заказы и списываются остатки</h3>
+            <p>Фоновая синхронизация регулярно опрашивает Kaspi API по всем активным кабинетам за последние <strong>3 дня</strong>, а также точечно допроверяет незавершённые резервы («хвосты»), которые находятся в доставке до <strong>45 дней</strong>:</p>
+            <ol>
+                <li><strong>Новый или активный заказ</strong> (статусы Kaspi: <code>NEW</code>, <code>SIGN_REQUIRED</code>, <code>PICKUP</code>, <code>DELIVERY</code>, <code>KASPI_DELIVERY</code>) — в таблицу <code>Transactions</code> записывается резерв с кодом <code>KRES-…</code>. Количество фиксируется в колонке резерва, а свободный остаток товара сразу уменьшается.</li>
+                <li><strong>Заказ выдан покупателю</strong> (<code>ARCHIVE</code> со статусом <code>COMPLETED</code>) — система сначала аккуратно снимает резерв (операция <code>KUNR-…</code>), а затем проводит фактическую продажу (<code>KSAL-…</code>) со списанием партий по FIFO, расчётом себестоимости, комиссии маркета, доставки и чистой суммы <strong>«К выплате»</strong>. Двойного списания остатка не происходит.</li>
+                <li><strong>Заказ отменён или возвращён</strong> (<code>ARCHIVE</code> со статусом <code>CANCELLED</code>, <code>CANCELLING</code>, <code>RETURNED</code>) — проводится только снятие резерва (<code>KUNR-…</code>), статус резерва меняется на <code>Cancelled</code>, и товар автоматически возвращается в свободный остаток.</li>
+            </ol>
+
+            <h3>Обновление остатков на Kaspi и онлайн-проверка в корзине</h3>
+            <ul>
+                <li><strong>Выгрузка остатков на Kaspi (XML-прайс):</strong> по ссылке XML-фида Kaspi регулярно получает актуальный статус наличия. Если остаток больше <code>0</code> — товар в продаже (<code>yes</code>), если стал <code>0</code> — автоматически снимается с продажи (<code>no</code>).</li>
+                <li><strong>Проверка свежих заказов на кассе:</strong> если покупатель в зале берёт последний экземпляр (остаток подходит к <code>min_stock</code>), в корзине появляется кнопка <strong>«🔍 Проверить резерв Kaspi»</strong> — она мгновенно проверяет самые свежие заказы за последние 15–60 минут, которые ещё не успели попасть в фоновую синхронизацию. Подробнее о цветах и статусах — в разделе <a class="inline-link" href="./pos-ru.html#block-kaspi">Главный экран кассы</a>.</li>
+            </ul>
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">⚠️ На что обратить внимание менеджеру</div>
+                <ul>
+                    <li><strong>Привязка артикулов (<code>kaspi_sku</code>):</strong> при обработке заказа система ищет товар по цепочке: <code>SKU кабинета → общий Kaspi SKU → штрихкод EAN-13 → ID товара</code>. Если у старого товара на Kaspi свой артикул и вы не связали его через <strong>«Импорт прайса Kaspi»</strong>, остаток по такому заказу не сможет списаться автоматически.</li>
+                    <li><strong>Актуальный токен и статус <code>active</code>:</strong> если вы перевыпустили API-токен в кабинете продавца Kaspi, обязательно обновите его на листе <code>Kaspi_Accounts</code> в таблице <code>Config</code> и проверьте, что в колонке <code>status</code> стоит <code>active</code>.</li>
+                    <li><strong>Комиссия и доставка для точных отчётов:</strong> заполните <code>markup_percent</code> и <code>delivery_fee</code> в <code>Kaspi_Accounts</code> — тогда в разделе <strong>Настройки → Отчёты</strong> карточка <strong>«МАРКЕТЫ»</strong> покажет реальную чистую сумму к выплате.</li>
+                    <li><strong>Страховой остаток (<code>min_stock</code>):</strong> для ходовых товаров задайте минимальный остаток <code>1–2 шт.</code> (долгим нажатием на товар в каталоге), чтобы касса заранее предупреждала кассира о проверке резерва Kaspi.</li>
+                    <li><strong>Не редактируйте защищённые колонки:</strong> колонки с замком <code>🔒</code> (в том числе формульные остатки и средневзвешенную себестоимость на листе <code>Items</code>) пересчитываются автоматически — ручной ввод в них может нарушить формулы.</li>
+                </ul>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
