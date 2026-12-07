@@ -738,8 +738,63 @@ tbody tr:last-child td {
     border-bottom: none;
 }
 
-/* Обратная ссылка «← К оглавлению» */
+/* Альтернативные способы с разделителем «ИЛИ» / «НЕМЕСЕ» */
+.alt-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 12px 0 14px;
+}
+
+.alt-option {
+    background-color: var(--bg-subcard);
+    border: 1px solid var(--border-card);
+    border-radius: 12px;
+    padding: 13px 15px;
+}
+
+.alt-option strong,
+.alt-option b {
+    color: var(--text-strong);
+    font-weight: 600;
+}
+
+.or-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 2px 0;
+}
+
+.or-divider::before,
+.or-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background-color: var(--accent-yellow-border);
+}
+
+.or-divider span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 14px;
+    border-radius: 999px;
+    background-color: var(--accent-yellow-bg-badge);
+    border: 1px solid var(--accent-yellow-border-strong);
+    color: var(--accent-yellow);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* Обратная ссылка «← К оглавлению» и кнопка возврата к предыдущему разделу */
 .back-toc-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     margin-bottom: 12px;
 }
 
@@ -764,6 +819,19 @@ tbody tr:last-child td {
     border-color: var(--accent-yellow-border-strong);
     color: var(--text-heading);
     outline: none;
+}
+
+.back-prev-btn {
+    font-family: inherit;
+    line-height: inherit;
+    cursor: pointer;
+    color: var(--accent-yellow);
+    border-color: var(--accent-yellow-border);
+    background-color: var(--accent-yellow-bg-soft);
+}
+
+.back-prev-btn[hidden] {
+    display: none;
 }
 
 /* Сетка карточек разделов (оглавление справочника) */

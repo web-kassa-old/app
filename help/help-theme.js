@@ -138,6 +138,40 @@
         } catch (e) {}
     }
 
+    function initBackPrevButton() {
+        var btn = document.getElementById("back-prev-btn");
+        if (!btn) return;
+        var ref = document.referrer || "";
+        if (!ref) return;
+
+        try {
+            var refUrl = new URL(ref);
+            var curUrl = new URL(window.location.href);
+
+            if (curUrl.protocol === "file:") {
+                if (refUrl.protocol !== "file:") return;
+            } else if (refUrl.origin !== curUrl.origin) {
+                return;
+            }
+
+            if (!/\/help\/[^/]+\.html?$/i.test(refUrl.pathname)) return;
+
+            var refFile = (refUrl.pathname.split("/").pop() || "").toLowerCase();
+            var curFile = (curUrl.pathname.split("/").pop() || "").toLowerCase();
+
+            if (!refFile || /^index(-(ru|kz))?\.html?$/i.test(refFile)) return;
+
+            var refArticle = refFile.replace(/-(ru|kz)\.html?$/i, "");
+            var curArticle = curFile.replace(/-(ru|kz)\.html?$/i, "");
+            if (refArticle === curArticle) return;
+
+            btn.hidden = false;
+            btn.addEventListener("click", function () {
+                window.history.back();
+            });
+        } catch (e) {}
+    }
+
     // 1. Синхронное определение и применение темы ДО отрисовки <body>
     var urlTheme = readUrlTheme();
     var activeTheme = urlTheme || readStoredTheme() || THEME_DARK;
@@ -147,10 +181,11 @@
     activeTheme = applyTheme(activeTheme);
     notifyParentLang();
 
-    // 2. Дублируем класс на <body> и пробрасываем ?theme= во внутренние ссылки
+    // 2. Дублируем класс на <body>, пробрасываем ?theme= во внутренние ссылки и включаем кнопку возврата
     function onReady() {
         applyTheme(activeTheme);
         syncInternalLinks(activeTheme);
+        initBackPrevButton();
     }
 
     if (document.readyState === "loading") {
