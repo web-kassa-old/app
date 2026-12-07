@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <title>Trade Control — Справка</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script>
+        (function () {
+            "use strict";
+            var params;
+            try {
+                params = new URLSearchParams(window.location.search || "");
+            } catch (e) {
+                params = null;
+            }
+
+            function normalizeLang(val) {
+                if (typeof val !== "string") return "";
+                var c = val.trim().toLowerCase();
+                if (c === "kz" || c === "kk") return "kz";
+                if (c === "ru") return "ru";
+                return "";
+            }
+
+            function normalizeTheme(val) {
+                if (typeof val !== "string") return "";
+                var c = val.trim().toLowerCase();
+                return c === "light" || c === "dark" ? c : "";
+            }
+
+            var lang = params ? normalizeLang(params.get("lang")) : "";
+            if (!lang) {
+                try {
+                    lang = normalizeLang(window.localStorage.getItem("pos_lang"));
+                } catch (e) {}
+            }
+            if (!lang) lang = "ru";
+
+            var nextParams = new URLSearchParams();
+            if (params) {
+                var theme = normalizeTheme(params.get("theme"));
+                if (theme) nextParams.set("theme", theme);
+                var ver = params.get("v");
+                if (ver) nextParams.set("v", ver);
+            }
+
+            var qs = nextParams.toString();
+            var target = "./index-" + lang + ".html" + (qs ? "?" + qs : "") + (window.location.hash || "");
+            window.location.replace(target);
+        })();
+    </script>
+    <noscript>
+        <meta http-equiv="refresh" content="0; url=./index-ru.html">
+    </noscript>
+    <link rel="stylesheet" href="./help-theme.css">
+</head>
+<body>
+    <main class="container">
+        <div class="step-card" style="text-align: center;">
+            <p>Переход к руководству пользователя Trade Control…</p>
+            <p>
+                <a class="inline-link" href="./index-ru.html">Русский (RU)</a>
+                &nbsp;·&nbsp;
+                <a class="inline-link" href="./index-kz.html">Қазақша (KZ)</a>
+            </p>
+        </div>
+    </main>
+</body>
+</html>
