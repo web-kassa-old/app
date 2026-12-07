@@ -131,6 +131,52 @@
         return /\.html?$/i.test(file) ? file : "";
     }
 
+    var pendingRestoreScrollY = null;
+    var userInteractedScroll = false;
+
+    function getCurrentScrollY() {
+        var y =
+            window.scrollY !== undefined
+                ? window.scrollY
+                : window.pageYOffset !== undefined
+                  ? window.pageYOffset
+                  : (document.documentElement && document.documentElement.scrollTop) || 0;
+        return Math.max(0, Math.round(Number(y) || 0));
+    }
+
+    function applyInstantScroll(y) {
+        var targetY = Math.max(0, Math.round(Number(y) || 0));
+        var root = document.documentElement;
+        var prevBehavior = root ? root.style.scrollBehavior : "";
+        if (root) {
+            root.style.scrollBehavior = "auto";
+        }
+        try {
+            window.scrollTo({ top: targetY, left: 0, behavior: "instant" });
+        } catch (err) {
+            window.scrollTo(0, targetY);
+        }
+        if (root) {
+            root.style.scrollBehavior = prevBehavior;
+        }
+    }
+
+    function restoreScrollPosition(y) {
+        if (userInteractedScroll) return;
+        var targetY = Math.max(0, Math.round(Number(y) || 0));
+        pendingRestoreScrollY = targetY;
+        if (document.body) {
+            applyInstantScroll(targetY);
+            if (typeof window.requestAnimationFrame === "function") {
+                window.requestAnimationFrame(function () {
+                    if (!userInteractedScroll && pendingRestoreScrollY !== null) {
+                        applyInstantScroll(pendingRestoreScrollY);
+                    }
+                });
+            }
+        }
+    }
+
     function notifyParentLang() {
         if (!window.parent || window.parent === window) return;
         var pageLang = detectPageLang();
@@ -155,6 +201,18 @@
         } catch (e) {}
     }
 
+    function notifyParentLeave() {
+        if (!window.parent || window.parent === window) return;
+        var pageFile = detectPageFile();
+        if (!pageFile) return;
+        try {
+            window.parent.postMessage(
+                { type: "tc-help-leave", file: pageFile, scrollY: getCurrentScrollY() },
+                "*"
+            );
+        } catch (e) {}
+    }
+
     // 1. Синхронное определение и применение темы ДО отрисовки <body>
     var urlTheme = readUrlTheme();
     var activeTheme = urlTheme || readStoredTheme() || THEME_DARK;
@@ -162,13 +220,35 @@
         saveStoredTheme(urlTheme);
     }
     activeTheme = applyTheme(activeTheme);
+
+    // 2. Подписываемся на сообщения родителя ДО отправки tc-help-nav
+    window.addEventListener("message", function (e) {
+        if (!e || !e.data || typeof e.data !== "object") return;
+        if (e.data.type === "tc-help-theme") {
+            var next = normalizeTheme(e.data.theme);
+            if (next) {
+                saveStoredTheme(next);
+                activeTheme = applyTheme(next);
+                syncInternalLinks(activeTheme);
+            }
+        } else if (e.data.type === "tc-help-restore-scroll") {
+            var scrollY = Number(e.data.scrollY);
+            if (isFinite(scrollY) && scrollY >= 0) {
+                restoreScrollPosition(scrollY);
+            }
+        }
+    });
+
     notifyParentLang();
     notifyParentNav();
 
-    // 2. Дублируем класс на <body> и пробрасываем ?theme= во внутренние ссылки
+    // 3. Дублируем класс на <body>, пробрасываем ?theme= и фиксируем scrollY при уходе со страницы
     function onReady() {
         applyTheme(activeTheme);
         syncInternalLinks(activeTheme);
+        if (!userInteractedScroll && pendingRestoreScrollY !== null) {
+            restoreScrollPosition(pendingRestoreScrollY);
+        }
     }
 
     if (document.readyState === "loading") {
@@ -177,23 +257,39 @@
         onReady();
     }
 
-    // 3. Живая синхронизация, если тема изменилась в основном приложении
+    window.addEventListener("load", function () {
+        if (!userInteractedScroll && pendingRestoreScrollY !== null) {
+            applyInstantScroll(pendingRestoreScrollY);
+            pendingRestoreScrollY = null;
+        }
+    });
+
+    function markUserScroll() {
+        userInteractedScroll = true;
+        pendingRestoreScrollY = null;
+    }
+    window.addEventListener("touchstart", markUserScroll, { passive: true, once: true });
+    window.addEventListener("wheel", markUserScroll, { passive: true, once: true });
+
+    document.addEventListener(
+        "click",
+        function (e) {
+            if (!e || !e.target || typeof e.target.closest !== "function") return;
+            var a = e.target.closest("a[href]");
+            if (a && isInternalHelpLink(a)) {
+                notifyParentLeave();
+            }
+        },
+        true
+    );
+    window.addEventListener("pagehide", notifyParentLeave);
+
+    // 4. Живая синхронизация, если тема изменилась в основном приложении
     window.addEventListener("storage", function (e) {
         if (e && e.key === STORAGE_KEY) {
             var next = normalizeTheme(e.newValue) || THEME_DARK;
             activeTheme = applyTheme(next);
             syncInternalLinks(activeTheme);
-        }
-    });
-
-    window.addEventListener("message", function (e) {
-        if (e && e.data && e.data.type === "tc-help-theme") {
-            var next = normalizeTheme(e.data.theme);
-            if (next) {
-                saveStoredTheme(next);
-                activeTheme = applyTheme(next);
-                syncInternalLinks(activeTheme);
-            }
         }
     });
 })();

@@ -222,6 +222,7 @@ body {
 
 .lang-switch {
     flex-shrink: 0;
+    margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 6px;
