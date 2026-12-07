@@ -7398,6 +7398,28 @@ window.deleteKaspiTemplateFromManager = async function (tpl) {
   }
 };
 
+function updateKaspiFileNameUI(file) {
+  const fileNameEl = document.getElementById("kaspi-file-name");
+  const filePicker = document.getElementById("kaspi-file-picker");
+  if (filePicker) filePicker.style.borderColor = "";
+  if (!fileNameEl) return;
+
+  if (file && file.name) {
+    fileNameEl.removeAttribute("data-i18n");
+    fileNameEl.textContent = file.name;
+    fileNameEl.title = file.name;
+    fileNameEl.classList.add("has-file");
+  } else {
+    fileNameEl.setAttribute("data-i18n", "kaspiNoFile");
+    fileNameEl.textContent = getKaspiManagerText(
+      "kaspiNoFile",
+      "Файл не выбран",
+    );
+    fileNameEl.title = "";
+    fileNameEl.classList.remove("has-file");
+  }
+}
+
 window.openKaspiManager = function () {
   window.kaspiModalSource = "settings"; // Запоминаем, что пришли из Настроек
 
@@ -7412,6 +7434,7 @@ window.openKaspiManager = function () {
     fileEl.value = "";
     fileEl.style.borderColor = "";
   }
+  updateKaspiFileNameUI(null);
   const statusEl = document.getElementById("kaspi-status");
   if (statusEl) {
     statusEl.innerText = "";
@@ -7429,6 +7452,7 @@ window.openKaspiManager = function () {
     fileEl._logisticsAutoBound = true;
     fileEl.addEventListener("change", async function (ev) {
       const f = ev.target.files && ev.target.files[0];
+      updateKaspiFileNameUI(f || null);
       if (!f || typeof ExcelJS === "undefined") return;
       try {
         const buf = await f.arrayBuffer();
@@ -7496,6 +7520,9 @@ window.openKaspiManager = function () {
 window.closeKaspiManager = function () {
   const modal = document.getElementById("kaspi-modal");
   if (modal) modal.style.display = "none";
+  const fileEl = document.getElementById("kaspi-template-file");
+  if (fileEl) fileEl.value = "";
+  updateKaspiFileNameUI(null);
 };
 
 window.processKaspiTemplate = async function () {
@@ -7521,10 +7548,15 @@ window.processKaspiTemplate = async function () {
   statusDiv.style.color = "";
 
   if (!categoryName || !fileInput.files[0]) {
+    const filePicker = document.getElementById("kaspi-file-picker");
     if (!categoryName) nameInput.style.borderColor = "var(--accent-red)";
-    if (!fileInput.files[0]) fileInput.style.borderColor = "var(--accent-red)";
+    if (!fileInput.files[0]) {
+      if (filePicker) filePicker.style.borderColor = "var(--accent-red)";
+      else fileInput.style.borderColor = "var(--accent-red)";
+    }
     setTimeout(() => {
       nameInput.style.borderColor = "";
+      if (filePicker) filePicker.style.borderColor = "";
       fileInput.style.borderColor = "";
     }, 2000);
     return;
@@ -7650,6 +7682,7 @@ window.processKaspiTemplate = async function () {
 
       nameInput.value = "";
       fileInput.value = "";
+      updateKaspiFileNameUI(null);
 
       setTimeout(async () => {
         if (typeof closeKaspiManager === "function") closeKaspiManager();

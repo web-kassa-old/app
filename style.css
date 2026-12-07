@@ -1194,8 +1194,8 @@ button,
     align-items: center;
     justify-content: center;
     border-radius: 6px;
-    border: 1px solid var(--border-light);
-    background-color: var(--bg-card);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background-color: rgba(255, 255, 255, 0.08);
     color: var(--text-main);
     font-size: 15px;
     line-height: 1;
@@ -1208,12 +1208,12 @@ button,
 }
 
 .kaspi-tpl-action-btn--update:hover {
-    background-color: var(--bg-hover);
+    background-color: rgba(255, 255, 255, 0.16);
     border-color: var(--accent-blue);
 }
 
 .kaspi-tpl-action-btn--delete:hover {
-    background-color: rgba(231, 76, 60, 0.16);
+    background-color: rgba(231, 76, 60, 0.24);
     border-color: var(--accent-red);
 }
 
@@ -1234,76 +1234,134 @@ button,
     border-color: var(--border-focus);
 }
 
-/* Растягиваем сам инпут и задаем отступы */
-#kaspi-template-file {
+/* Кастомное локализованное поле выбора файла в #kaspi-modal */
+.kaspi-file-native {
+    display: none;
+}
+
+.kaspi-file-picker {
     width: 100%;
     box-sizing: border-box;
-    padding: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
     margin-bottom: 10px;
     background-color: var(--bg-body);
     border: 1px solid var(--border-light);
     border-radius: 6px;
-    color: var(--text-main);
-    font-size: 16px; /* Важно для iOS, чтобы не было автозума */
-    cursor: pointer;
+    transition: border-color 0.2s ease;
 }
 
-/* Стилизуем системную кнопку "Выбрать файл" внутри инпута */
-#kaspi-template-file::file-selector-button {
-    padding: 8px 14px;
-    margin-right: 12px;
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-light);
-    border-radius: 4px;
+.kaspi-file-btn {
+    flex-shrink: 0;
+    padding: 7px 12px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 5px;
     color: var(--text-main);
-    cursor: pointer;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    transition: background-color 0.2s, border-color 0.2s;
+    line-height: 1.2;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-#kaspi-template-file::file-selector-button:hover {
-    background-color: var(--bg-hover);
-    border-color: var(--border-focus);
+.kaspi-file-btn:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.36);
 }
 
-#kaspi-template-file::file-selector-button:active {
-    background-color: var(--bg-hover);
+.kaspi-file-btn:active {
+    background-color: rgba(255, 255, 255, 0.2);
 }
 
-body.light-theme #kaspi-template-file {
-    background-color: var(--bg-body);
-    border-color: var(--border-light);
+.kaspi-file-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.kaspi-file-name.has-file {
     color: var(--text-main);
+    font-weight: 600;
 }
 
-body.light-theme #kaspi-template-file::file-selector-button {
-    background-color: var(--bg-card);
-    border-color: var(--border-focus);
+/* Контраст нижних кнопок «Сохранить» и «Закрыть» в тёмной теме #kaspi-modal */
+#kaspi-modal #btn-save-kaspi,
+#kaspi-modal .cancel-btn {
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     color: var(--text-main);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-body.light-theme #kaspi-template-file::file-selector-button:hover,
-body.light-theme #kaspi-template-file::file-selector-button:active {
-    background-color: var(--bg-hover);
+#kaspi-modal #btn-save-kaspi:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-color: var(--accent-green);
+}
+
+#kaspi-modal .cancel-btn:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.36);
 }
 
 body.light-theme .kaspi-tpl-row,
 body.light-theme .kaspi-tpl-empty,
-body.light-theme .kaspi-tpl-input {
+body.light-theme .kaspi-tpl-input,
+body.light-theme .kaspi-file-picker {
     background-color: var(--bg-body);
     border-color: var(--border-light);
     color: var(--text-main);
 }
 
-body.light-theme .kaspi-tpl-empty {
+body.light-theme .kaspi-tpl-empty,
+body.light-theme .kaspi-file-name {
     color: var(--text-muted);
 }
 
-body.light-theme .kaspi-tpl-action-btn {
-    background-color: var(--bg-card);
-    border-color: var(--border-light);
+body.light-theme .kaspi-file-name.has-file {
     color: var(--text-main);
+}
+
+body.light-theme .kaspi-tpl-action-btn,
+body.light-theme .kaspi-file-btn {
+    background-color: var(--bg-card);
+    border-color: var(--border-focus);
+    color: var(--text-main);
+}
+
+body.light-theme .kaspi-tpl-action-btn--update:hover,
+body.light-theme .kaspi-file-btn:hover {
+    background-color: var(--bg-hover);
+    border-color: var(--accent-blue);
+}
+
+body.light-theme .kaspi-tpl-action-btn--delete:hover {
+    background-color: var(--bg-danger-dim);
+    border-color: var(--accent-red);
+}
+
+body.light-theme #kaspi-modal #btn-save-kaspi,
+body.light-theme #kaspi-modal .cancel-btn {
+    background-color: var(--bg-hover);
+    border-color: var(--border-focus);
+    color: var(--text-main);
+}
+
+body.light-theme #kaspi-modal #btn-save-kaspi:hover {
+    background-color: var(--bg-success-dim);
+    border-color: var(--accent-green);
+}
+
+body.light-theme #kaspi-modal .cancel-btn:hover {
+    background-color: var(--border-light);
+    border-color: var(--border-focus);
 }
 
 /* --- KASPI MAPPER 2.0 MOBILE UI --- */

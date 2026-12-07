@@ -1088,12 +1088,29 @@
           <div class="s-title" data-i18n="kaspi_tpl_file">
             Файл пустого шаблона (.xlsx):
           </div>
-          <!-- Поле выбора файла -->
-          <input
-            type="file"
-            id="kaspi-template-file"
-            accept=".xlsx, .xls, .xlsm, .xml"
-          />
+          <!-- Кастомное локализованное поле выбора файла -->
+          <div id="kaspi-file-picker" class="kaspi-file-picker">
+            <input
+              type="file"
+              id="kaspi-template-file"
+              class="kaspi-file-native"
+              accept=".xlsx, .xls, .xlsm, .xml"
+            />
+            <label
+              for="kaspi-template-file"
+              class="kaspi-file-btn"
+              data-i18n="kaspiChooseFile"
+            >
+              Выберите файл
+            </label>
+            <span
+              id="kaspi-file-name"
+              class="kaspi-file-name"
+              data-i18n="kaspiNoFile"
+            >
+              Файл не выбран
+            </span>
+          </div>
 
           <div id="kaspiModalLogisticsBlock" class="logistics-block-box">
             <label
