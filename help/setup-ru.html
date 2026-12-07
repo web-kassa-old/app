@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark light">
     <meta name="theme-color" content="#121212">
-    <title>Установка кассового терминала Trade Control</title>
+    <title>Запуск и вход — Справка Trade Control</title>
     <link rel="icon" type="image/png" href="../icon-512.png">
     <script src="./help-theme.js"></script>
     <link rel="stylesheet" href="./help-theme.css">
@@ -18,162 +18,216 @@
 
         <header class="hero">
             <div class="hero-top">
-                <div class="brand-pill">Trade Control · Инструкция (RU)</div>
+                <div class="brand-pill">Trade Control · Справка (RU)</div>
                 <nav class="lang-switch" aria-label="Выбор языка">
                     <span class="lang-active" aria-current="page">RU</span>
                     <span class="lang-sep" aria-hidden="true">|</span>
                     <a class="lang-link" href="./setup-kz.html">KZ</a>
                 </nav>
             </div>
-            <h1>📱 Установка кассового терминала Trade Control</h1>
-            <p>Привет! Ваш новый кассовый терминал готов к работе. Процесс установки займет всего пару минут.</p>
-            <p>Терминал Trade Control работает напрямую с вашей личной базой данных. Никто, кроме вас, не имеет доступа к вашим цифрам. Система абсолютно универсальна: интерфейс кассы отлично адаптируется под любые устройства. Вы можете комфортно работать как с экрана смартфона, так и с планшета или ПК.</p>
+            <h1>🔐 Запуск и вход в Trade Control</h1>
+            <p>Как входить в кассу по личному PIN-коду, чем отличаются права кассира и менеджера, где хранятся ваши таблицы и как установить терминал на новое устройство.</p>
             <div class="lead-note">
-                Перед запуском, пожалуйста, ознакомьтесь с шагами настройки, чтобы процесс прошел гладко.
+                Терминал Trade Control работает напрямую с вашей личной базой данных на Google Диске и адаптируется под смартфоны, планшеты и компьютеры.
             </div>
         </header>
 
-        <section class="step-card">
+        <nav class="toc-card" aria-label="Содержание раздела">
+            <div class="toc-title">Быстрый переход</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#block-pin"><span class="toc-num">1</span><span>Вход по PIN-коду и смена сотрудника</span></a></li>
+                <li><a class="toc-link" href="#block-roles"><span class="toc-num">2</span><span>Роли пользователей: Кассир и Менеджер</span></a></li>
+                <li><a class="toc-link" href="#block-install"><span class="toc-num">3</span><span>Установка на новый телефон или ПК</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="block-pin" class="step-card">
             <div class="step-header">
                 <span class="step-badge">1</span>
-                <h2>Шаг 1. Предоставление доступа Google</h2>
+                <h2>Вход по PIN-коду и смена сотрудника</h2>
             </div>
-            <p>При первом запуске Google попросит подтвердить доступ Trade Control к вашему аккаунту. Это необходимо для первоначальной настройки системы и создания рабочих файлов на вашем Google Диске.</p>
-            <p>Поскольку терминал устанавливается индивидуально и не публикуется для массового использования, Google может показать дополнительный экран подтверждения о том, что приложение не проверено. Следуйте подсказкам на экране, чтобы завершить авторизацию и предоставить необходимые разрешения. После подтверждения автоматически откроется экран активации.</p>
-
-            <div class="screen-label">👉 Экран подтверждения Google</div>
-            <div class="img-wrap">
-                <img src="img/setup/step1_google_advanced.png" alt="Экран предупреждения Google: нажмите Advanced">
-            </div>
-            <div class="img-wrap">
-                <img src="img/setup/step1_google_proceed.png" alt="Экран предупреждения Google: переход к приложению">
-            </div>
-
-            <div class="screen-label">👉 Экран предоставления разрешений</div>
-            <div class="img-wrap">
-                <img src="img/setup/step1_google_perms.png" alt="Экран предоставления разрешений Google: Select all и Continue" loading="lazy">
-            </div>
-        </section>
-
-        <section class="step-card">
-            <div class="step-header">
-                <span class="step-badge">2</span>
-                <h2>Шаг 2. Активация Системы</h2>
-            </div>
-            <p>Сразу после подтверждения прав доступа перед вами откроется экран «Активация Системы». Здесь нужно сделать базовую настройку вашей торговой точки:</p>
+            <p>После первичной привязки устройства к вашему Google-аккаунту касса открывается сразу на экране ввода <strong>4-значного PIN-кода</strong>.</p>
             <ul>
-                <li><strong>Язык и тема оформления:</strong> В правом верхнем углу вы можете выбрать светлую (Light) или темную тему, а также язык интерфейса (например, KZ или RU). Не переживайте, эти параметры можно будет легко изменить позже в настройках самого приложения.</li>
-                <li><strong>Название магазина:</strong> Введите название вашей торговой точки (оно будет отображаться в системе).</li>
-                <li>
-                    <strong>Тип лицензии:</strong> Выберите подходящий формат.
-                    <ul>
-                        <li><em>Тест (7 дней)</em> — ознакомительный период, в котором вам доступны все функции системы без ограничений на одну неделю.</li>
-                        <li><em>Полная версия</em> — бессрочный рабочий доступ к системе.</li>
-                    </ul>
-                </li>
-                <li>Нажмите синюю кнопку <strong>«Развернуть базу данных»</strong>. Процесс пройдет быстро.</li>
+                <li><strong>Быстрый вход:</strong> введите 4 цифры вашего личного PIN-кода — касса войдёт автоматически, без дополнительных подтверждений. После первой установки действует стартовый PIN <code>1111</code> (рекомендуется сменить его в таблице настроек <code>Config</code>).</li>
+                <li><strong>Смена кассира:</strong> чтобы завершить смену и передать терминал другому сотруднику, нажмите <strong>красную кнопку выхода</strong> (<span class="btn-ico btn-ico-exit" aria-hidden="true">✕</span>) в правом верхнем углу — откроется экран ввода PIN-кода.</li>
+                <li><strong>Работа при пропадании интернета:</strong> если связь временно пропала, последний входивший сотрудник всё равно сможет открыть кассу по своему PIN-коду и пробивать чеки офлайн.</li>
+                <li><strong>Защита от подбора:</strong> после <strong>3 неверных попыток</strong> подряд экран входа автоматически блокируется на <strong>5 минут</strong> с обратным отсчётом.</li>
             </ul>
-            <div class="img-wrap">
-                <img src="img/setup/step2_activation.png" alt="Экран Активация Системы" loading="lazy">
-            </div>
-        </section>
-
-        <section class="step-card">
-            <div class="step-header">
-                <span class="step-badge">3</span>
-                <h2>Шаг 3. Где хранятся ваши данные</h2>
-            </div>
-            <p>Когда вы нажмете кнопку активации, система автоматически создаст структуру рабочих папок прямо на вашем Google Диске:</p>
-            <div class="folder-box">POS_System_Data - [Название вашего магазина]</div>
-            <p>В этой папке будут лежать:</p>
-            <ol>
-                <li>таблица <code>[POS] [Название вашего магазина] - Trade Control</code> (ваша база данных), куда автоматически записываются все товары, цены и пробитые чеки. Вы можете открыть эту базу с любого устройства, чтобы посмотреть аналитику или массово отредактировать товары.</li>
-                <li>таблица <code>[POS] [Название вашего магазина] - Config</code> (ваш файл с личными настройками), где вы устанавливаете параметры вашего магазина (пин коды и логины для менеджеров и продавцов, коэффициенты логистики и тд). Этот файл хранит ваши конфиденциальные данные, никому не давайте к нему доступ.</li>
-                <li>4 папки для хранения фото товаров, накладных, резервных копий ваших рабочих таблиц.</li>
-            </ol>
-            <p>Вы можете открыть их в любой момент: просто зайдите в приложение <strong>Google Диск</strong> на телефоне или откройте сайт <a class="inline-link" href="https://drive.google.com" target="_blank" rel="noopener"><strong>drive.google.com</strong></a> в браузере компьютера (под тем же аккаунтом Google, через который вы активировали кассу).</p>
-        </section>
-
-        <section class="step-card">
-            <div class="step-header">
-                <span class="step-badge">4</span>
-                <h2>Шаг 4. Вывод кассы на рабочий экран (Телефон, Планшет, ПК)</h2>
-            </div>
-            <p>Как только активация завершится и касса откроется, выведите ее на главный экран устройства. Это позволит пользоваться терминалом как отдельным приложением.</p>
-
-            <div class="platform-block">
-                <h3>Если у вас iPhone или iPad (Safari):</h3>
-                <ol>
-                    <li>
-                        Нажмите на иконку <strong>«Поделиться»</strong> (квадрат со стрелочкой вверх) в самом низу экрана.
-                        <div class="img-wrap">
-                            <img src="img/setup/step4_ios_share.png" alt="Иконка Поделиться в браузере Safari" loading="lazy">
-                        </div>
-                    </li>
-                    <li>
-                        Выберите <strong>«На экран "Домой"»</strong> (Add to Home Screen).
-                        <div class="img-wrap">
-                            <img class="img-portrait" src="img/setup/step4_ios_homescreen.png" alt="Меню Safari: На экран Домой" loading="lazy">
-                        </div>
-                    </li>
-                    <li>Нажмите <strong>«Добавить»</strong>.</li>
-                </ol>
-            </div>
-
-            <div class="platform-block">
-                <h3>Если у вас Android (Chrome):</h3>
-                <ol>
-                    <li>Нажмите на <strong>три точки</strong> в правом верхнем углу.</li>
-                    <li>Выберите пункт <strong>«Добавить на главный экран»</strong> (Add to Home screen).</li>
-                    <li>Подтвердите установку.</li>
-                </ol>
-            </div>
-
-            <div class="platform-block">
-                <h3>Если вы за стационарным ПК (Chrome или Edge):</h3>
-                <ol>
-                    <li>В адресной строке браузера (где написана ссылка) справа появится специальный значок установки (монитор со стрелочкой вниз). Нажмите на него.</li>
-                    <li><em>Альтернативный путь:</em> Нажмите на три точки в правом верхнем углу браузера ➔ выберите «Сохранить и поделиться» (или «Приложения») ➔ «Установить страницу как приложение»</li>
-                    <li>На рабочем столе компьютера появится иконка кассы.</li>
-                </ol>
-            </div>
-        </section>
-
-        <section class="step-card">
-            <div class="step-header">
-                <span class="step-badge">5</span>
-                <h2>Шаг 5. Запуск установки (Важные нюансы)</h2>
-            </div>
-            <p>Вы ознакомились со всеми шагами. Теперь можно приступать к установке!</p>
-
-            <div class="callout-tip">
-                💡 <strong>Не переживайте:</strong> <em>Когда вы нажмете на ссылку ниже, касса откроется в новом окне. Эта инструкция никуда не исчезнет — вы сможете спокойно переключаться между экранами телефона или вкладками браузера, чтобы подсматривать в следующие шаги.</em>
-            </div>
 
             <div class="callout-warn">
-                <div class="callout-warn-title">⚠️ Важные нюансы при клике:</div>
-                <ul>
-                    <li><strong>В каком браузере открывать:</strong> Установка пройдет успешно <strong>только</strong> в официальных браузерах — <strong>Google Chrome</strong> (для Android) или <strong>Safari</strong> (для iPhone/iPad). Если вы открыли эту инструкцию внутри мессенджера (WhatsApp, Telegram) или в нестандартном заводском браузере смартфона, <strong>скопируйте ссылку ниже и вручную вставьте её в адресную строку Chrome или Safari</strong>.</li>
-                    <li>
-                        <strong>Для Android (Планшеты и Телефоны):</strong> Если после нажатия на ссылку появится черный экран с предупреждением (<em>Continue to external site</em>), нажмите <strong>click here</strong>:
-                        <div class="img-wrap">
-                            <img src="img/setup/step5_android_external.png" alt="Чёрный экран Continue to external site: нажмите click here" loading="lazy">
-                        </div>
-                    </li>
-                    <li>
-                        <strong>Для iPhone/iPad (⚠️ Критически важно):</strong> Если страница открылась, и в правом нижнем углу экрана есть <strong>значок компаса</strong>, обязательно нажмите на него! Это откроет кассу в полноценном браузере Safari. Иначе авторизация не сработает.
-                        <div class="img-wrap">
-                            <img class="img-portrait" src="img/setup/step5_ios_compass.png" alt="Экран iPhone: нажмите на значок компаса в правом нижнем углу" loading="lazy">
-                        </div>
-                    </li>
-                </ul>
+                <div class="callout-warn-title">⚠️ Кнопка «C» и полный сброс устройства</div>
+                <p>Короткое нажатие на кнопку <code>C</code> очищает набранные цифры. Если <strong>удерживать кнопку <code>C</code> около 2 секунд</strong> (пока она не заполнится красным), приложение полностью сбросит локальный кэш и привязку устройства — это нужно только при переподключении другого Google-аккаунта.</p>
             </div>
         </section>
 
-        <section class="cta-card">
-            <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Перейти к установке Trade Control</a>
-            <p class="cta-url">Ссылка для копирования в Chrome / Safari:<br><a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
+        <section id="block-roles" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Роли пользователей: Кассир и Менеджер</h2>
+            </div>
+            <p>Каждый сотрудник входит под собственным PIN-кодом, а его имя и код отображаются в строке статуса над каталогом (<code>👤 ИМЯ (Код)</code>). В системе предусмотрены две роли с разными правами доступа:</p>
+
+            <div class="platform-block">
+                <h3>Кассир (Продавец — <code>S01</code>, <code>S02</code>…)</h3>
+                <ul>
+                    <li><strong>Ежедневные продажи и возвраты:</strong> работа с витриной, корзиной, категориями, поиском и сканером штрихкодов.</li>
+                    <li><strong>Проверка резерва Kaspi:</strong> предупреждения в корзине при низком остатке.</li>
+                    <li><strong>Фото товаров:</strong> просмотр, загрузка и замена фотографий в карточках.</li>
+                    <li><strong>Отчёты за смену:</strong> просмотр отчёта <strong>только за сегодняшний день</strong> и только по собственным операциям.</li>
+                </ul>
+            </div>
+
+            <div class="platform-block">
+                <h3>Менеджер (<code>M01</code>, <code>M02</code>…)</h3>
+                <ul>
+                    <li><strong>Все возможности кассира</strong>, плюс расширенное управление магазином:</li>
+                    <li><strong>Отчёты за любой период:</strong> выбор начальной и конечной даты и сводка по всем сотрудникам и каналам оплаты.</li>
+                    <li><strong>Управление категориями:</strong> долгое нажатие (1 сек) на категорию открывает <strong>массовую наценку</strong> и <strong>переименование / объединение</strong> категорий.</li>
+                    <li><strong>Приёмка и Kaspi:</strong> оприходование накладных Excel, загрузка шаблонов Kaspi и выгрузка прайса.</li>
+                    <li><strong>Доступ к базе на Google Диске:</strong> в разделе <strong>Настройки (⚙️) → База (📁)</strong> открываются рабочие таблицы, папки фото/накладных и восстановление из бэкапов.</li>
+                </ul>
+            </div>
+
+            <h3>Где настраиваются PIN-коды и хранятся данные</h3>
+            <p>Все файлы вашей торговой точки находятся в папке на вашем Google Диске:</p>
+            <div class="folder-box">POS_System_Data - [Название вашего магазина]</div>
+            <ol>
+                <li>Таблица <code>[POS] [Название вашего магазина] - Trade Control</code> — операционная база товаров, остатков, приходов и чеков.</li>
+                <li>Таблица <code>[POS] [Название вашего магазина] - Config</code> — личные настройки магазина: <strong>список сотрудников, их роли и PIN-коды</strong>, кабинеты Kaspi и параметры логистики. Никому не давайте доступ к этому файлу.</li>
+                <li>4 папки для хранения фото товаров, накладных и автоматических резервных копий.</li>
+            </ol>
+            <p>Открыть базу можно в приложении <strong>Google Диск</strong> или на сайте <a class="inline-link" href="https://drive.google.com" target="_blank" rel="noopener"><strong>drive.google.com</strong></a> под тем же аккаунтом Google.</p>
         </section>
+
+        <details id="block-install" class="help-spoiler">
+            <summary>
+                <span class="help-spoiler-title">
+                    <span aria-hidden="true">📱</span>
+                    <span>Как установить приложение на новый телефон или ПК</span>
+                </span>
+                <span class="help-spoiler-chevron" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+            </summary>
+
+            <div class="help-spoiler-body">
+                <div class="help-spoiler-section">
+                    <div class="step-header">
+                        <span class="step-badge">1</span>
+                        <h2>Вывод кассы на главный экран (PWA: Телефон, Планшет, ПК)</h2>
+                    </div>
+                    <p>После открытия кассы в браузере выведите её на главный экран устройства — терминал будет запускаться как отдельное приложение на весь экран.</p>
+
+                    <div class="platform-block">
+                        <h3>Если у вас iPhone или iPad (Safari):</h3>
+                        <ol>
+                            <li>
+                                Нажмите на иконку <strong>«Поделиться»</strong> (квадрат со стрелочкой вверх) в самом низу экрана.
+                                <div class="img-wrap">
+                                    <img src="./img/setup/step4_ios_share.png" alt="Иконка Поделиться в браузере Safari" loading="lazy">
+                                </div>
+                            </li>
+                            <li>
+                                Выберите <strong>«На экран "Домой"»</strong> (Add to Home Screen).
+                                <div class="img-wrap">
+                                    <img class="img-portrait" src="./img/setup/step4_ios_homescreen.png" alt="Меню Safari: На экран Домой" loading="lazy">
+                                </div>
+                            </li>
+                            <li>Нажмите <strong>«Добавить»</strong>.</li>
+                        </ol>
+                    </div>
+
+                    <div class="platform-block">
+                        <h3>Если у вас Android (Chrome):</h3>
+                        <ol>
+                            <li>Нажмите на <strong>три точки</strong> в правом верхнем углу.</li>
+                            <li>Выберите пункт <strong>«Добавить на главный экран»</strong> (Add to Home screen).</li>
+                            <li>Подтвердите установку.</li>
+                        </ol>
+                    </div>
+
+                    <div class="platform-block">
+                        <h3>Если вы за стационарным ПК (Chrome или Edge):</h3>
+                        <ol>
+                            <li>В адресной строке браузера справа появится значок установки (монитор со стрелочкой вниз) — нажмите на него.</li>
+                            <li><em>Альтернативный путь:</em> нажмите на три точки в правом верхнем углу браузера ➔ «Сохранить и поделиться» (или «Приложения») ➔ «Установить страницу как приложение».</li>
+                            <li>На рабочем столе компьютера появится иконка кассы.</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <div class="help-spoiler-section">
+                    <div class="step-header">
+                        <span class="step-badge">2</span>
+                        <h2>Первичный вход через Google и активация системы</h2>
+                    </div>
+                    <p>При первом запуске на новом устройстве Google попросит подтвердить доступ Trade Control к вашему аккаунту (для существующего магазина система сразу подключит вашу базу и откроет экран PIN-кода; для нового — откроет экран активации).</p>
+                    <p>Поскольку терминал устанавливается индивидуально и не публикуется для массового использования, Google может показать экран предупреждения о том, что приложение не проверено. Следуйте подсказкам на экране, чтобы завершить авторизацию.</p>
+
+                    <div class="screen-label">👉 Экран подтверждения Google</div>
+                    <div class="img-wrap">
+                        <img src="./img/setup/step1_google_advanced.png" alt="Экран предупреждения Google: нажмите Advanced" loading="lazy">
+                    </div>
+                    <div class="img-wrap">
+                        <img src="./img/setup/step1_google_proceed.png" alt="Экран предупреждения Google: переход к приложению" loading="lazy">
+                    </div>
+
+                    <div class="screen-label">👉 Экран предоставления разрешений</div>
+                    <div class="img-wrap">
+                        <img src="./img/setup/step1_google_perms.png" alt="Экран предоставления разрешений Google: Select all и Continue" loading="lazy">
+                    </div>
+
+                    <h3>Активация нового магазина</h3>
+                    <p>Если вы запускаете систему впервые, после подтверждения прав доступа откроется экран «Активация Системы»:</p>
+                    <ul>
+                        <li><strong>Язык и тема оформления:</strong> в правом верхнем углу выберите светлую (Light) или тёмную тему и язык интерфейса (<code>RU</code> / <code>KZ</code>). Позже их можно сменить в настройках.</li>
+                        <li><strong>Название магазина:</strong> введите название вашей торговой точки.</li>
+                        <li>
+                            <strong>Тип лицензии:</strong> выберите <em>Тест (7 дней)</em> или <em>Полная версия</em>.
+                        </li>
+                        <li>Нажмите синюю кнопку <strong>«Развернуть базу данных»</strong> — система автоматически создаст рабочую папку и таблицы на вашем Google Диске.</li>
+                    </ul>
+                    <div class="img-wrap">
+                        <img src="./img/setup/step2_activation.png" alt="Экран Активация Системы" loading="lazy">
+                    </div>
+                </div>
+
+                <div class="help-spoiler-section">
+                    <div class="step-header">
+                        <span class="step-badge">3</span>
+                        <h2>Важные нюансы при открытии ссылки</h2>
+                    </div>
+
+                    <div class="callout-tip">
+                        💡 <strong>Не переживайте:</strong> <em>Когда вы нажмёте на ссылку ниже, касса откроется в новом окне. Эта инструкция никуда не исчезнет — вы сможете спокойно переключаться между вкладками.</em>
+                    </div>
+
+                    <div class="callout-warn">
+                        <div class="callout-warn-title">⚠️ Важные нюансы при клике:</div>
+                        <ul>
+                            <li><strong>В каком браузере открывать:</strong> установка пройдёт успешно <strong>только</strong> в официальных браузерах — <strong>Google Chrome</strong> (для Android) или <strong>Safari</strong> (для iPhone/iPad). Если вы открыли инструкцию внутри мессенджера (WhatsApp, Telegram) или во встроенном браузере, <strong>скопируйте ссылку ниже и вставьте её вручную в адресную строку Chrome или Safari</strong>.</li>
+                            <li>
+                                <strong>Для Android (Планшеты и Телефоны):</strong> если после нажатия на ссылку появится чёрный экран с предупреждением (<em>Continue to external site</em>), нажмите <strong>click here</strong>:
+                                <div class="img-wrap">
+                                    <img src="./img/setup/step5_android_external.png" alt="Чёрный экран Continue to external site: нажмите click here" loading="lazy">
+                                </div>
+                            </li>
+                            <li>
+                                <strong>Для iPhone/iPad (⚠️ Критически важно):</strong> если в правом нижнем углу экрана есть <strong>значок компаса</strong>, обязательно нажмите на него — это откроет кассу в полноценном браузере Safari, иначе авторизация Google не сработает.
+                                <div class="img-wrap">
+                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="Экран iPhone: нажмите на значок компаса в правом нижнем углу" loading="lazy">
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="cta-card">
+                        <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Перейти к установке Trade Control</a>
+                        <p class="cta-url">Ссылка для копирования в Chrome / Safari:<br><a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
+                    </div>
+                </div>
+            </div>
+        </details>
     </main>
 </body>
 </html>
