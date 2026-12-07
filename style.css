@@ -4931,6 +4931,14 @@ button,
     background: var(--bg-body);
 }
 
+body.light-theme .ctx-help-card {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+
+body.light-theme .ctx-help-viewer-header {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
 @media (max-width: 440px) {
     .exp-modal-header {
         flex-wrap: wrap;
