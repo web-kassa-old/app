@@ -1292,23 +1292,36 @@ button,
     font-weight: 600;
 }
 
-/* Контраст нижних кнопок «Сохранить» и «Закрыть» в тёмной теме #kaspi-modal */
-#kaspi-modal #btn-save-kaspi,
-#kaspi-modal .cancel-btn {
-    background-color: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    color: var(--text-main);
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+/* Нижние кнопки #kaspi-modal: зелёная «СОХРАНИТЬ», красная «ЗАКРЫТЬ» */
+#kaspi-modal #btn-save-kaspi {
+    background-color: var(--accent-green);
+    border: 1px solid var(--accent-green);
+    color: #ffffff;
+    font-weight: 700;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
 
 #kaspi-modal #btn-save-kaspi:hover {
-    background-color: rgba(255, 255, 255, 0.16);
-    border-color: var(--accent-green);
+    background-color: #27ae60;
+    border-color: #27ae60;
+}
+
+#kaspi-modal .cancel-btn {
+    background-color: var(--accent-red);
+    border: 1px solid var(--accent-red);
+    color: #ffffff;
+    font-weight: 700;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
 
 #kaspi-modal .cancel-btn:hover {
-    background-color: rgba(255, 255, 255, 0.16);
-    border-color: rgba(255, 255, 255, 0.36);
+    background-color: #ff5b4d;
+    border-color: #ff5b4d;
+}
+
+#kaspi-modal #btn-save-kaspi:active,
+#kaspi-modal .cancel-btn:active {
+    transform: scale(0.98);
 }
 
 body.light-theme .kaspi-tpl-row,
@@ -1347,21 +1360,26 @@ body.light-theme .kaspi-tpl-action-btn--delete:hover {
     border-color: var(--accent-red);
 }
 
-body.light-theme #kaspi-modal #btn-save-kaspi,
-body.light-theme #kaspi-modal .cancel-btn {
-    background-color: var(--bg-hover);
-    border-color: var(--border-focus);
-    color: var(--text-main);
+body.light-theme #kaspi-modal #btn-save-kaspi {
+    background-color: var(--accent-green);
+    border-color: var(--accent-green);
+    color: #ffffff;
 }
 
 body.light-theme #kaspi-modal #btn-save-kaspi:hover {
-    background-color: var(--bg-success-dim);
-    border-color: var(--accent-green);
+    background-color: #219150;
+    border-color: #219150;
+}
+
+body.light-theme #kaspi-modal .cancel-btn {
+    background-color: var(--accent-red);
+    border-color: var(--accent-red);
+    color: #ffffff;
 }
 
 body.light-theme #kaspi-modal .cancel-btn:hover {
-    background-color: var(--border-light);
-    border-color: var(--border-focus);
+    background-color: #a93226;
+    border-color: #a93226;
 }
 
 /* --- KASPI MAPPER 2.0 MOBILE UI --- */

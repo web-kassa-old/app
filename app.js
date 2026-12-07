@@ -7474,6 +7474,84 @@ window.openKaspiManager = function () {
         const buf = await f.arrayBuffer();
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(buf);
+
+        const getCellTxt = (cell) => {
+          if (!cell || cell.value === null || cell.value === undefined) return "";
+          if (typeof cell.value === "object") {
+            if (cell.value.richText)
+              return cell.value.richText.map((rt) => rt.text).join("").trim();
+            if (cell.value.result !== undefined)
+              return String(cell.value.result).trim();
+          }
+          return String(cell.value).trim();
+        };
+
+        // === МГНОВЕННАЯ ПРОВЕРКА ДУБЛИКАТА ПО ХЭШУ ДО НАЖАТИЯ «СОХРАНИТЬ» ===
+        let attrSheet = wb.worksheets.find(
+          (s) => s.name.toLowerCase() === "attributes",
+        );
+        if (!attrSheet) {
+          attrSheet =
+            wb.worksheets.length > 1 ? wb.worksheets[1] : wb.worksheets[0];
+        }
+        if (attrSheet) {
+          let sysKeys = [];
+          const sysMarkers = ["merchant_sku", "model", "brand", "price"];
+          attrSheet.eachRow((row, rNum) => {
+            if (rNum > 20 || sysKeys.length > 0) return;
+            const rVals = [];
+            const maxC = attrSheet.columnCount > 0 ? attrSheet.columnCount : 100;
+            for (let c = 1; c <= maxC; c++) {
+              rVals.push(getCellTxt(row.getCell(c)));
+            }
+            const rowText = rVals.join(" ").toLowerCase();
+            if (!rowText.trim()) return;
+            let sysMatch = 0;
+            sysMarkers.forEach((m) => {
+              if (rowText.includes(m)) sysMatch++;
+            });
+            if (sysMatch >= 2) sysKeys = rVals;
+          });
+          while (sysKeys.length > 0 && !sysKeys[sysKeys.length - 1]) {
+            sysKeys.pop();
+          }
+          if (sysKeys.length > 0 && window.crypto && window.crypto.subtle) {
+            const hashData = new TextEncoder().encode(sysKeys.join("|"));
+            const hashBuffer = await crypto.subtle.digest("SHA-256", hashData);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            const pickedHash =
+              "hash_" +
+              hashArray
+                .map((b) => b.toString(16).padStart(2, "0"))
+                .join("")
+                .substring(0, 12);
+
+            const dupItem = getKaspiTemplatesSnapshot().find(
+              (item) => item && item.hash && item.hash === pickedHash,
+            );
+            if (dupItem) {
+              ev.target.value = "";
+              updateKaspiFileNameUI(null);
+              const hintEl = document.getElementById("kaspiModalLogisticsHint");
+              if (hintEl) hintEl.style.display = "none";
+              const dupMsg = getKaspiManagerText(
+                "kaspi_tpl_dup_exists_hint",
+                "Этот шаблон уже есть в базе (категория: «{name}»). Чтобы обновить его, используйте кнопку 🔄 в Настройках → Шаблоны Kaspi.",
+              ).replace("{name}", dupItem.name || "");
+              if (typeof window.showKaspiNotice === "function") {
+                window.showKaspiNotice(dupMsg, { type: "warning" });
+              } else {
+                const stEl = document.getElementById("kaspi-status");
+                if (stEl) {
+                  stEl.innerText = "⚠️ " + dupMsg;
+                  stEl.style.color = "var(--accent-red)";
+                }
+              }
+              return;
+            }
+          }
+        }
+
         const valSheet = wb.worksheets.find((s) => {
           const n = s.name.toLowerCase();
           return n === "values" || n === "value" || n === "значения";
@@ -7486,19 +7564,7 @@ window.openKaspiManager = function () {
             const rData = [];
             const maxC = valSheet.columnCount > 0 ? valSheet.columnCount : 50;
             for (let c = 1; c <= maxC; c++) {
-              const cell = row.getCell(c);
-              let txt = "";
-              if (cell && cell.value !== null && cell.value !== undefined) {
-                if (typeof cell.value === "object") {
-                  if (cell.value.richText)
-                    txt = cell.value.richText.map((rt) => rt.text).join("").trim();
-                  else if (cell.value.result !== undefined)
-                    txt = String(cell.value.result).trim();
-                } else {
-                  txt = String(cell.value).trim();
-                }
-              }
-              rData.push(txt);
+              rData.push(getCellTxt(row.getCell(c)));
             }
             rowsArr.push(rData);
           });
