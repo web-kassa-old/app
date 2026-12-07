@@ -10579,8 +10579,6 @@ window.handleTemplateUpload = async function (event) {
     const reader = new FileReader();
     reader.onload = async function (e) {
       try {
-        window.rawKaspiTemplateBuffer = e.target.result;
-
         const workbook = new ExcelJS.Workbook();
         await workbook.xlsx.load(e.target.result);
 
@@ -10685,6 +10683,62 @@ window.handleTemplateUpload = async function (event) {
             .join("")
             .substring(0, 12);
 
+        // === ПРОВЕРКА ДУБЛИКАТА ПО ХЭШУ ДО ВВОДА КАТЕГОРИИ ===
+        if (
+          !window.kaspiTemplatesLoaded &&
+          typeof window.loadKaspiTemplatesFromServer === "function"
+        ) {
+          try {
+            await window.loadKaspiTemplatesFromServer(true);
+          } catch (e) {}
+        }
+
+        const templateSelect = document.getElementById("kaspiTemplateSelect");
+        let existingByHashName = "";
+
+        if (Array.isArray(window.kaspiTemplatesList)) {
+          const dupItem = window.kaspiTemplatesList.find(
+            (item) => item && item.hash && item.hash === templateHash,
+          );
+          if (dupItem && dupItem.name) existingByHashName = dupItem.name;
+        }
+
+        if (!existingByHashName && templateSelect) {
+          const dupOpt = Array.from(templateSelect.options).find(
+            (opt) =>
+              !opt.disabled &&
+              opt.value !== "" &&
+              opt.value !== "new_template" &&
+              (opt.getAttribute("data-hash") === templateHash ||
+                opt.value === templateHash),
+          );
+          if (dupOpt) {
+            existingByHashName = (
+              dupOpt.getAttribute("data-name") ||
+              dupOpt.text ||
+              ""
+            ).trim();
+          }
+        }
+
+        if (existingByHashName) {
+          if (typeof window.hideLoading === "function") window.hideLoading();
+          if (fileInput) fileInput.value = "";
+          if (fileNameSpan) {
+            fileNameSpan.innerText = "📄 Загрузить пустой шаблон (.xml, .xlsx)";
+            fileNameSpan.style.color = "var(--text-main)";
+          }
+          const trDup = getSheetPreviewTranslator();
+          const dupMsg = trDup("kaspi_tpl_dup_exists_hint").replace(
+            "{name}",
+            existingByHashName,
+          );
+          window.showKaspiNotice(dupMsg, { type: "warning" });
+          return;
+        }
+
+        window.rawKaspiTemplateBuffer = e.target.result;
+
         let valuesData = [];
         let valuesSheet = workbook.worksheets.find(
           (s) =>
@@ -10739,6 +10793,7 @@ window.handleTemplateUpload = async function (event) {
             : suggestedLogisticsBlock;
 
         if (!categoryName) {
+          if (fileInput) fileInput.value = "";
           if (fileNameSpan) {
             fileNameSpan.innerText = "Загрузка отменена";
             fileNameSpan.style.color = "var(--text-main)";
@@ -10746,32 +10801,48 @@ window.handleTemplateUpload = async function (event) {
           return;
         }
 
-        const templateSelect = document.getElementById("kaspiTemplateSelect");
-        let isDuplicate = false;
-
-        if (templateSelect) {
-          const existingOption = Array.from(templateSelect.options).find(
-            (opt) =>
-              opt.value.toLowerCase() === categoryName.toLowerCase() ||
-              opt.getAttribute("data-hash") === templateHash ||
-              opt.value === templateHash,
+        // Проверяем совпадение имени категории с уже загруженными шаблонами
+        const normalizedCatName = categoryName.trim().toLowerCase();
+        let nameExists = false;
+        if (Array.isArray(window.kaspiTemplatesList)) {
+          nameExists = window.kaspiTemplatesList.some(
+            (item) =>
+              item &&
+              String(item.name || "")
+                .trim()
+                .toLowerCase() === normalizedCatName,
           );
-
-          if (existingOption) {
-            isDuplicate = true;
-            const overwrite = confirm(
-              "Шаблон с таким именем или структурой уже существует. Перезаписать?",
-            );
-            if (!overwrite) {
-              if (fileNameSpan) {
-                fileNameSpan.innerText = "Загрузка отменена";
-                fileNameSpan.style.color = "var(--text-main)";
-              }
-              return;
-            }
-            categoryName = existingOption.text || existingOption.value;
-          }
         }
+        if (!nameExists && templateSelect) {
+          nameExists = Array.from(templateSelect.options).some((opt) => {
+            if (opt.disabled || !opt.value || opt.value === "new_template") {
+              return false;
+            }
+            const optName = (
+              opt.getAttribute("data-name") ||
+              opt.text ||
+              ""
+            )
+              .trim()
+              .toLowerCase();
+            return optName === normalizedCatName;
+          });
+        }
+
+        if (nameExists) {
+          if (fileInput) fileInput.value = "";
+          if (fileNameSpan) {
+            fileNameSpan.innerText = "📄 Загрузить пустой шаблон (.xml, .xlsx)";
+            fileNameSpan.style.color = "var(--text-main)";
+          }
+          const trNameDup = getSheetPreviewTranslator();
+          window.showKaspiNotice(trNameDup("kaspi_dup_error"), {
+            type: "warning",
+          });
+          return;
+        }
+
+        let isDuplicate = false;
 
         if (typeof window.showLoading === "function")
           window.showLoading("Сохранение...");
@@ -10899,7 +10970,17 @@ window.handleTemplateUpload = async function (event) {
           }
         } else {
           if (res && res.error === "kaspi_dup_hash") {
-            throw new Error("⚠️ Шаблон уже существует");
+            const trSrvDup = getSheetPreviewTranslator();
+            const srvDupMsg = trSrvDup("kaspi_tpl_dup_exists_hint").replace(
+              "{name}",
+              res.existingName || "",
+            );
+            window.showKaspiNotice(srvDupMsg, { type: "warning" });
+            if (fileNameSpan) {
+              fileNameSpan.innerText = "📄 Загрузить пустой шаблон (.xml, .xlsx)";
+              fileNameSpan.style.color = "var(--text-main)";
+            }
+            return;
           }
           throw new Error(res ? res.error : "Пустой ответ от сервера");
         }
@@ -10919,7 +11000,10 @@ window.handleTemplateUpload = async function (event) {
           fileNameSpan.style.color = "var(--text-main)";
         }
       } finally {
-        if (fileInput) fileInput.disabled = false;
+        if (fileInput) {
+          fileInput.disabled = false;
+          fileInput.value = "";
+        }
         if (typeof window.hideLoading === "function") window.hideLoading();
       }
     };

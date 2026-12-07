@@ -7208,6 +7208,22 @@ window.executeKaspiTemplateUpdate = async function (target, file) {
       }
       window.kaspiTemplateCache[newHash] = freshCached;
 
+      // Мгновенно обновляем хэш в локальном списке шаблонов (до завершения повторного запроса)
+      if (Array.isArray(window.kaspiTemplatesList)) {
+        const idx = window.kaspiTemplatesList.findIndex(
+          (item) =>
+            item.name === target.name ||
+            (target.hash && item.hash === target.hash),
+        );
+        const updatedEntry = {
+          name: target.name,
+          hash: newHash,
+          logisticsBlock: target.logisticsBlock || "",
+        };
+        if (idx !== -1) window.kaspiTemplatesList[idx] = updatedEntry;
+        else window.kaspiTemplatesList.push(updatedEntry);
+      }
+
       // Обновляем список шаблонов с сервера и синхронизируем Приёмку + Настройки
       if (typeof window.loadKaspiTemplatesFromServer === "function") {
         await window.loadKaspiTemplatesFromServer(true);

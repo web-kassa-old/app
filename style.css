@@ -5310,6 +5310,67 @@ body.light-theme .ctx-help-viewer-header {
     flex-shrink: 0;
 }
 
+/* Кнопки диалога ввода категории (#custom-prompt-modal): красная ОТМЕНА, зелёная ОК */
+.custom-prompt-btn {
+    flex: 1;
+    padding: 10px;
+    border-radius: 6px;
+    border: none;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.custom-prompt-btn:active {
+    transform: scale(0.98);
+}
+
+#custom-prompt-cancel,
+.custom-prompt-btn--cancel {
+    background-color: var(--accent-red);
+    color: #ffffff;
+}
+
+#custom-prompt-cancel:hover,
+.custom-prompt-btn--cancel:hover {
+    background-color: #ff5b4d;
+}
+
+#custom-prompt-ok,
+.custom-prompt-btn--ok {
+    background-color: var(--accent-green);
+    color: #ffffff;
+}
+
+#custom-prompt-ok:hover,
+.custom-prompt-btn--ok:hover {
+    background-color: #27ae60;
+}
+
+body.light-theme #custom-prompt-cancel,
+body.light-theme .custom-prompt-btn--cancel {
+    background-color: var(--accent-red);
+    color: #ffffff;
+}
+
+body.light-theme #custom-prompt-cancel:hover,
+body.light-theme .custom-prompt-btn--cancel:hover {
+    background-color: #a93226;
+}
+
+body.light-theme #custom-prompt-ok,
+body.light-theme .custom-prompt-btn--ok {
+    background-color: var(--accent-green);
+    color: #ffffff;
+}
+
+body.light-theme #custom-prompt-ok:hover,
+body.light-theme .custom-prompt-btn--ok:hover {
+    background-color: #219150;
+}
+
 /* SweetAlert2 (подтверждения удаления/действий, тосты): поверх #kaspi-modal (10001) и всех основных модалок, но ниже справочника #kaspiDictModal (999999) */
 .swal2-container {
     z-index: 200000 !important;

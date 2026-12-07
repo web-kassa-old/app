@@ -363,6 +363,8 @@ const translations = {
     kaspi_tpl_updating: "Обновление шаблона...",
     kaspi_tpl_updated: "Шаблон «{name}» обновлён!",
     kaspi_tpl_update_err: "Не удалось обновить шаблон",
+    kaspi_tpl_dup_exists_hint:
+      "Этот шаблон уже есть в базе (категория: «{name}»). Чтобы обновить его, используйте кнопку 🔄 в Настройках → Шаблоны Kaspi.",
     kaspiChooseFile: "Выберите файл",
     kaspiNoFile: "Файл не выбран",
     kaspi_tpl_name: "Название категории (например: Диски):",
@@ -1131,6 +1133,8 @@ const translations = {
     kaspi_tpl_updating: "Шаблон жаңартылуда...",
     kaspi_tpl_updated: "«{name}» шаблоны жаңартылды!",
     kaspi_tpl_update_err: "Шаблонды жаңарту мүмкін болмады",
+    kaspi_tpl_dup_exists_hint:
+      "Бұл шаблон базада бар (санат: «{name}»). Оны жаңарту үшін Баптаулар → Kaspi шаблондары бөліміндегі 🔄 батырмасын пайдаланыңыз.",
     kaspiChooseFile: "Файлды таңдау",
     kaspiNoFile: "Файл таңдалмаған",
     kaspi_tpl_name: "Санат атауы (мысалы: Дискілер):",
