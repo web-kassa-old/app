@@ -124,51 +124,34 @@
         return "";
     }
 
+    function detectPageFile() {
+        var pathname = String(window.location.pathname || "");
+        var parts = pathname.split("/");
+        var file = (parts[parts.length - 1] || "").trim();
+        return /\.html?$/i.test(file) ? file : "";
+    }
+
     function notifyParentLang() {
         if (!window.parent || window.parent === window) return;
         var pageLang = detectPageLang();
         if (!pageLang) return;
         try {
-            var targetOrigin = window.location.origin;
-            if (!targetOrigin || targetOrigin === "null") return;
             window.parent.postMessage(
                 { type: "tc-help-lang", lang: pageLang },
-                targetOrigin
+                "*"
             );
         } catch (e) {}
     }
 
-    function initBackPrevButton() {
-        var btn = document.getElementById("back-prev-btn");
-        if (!btn) return;
-        var ref = document.referrer || "";
-        if (!ref) return;
-
+    function notifyParentNav() {
+        if (!window.parent || window.parent === window) return;
+        var pageFile = detectPageFile();
+        if (!pageFile) return;
         try {
-            var refUrl = new URL(ref);
-            var curUrl = new URL(window.location.href);
-
-            if (curUrl.protocol === "file:") {
-                if (refUrl.protocol !== "file:") return;
-            } else if (refUrl.origin !== curUrl.origin) {
-                return;
-            }
-
-            if (!/\/help\/[^/]+\.html?$/i.test(refUrl.pathname)) return;
-
-            var refFile = (refUrl.pathname.split("/").pop() || "").toLowerCase();
-            var curFile = (curUrl.pathname.split("/").pop() || "").toLowerCase();
-
-            if (!refFile || /^index(-(ru|kz))?\.html?$/i.test(refFile)) return;
-
-            var refArticle = refFile.replace(/-(ru|kz)\.html?$/i, "");
-            var curArticle = curFile.replace(/-(ru|kz)\.html?$/i, "");
-            if (refArticle === curArticle) return;
-
-            btn.hidden = false;
-            btn.addEventListener("click", function () {
-                window.history.back();
-            });
+            window.parent.postMessage(
+                { type: "tc-help-nav", file: pageFile },
+                "*"
+            );
         } catch (e) {}
     }
 
@@ -180,12 +163,12 @@
     }
     activeTheme = applyTheme(activeTheme);
     notifyParentLang();
+    notifyParentNav();
 
-    // 2. Дублируем класс на <body>, пробрасываем ?theme= во внутренние ссылки и включаем кнопку возврата
+    // 2. Дублируем класс на <body> и пробрасываем ?theme= во внутренние ссылки
     function onReady() {
         applyTheme(activeTheme);
         syncInternalLinks(activeTheme);
-        initBackPrevButton();
     }
 
     if (document.readyState === "loading") {

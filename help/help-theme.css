@@ -789,12 +789,8 @@ tbody tr:last-child td {
     text-transform: uppercase;
 }
 
-/* Обратная ссылка «← К оглавлению» и кнопка возврата к предыдущему разделу */
+/* Обратная ссылка «← К оглавлению» */
 .back-toc-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
     margin-bottom: 12px;
 }
 
@@ -819,19 +815,6 @@ tbody tr:last-child td {
     border-color: var(--accent-yellow-border-strong);
     color: var(--text-heading);
     outline: none;
-}
-
-.back-prev-btn {
-    font-family: inherit;
-    line-height: inherit;
-    cursor: pointer;
-    color: var(--accent-yellow);
-    border-color: var(--accent-yellow-border);
-    background-color: var(--accent-yellow-bg-soft);
-}
-
-.back-prev-btn[hidden] {
-    display: none;
 }
 
 /* Сетка карточек разделов (оглавление справочника) */
