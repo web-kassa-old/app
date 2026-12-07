@@ -61,6 +61,9 @@
     --ico-sync-color: #3498db;
     --ico-panel-bg: #111111;
     --ico-panel-border: #333333;
+    --ico-scan-bg: #1a1a1f;
+    --ico-scan-border: #3a3a42;
+    --ico-scan-color: #f4f4f6;
 
     --badge-red-bg: rgba(231, 76, 60, 0.18);
     --badge-red-border: rgba(231, 76, 60, 0.55);
@@ -137,6 +140,9 @@ body.light-theme {
     --ico-sync-color: #007bff;
     --ico-panel-bg: #ffffff;
     --ico-panel-border: #c6c6c8;
+    --ico-scan-bg: #ffffff;
+    --ico-scan-border: #c6c6c8;
+    --ico-scan-color: #1c1c1e;
 
     --badge-red-bg: #fdecea;
     --badge-red-border: #e57373;
@@ -592,7 +598,8 @@ code,
 
 .btn-ico,
 .btn-ico-income,
-.btn-ico-export {
+.btn-ico-export,
+.btn-ico-scan {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -613,10 +620,16 @@ code,
 
 .btn-ico svg,
 .btn-ico-income svg,
-.btn-ico-export svg {
+.btn-ico-export svg,
+.btn-ico-scan svg {
     display: block;
     width: 16px;
     height: 16px;
+}
+
+.btn-ico-scan svg {
+    width: 14px;
+    height: 14px;
 }
 
 .btn-ico-income {
@@ -648,6 +661,12 @@ code,
     border: 1px solid var(--ico-panel-border);
     color: var(--text-main);
     font-size: 13px;
+}
+
+.btn-ico-scan {
+    background-color: var(--ico-scan-bg);
+    border: 1px solid var(--ico-scan-border);
+    color: var(--ico-scan-color);
 }
 
 .status-badge {

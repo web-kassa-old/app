@@ -108,6 +108,36 @@
         }
     }
 
+    function detectPageLang() {
+        var htmlLang = (document.documentElement.getAttribute("lang") || "")
+            .trim()
+            .toLowerCase();
+        if (htmlLang === "kk" || htmlLang === "kz" || htmlLang.indexOf("kk-") === 0 || htmlLang.indexOf("kz-") === 0) {
+            return "kz";
+        }
+        if (htmlLang === "ru" || htmlLang.indexOf("ru-") === 0) {
+            return "ru";
+        }
+        var pathname = (window.location.pathname || "").toLowerCase();
+        if (/-kz\.html?$/.test(pathname)) return "kz";
+        if (/-ru\.html?$/.test(pathname)) return "ru";
+        return "";
+    }
+
+    function notifyParentLang() {
+        if (!window.parent || window.parent === window) return;
+        var pageLang = detectPageLang();
+        if (!pageLang) return;
+        try {
+            var targetOrigin = window.location.origin;
+            if (!targetOrigin || targetOrigin === "null") return;
+            window.parent.postMessage(
+                { type: "tc-help-lang", lang: pageLang },
+                targetOrigin
+            );
+        } catch (e) {}
+    }
+
     // 1. Синхронное определение и применение темы ДО отрисовки <body>
     var urlTheme = readUrlTheme();
     var activeTheme = urlTheme || readStoredTheme() || THEME_DARK;
@@ -115,6 +145,7 @@
         saveStoredTheme(urlTheme);
     }
     activeTheme = applyTheme(activeTheme);
+    notifyParentLang();
 
     // 2. Дублируем класс на <body> и пробрасываем ?theme= во внутренние ссылки
     function onReady() {
