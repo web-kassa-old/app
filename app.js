@@ -9801,6 +9801,7 @@ window.openContextHelp = function (sectionKey) {
 let helpHistoryStack = [];
 let isHelpGoingBack = false;
 let helpViewerBaseUrl = "";
+let pendingHelpRestoreScrollY = null;
 
 function extractHelpFileName(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return "";
@@ -9827,6 +9828,21 @@ function extractHelpBaseUrl(rawUrl) {
   return typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
     ? String(HELP_BASE_URL)
     : "help/";
+}
+
+function isHelpIndexFile(fileName) {
+  return /^index(-(ru|kz))?\.html?$/i.test(String(fileName || "").trim());
+}
+
+function getHelpIndexFile(lang) {
+  return lang === "kz" ? "index-kz.html" : "index-ru.html";
+}
+
+function detectHelpFileLang(fileName, fallbackLang) {
+  const lower = String(fileName || "").trim().toLowerCase();
+  if (/-kz\.html?$/i.test(lower)) return "kz";
+  if (/-ru\.html?$/i.test(lower)) return "ru";
+  return fallbackLang === "kz" ? "kz" : "ru";
 }
 
 function getHelpArticleBase(fileName) {
@@ -9862,6 +9878,17 @@ function buildHelpViewerUrl(fileName) {
     : targetUrl;
 }
 
+function sendHelpRestoreScroll(iframe, scrollY) {
+  if (!iframe || !iframe.contentWindow) return;
+  const y = Math.max(0, Math.round(Number(scrollY) || 0));
+  try {
+    iframe.contentWindow.postMessage(
+      { type: "tc-help-restore-scroll", scrollY: y },
+      "*",
+    );
+  } catch (e) {}
+}
+
 function updateHelpViewerBackBtn() {
   const backBtn = document.getElementById("help-viewer-back-btn");
   if (!backBtn) return;
@@ -9875,16 +9902,20 @@ function goHelpBack() {
   }
 
   helpHistoryStack.pop();
-  const prevFile = helpHistoryStack[helpHistoryStack.length - 1];
+  const prevEntry = helpHistoryStack[helpHistoryStack.length - 1];
   const activeLang =
     (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
     (typeof currentLang === "string" && currentLang) ||
     localStorage.getItem("pos_lang") ||
     "ru";
-  const localizedFile = applyLangToHelpFile(prevFile, activeLang);
-  helpHistoryStack[helpHistoryStack.length - 1] = localizedFile;
+  const localizedFile = applyLangToHelpFile(prevEntry.file, activeLang);
+  prevEntry.file = localizedFile;
 
   isHelpGoingBack = true;
+  pendingHelpRestoreScrollY = Math.max(
+    0,
+    Math.round(Number(prevEntry.scrollY) || 0),
+  );
   updateHelpViewerBackBtn();
 
   const iframe = document.querySelector("#context-help-viewer iframe");
@@ -9892,6 +9923,7 @@ function goHelpBack() {
     iframe.src = buildHelpViewerUrl(localizedFile);
   } else {
     isHelpGoingBack = false;
+    pendingHelpRestoreScrollY = null;
   }
 }
 window.goHelpBack = goHelpBack;
@@ -9906,17 +9938,30 @@ window.openContextHelpViewer = function (url, backLabel) {
     window._ctxHelpViewerEscHandler = null;
   }
 
-  const initialFile = extractHelpFileName(url);
-  helpViewerBaseUrl = extractHelpBaseUrl(url);
-  helpHistoryStack = initialFile ? [initialFile] : [];
-  isHelpGoingBack = false;
-
   const activeLang =
     (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
     (typeof currentLang === "string" && currentLang) ||
     localStorage.getItem("pos_lang") ||
     "ru";
   const langKey = activeLang === "kz" ? "kz" : "ru";
+
+  const initialFile = extractHelpFileName(url);
+  const initialLang = detectHelpFileLang(initialFile, langKey);
+  helpViewerBaseUrl = extractHelpBaseUrl(url);
+
+  if (!initialFile) {
+    helpHistoryStack = [];
+  } else if (isHelpIndexFile(initialFile)) {
+    helpHistoryStack = [{ file: initialFile, scrollY: 0 }];
+  } else {
+    helpHistoryStack = [
+      { file: getHelpIndexFile(initialLang), scrollY: 0 },
+      { file: initialFile, scrollY: 0 },
+    ];
+  }
+  isHelpGoingBack = false;
+  pendingHelpRestoreScrollY = null;
+
   const dict =
     typeof translations !== "undefined" && translations
       ? translations[langKey] || translations.ru || {}
@@ -9941,6 +9986,7 @@ window.openContextHelpViewer = function (url, backLabel) {
     viewer.remove();
     helpHistoryStack = [];
     isHelpGoingBack = false;
+    pendingHelpRestoreScrollY = null;
     if (window._ctxHelpViewerEscHandler) {
       document.removeEventListener("keydown", window._ctxHelpViewerEscHandler);
       window._ctxHelpViewerEscHandler = null;
@@ -9961,7 +10007,7 @@ window.openContextHelpViewer = function (url, backLabel) {
   backBtn.className = "ctx-help-viewer-back";
   backBtn.setAttribute("data-i18n", "help_back_to_pos");
   backBtn.textContent = resolvedBackLabel;
-  backBtn.hidden = true;
+  backBtn.hidden = helpHistoryStack.length <= 1;
   backBtn.addEventListener("click", goHelpBack);
   header.appendChild(backBtn);
 
@@ -9979,6 +10025,13 @@ window.openContextHelpViewer = function (url, backLabel) {
 
   const iframe = document.createElement("iframe");
   iframe.className = "ctx-help-viewer-frame";
+  iframe.addEventListener("load", () => {
+    if (pendingHelpRestoreScrollY !== null) {
+      const y = pendingHelpRestoreScrollY;
+      pendingHelpRestoreScrollY = null;
+      sendHelpRestoreScroll(iframe, y);
+    }
+  });
   iframe.src =
     typeof window.appendHelpThemeParam === "function"
       ? window.appendHelpThemeParam(url)
@@ -9993,14 +10046,20 @@ window.openContextHelpViewer = function (url, backLabel) {
   updateHelpViewerBackBtn();
 };
 
-// Синхронизация языка и истории переходов из встроенного справочника (iframe)
+// Синхронизация языка, истории переходов и позиции прокрутки из встроенного справочника (iframe)
 if (!window._tcHelpLangListenerBound) {
   window._tcHelpLangListenerBound = true;
   window.addEventListener("message", function (event) {
     if (!event || !event.data || typeof event.data !== "object") return;
 
     const msgType = event.data.type;
-    if (msgType !== "tc-help-lang" && msgType !== "tc-help-nav") return;
+    if (
+      msgType !== "tc-help-lang" &&
+      msgType !== "tc-help-nav" &&
+      msgType !== "tc-help-leave"
+    ) {
+      return;
+    }
 
     const viewerFrame = document.querySelector("#context-help-viewer iframe");
     const isFromHelpFrame = Boolean(
@@ -10010,25 +10069,48 @@ if (!window._tcHelpLangListenerBound) {
     );
     if (!isFromHelpFrame && event.origin !== window.location.origin) return;
 
+    if (msgType === "tc-help-leave") {
+      if (isHelpGoingBack || helpHistoryStack.length === 0) return;
+      const leavingFile = extractHelpFileName(event.data.file);
+      const y = Math.max(0, Math.round(Number(event.data.scrollY) || 0));
+      const topEntry = helpHistoryStack[helpHistoryStack.length - 1];
+      if (
+        !leavingFile ||
+        getHelpArticleBase(topEntry.file) === getHelpArticleBase(leavingFile)
+      ) {
+        topEntry.scrollY = y;
+      }
+      return;
+    }
+
     if (msgType === "tc-help-nav") {
       const incomingFile = extractHelpFileName(event.data.file);
       if (!incomingFile) return;
 
       if (isHelpGoingBack) {
         isHelpGoingBack = false;
+        if (pendingHelpRestoreScrollY !== null && viewerFrame) {
+          sendHelpRestoreScroll(viewerFrame, pendingHelpRestoreScrollY);
+        }
         updateHelpViewerBackBtn();
         return;
       }
 
-      if (helpHistoryStack.length === 0) {
-        helpHistoryStack.push(incomingFile);
+      if (isHelpIndexFile(incomingFile)) {
+        helpHistoryStack = [{ file: incomingFile, scrollY: 0 }];
+      } else if (helpHistoryStack.length === 0) {
+        helpHistoryStack.push({ file: incomingFile, scrollY: 0 });
       } else {
-        const lastFile = helpHistoryStack[helpHistoryStack.length - 1];
-        if (lastFile.toLowerCase() !== incomingFile.toLowerCase()) {
-          if (getHelpArticleBase(lastFile) === getHelpArticleBase(incomingFile)) {
-            helpHistoryStack[helpHistoryStack.length - 1] = incomingFile;
+        const lastEntry = helpHistoryStack[helpHistoryStack.length - 1];
+        if (lastEntry.file.toLowerCase() !== incomingFile.toLowerCase()) {
+          if (
+            getHelpArticleBase(lastEntry.file) ===
+            getHelpArticleBase(incomingFile)
+          ) {
+            lastEntry.file = incomingFile;
+            lastEntry.scrollY = 0;
           } else {
-            helpHistoryStack.push(incomingFile);
+            helpHistoryStack.push({ file: incomingFile, scrollY: 0 });
           }
         }
       }
