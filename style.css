@@ -265,6 +265,49 @@
             background: var(--bg-hover);
             color: var(--accent-blue);
         }
+        .barcode-scan-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 44px;
+            padding: 0 12px;
+            background: var(--bg-hover);
+            border: 1px solid var(--border-light);
+            border-radius: 4px;
+            color: var(--text-main);
+            cursor: pointer;
+            flex-shrink: 0;
+            line-height: 1;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        .barcode-scan-btn--attached {
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
+            border-color: var(--border-main);
+        }
+        .barcode-scan-btn:hover,
+        .barcode-scan-btn:active {
+            background: var(--border-main);
+            color: var(--accent-yellow);
+            border-color: var(--accent-yellow);
+        }
+        .barcode-scan-btn:focus-visible {
+            outline: 1px solid var(--accent-yellow);
+            outline-offset: -1px;
+        }
+        body.light-theme .barcode-scan-btn {
+            background: var(--bg-hover);
+            border-color: var(--border-light);
+            color: var(--text-main);
+        }
+        body.light-theme .barcode-scan-btn:hover,
+        body.light-theme .barcode-scan-btn:active {
+            background: var(--border-light);
+            color: var(--accent-blue);
+            border-color: var(--accent-blue);
+        }
         
         .header-action-btn { padding: 0 8px; background: var(--bg-panel); border: 1px solid var(--border-light); border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
         .header-btn-sync,

@@ -745,6 +745,8 @@ const translations = {
     scanner_hint: "Наведите камеру на штрихкод",
     scanner_camera_err: "Ошибка доступа к камере: ",
     scanner_not_loaded: "Модуль сканера не загружен",
+    scanner_file_not_found:
+      "Штрихкод на изображении не распознан. Попробуйте более чёткое фото.",
     settings_reports: "ОТЧЁТНОСТЬ",
     btn_reports: "ОТЧЁТЫ",
   },
@@ -1494,6 +1496,8 @@ const translations = {
     scanner_hint: "Камераны штрихкодқа бағыттаңыз",
     scanner_camera_err: "Камераға кіру қатесі: ",
     scanner_not_loaded: "Сканер модулі жүктелмеген",
+    scanner_file_not_found:
+      "Суреттегі штрихкод анықталмады. Анығырақ фото таңдап көріңіз.",
     settings_reports: "ЕСЕПТІЛІК",
     btn_reports: "ЕСЕПТЕР",
   },

@@ -1020,7 +1020,7 @@ window.openQuickEditModal = function (id) {
                         <label data-i18n="qe_barcode" style="display: block; font-size: 10px; margin-bottom: 2px;">${t("qe_barcode")}</label>
                         <div style="display: flex; margin-bottom: 8px;">
                             <input type="text" id="qe-barcode" value="${escapeHtml(item.barcode || "")}" placeholder="${escapeHtml(t("qe_barcode_placeholder"))}" inputmode="numeric" maxlength="13" onfocus="this.select()" onclick="this.select()" oninput="window.formatNtInput(this)" style="flex: 1; border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none; background: var(--bg-card); border-top: 1px solid var(--border-main); border-bottom: 1px solid var(--border-main); border-left: 1px solid var(--border-main); color: var(--text-main); padding: 12px; font-size: 15px; box-sizing: border-box; transition: all 0.2s ease;">
-                            <button type="button" onclick="window.startQuaggaScanner()" style="padding: 0 15px; border: 1px solid var(--border-main); background: var(--bg-overlay); border-top-right-radius: 4px; border-bottom-right-radius: 4px; color: var(--text-main); font-size: 18px; cursor: pointer; transition: all 0.2s ease;">📷</button>
+                            <button type="button" id="btn-qe-scan" class="barcode-scan-btn barcode-scan-btn--attached" onclick="window.startQuaggaScanner()" data-i18n-aria="scan_barcode_btn" data-i18n-title="scan_barcode_btn" aria-label="${escapeHtml(t("scan_barcode_btn"))}" title="${escapeHtml(t("scan_barcode_btn"))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><line x1="7" y1="8" x2="7" y2="16" /><line x1="11" y1="8" x2="11" y2="16" /><line x1="14" y1="8" x2="14" y2="16" /><line x1="17" y1="8" x2="17" y2="16" /></svg></button>
                         </div>
                         
                         <div id="quagga-scanner-container" style="display: none; position: relative; width: 100%; height: 180px; background: #000; border-radius: 4px; overflow: hidden; border: 1px solid #444;">
@@ -1333,8 +1333,204 @@ window.stopSharedQuaggaScanner = function (expectedContainerId) {
   lastScannedCode = "";
 };
 
+function isMobileScannerDevice() {
+  const ua = navigator.userAgent || "";
+  const isMobileUa =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const hasCoarsePointer =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+  const hasFinePointerOnly =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: fine)").matches &&
+    !hasCoarsePointer;
+  if (hasFinePointerOnly && !isMobileUa) return false;
+  return isMobileUa || hasCoarsePointer;
+}
+
+function showScannerNotice(msg) {
+  if (!msg) return;
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon: "warning",
+      title: msg,
+      showConfirmButton: false,
+      timer: 3500,
+      timerProgressBar: true,
+      background: "var(--bg-modal)",
+      color: "var(--text-main)",
+    });
+  } else {
+    alert(msg);
+  }
+}
+
+async function decodeBarcodeFromImageFile(file) {
+  if (!file) return "";
+  const objectUrl = URL.createObjectURL(file);
+
+  try {
+    // 1. Нативный BarcodeDetector (Chrome/Edge на ПК — без запроса камеры)
+    if (typeof window.BarcodeDetector === "function") {
+      try {
+        let detector;
+        try {
+          detector = new window.BarcodeDetector({
+            formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39"],
+          });
+        } catch (fmtErr) {
+          detector = new window.BarcodeDetector();
+        }
+        let imgSource = null;
+        if (typeof createImageBitmap === "function") {
+          imgSource = await createImageBitmap(file);
+        } else {
+          imgSource = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = objectUrl;
+          });
+        }
+        try {
+          const detected = await detector.detect(imgSource);
+          if (Array.isArray(detected)) {
+            const found = detected.find(
+              (d) => d && d.rawValue && String(d.rawValue).trim().length >= 3,
+            );
+            if (found) return String(found.rawValue).trim();
+          }
+        } finally {
+          if (imgSource && typeof imgSource.close === "function") {
+            imgSource.close();
+          }
+        }
+      } catch (bdErr) {}
+    }
+
+    // 2. Html5Qrcode.scanFile (распознавание из файла без запроса камеры)
+    if (typeof Html5Qrcode !== "undefined") {
+      let readerHost = document.getElementById("pos-barcode-file-reader");
+      if (!readerHost) {
+        readerHost = document.createElement("div");
+        readerHost.id = "pos-barcode-file-reader";
+        readerHost.style.display = "none";
+        document.body.appendChild(readerHost);
+      }
+      let html5Scanner = null;
+      try {
+        html5Scanner = new Html5Qrcode("pos-barcode-file-reader");
+        const decodedText = await html5Scanner.scanFile(file, false);
+        const cleanHtml5 = String(decodedText || "").trim();
+        if (cleanHtml5.length >= 3) return cleanHtml5;
+      } catch (h5Err) {
+      } finally {
+        try {
+          if (html5Scanner && typeof html5Scanner.clear === "function") {
+            html5Scanner.clear();
+          }
+        } catch (clearErr) {}
+      }
+    }
+
+    // 3. Quagga2.decodeSingle (распознавание из файла без запроса камеры)
+    if (typeof Quagga !== "undefined" && typeof Quagga.decodeSingle === "function") {
+      const decodeWithQuagga = (size) =>
+        new Promise((resolve) => {
+          try {
+            Quagga.decodeSingle(
+              {
+                src: objectUrl,
+                numOfWorkers: 0,
+                locate: true,
+                inputStream: { size: size },
+                decoder: {
+                  readers: [
+                    "ean_reader",
+                    "ean_8_reader",
+                    "upc_reader",
+                    "upc_e_reader",
+                    "code_128_reader",
+                  ],
+                },
+              },
+              function (res) {
+                const code =
+                  res && res.codeResult && res.codeResult.code
+                    ? String(res.codeResult.code).trim()
+                    : "";
+                resolve(code.length >= 3 ? code : "");
+              },
+            );
+          } catch (qErr) {
+            resolve("");
+          }
+        });
+
+      const qCode1 = await decodeWithQuagga(800);
+      if (qCode1) return qCode1;
+      const qCode2 = await decodeWithQuagga(1200);
+      if (qCode2) return qCode2;
+    }
+
+    return "";
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+let pendingBarcodeFileCallback = null;
+
+window.openBarcodeImagePicker = function (onDetected) {
+  pendingBarcodeFileCallback = typeof onDetected === "function" ? onDetected : null;
+
+  let fileInput = document.getElementById("pos-barcode-file-input");
+  if (!fileInput) {
+    fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.id = "pos-barcode-file-input";
+    fileInput.accept = "image/*";
+    fileInput.style.display = "none";
+    fileInput.addEventListener("change", async function () {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+
+      const cb = pendingBarcodeFileCallback;
+      pendingBarcodeFileCallback = null;
+
+      const code = await decodeBarcodeFromImageFile(file);
+      if (code) {
+        if (typeof cb === "function") cb(code);
+      } else {
+        showScannerNotice(
+          getScannerTr(
+            "scanner_file_not_found",
+            "Штрихкод на изображении не распознан. Попробуйте более чёткое фото.",
+          ),
+        );
+      }
+    });
+    document.body.appendChild(fileInput);
+  }
+
+  fileInput.value = "";
+  fileInput.click();
+};
+
 window.startSharedQuaggaScanner = function (options) {
   const opts = options || {};
+
+  // На ПК / десктопе не вызываем камеру (getUserMedia / Quagga.init),
+  // а открываем выбор изображения с распознаванием штрихкода из файла
+  if (!isMobileScannerDevice()) {
+    window.openBarcodeImagePicker(opts.onDetected);
+    return;
+  }
+
   const container = document.getElementById(opts.containerId);
   const target = document.getElementById(opts.targetId);
 
@@ -1462,6 +1658,9 @@ window.startQuaggaScanner = function () {
       const barcodeInput = document.getElementById("qe-barcode");
       if (barcodeInput) {
         barcodeInput.value = code;
+        if (typeof window.formatNtInput === "function") {
+          window.formatNtInput(barcodeInput);
+        }
         barcodeInput.blur();
       }
     },
