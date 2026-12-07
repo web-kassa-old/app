@@ -4680,7 +4680,7 @@ button,
     background: var(--bg-overlay);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
-    z-index: 1000040;
+    z-index: 10000040;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4870,7 +4870,7 @@ button,
     width: 100vw;
     height: 100vh;
     height: 100dvh;
-    z-index: 1000050;
+    z-index: 10000050;
     background: var(--bg-body);
     display: flex;
     flex-direction: column;

@@ -734,7 +734,7 @@ const translations = {
       "Не удалось синхронизироваться с сервером. Проверьте интернет и повторите попытку",
     sync_err_server: "Ошибка синхронизации с сервером",
     help_open_full_guide: "Подробнее в руководстве ↗",
-    help_back_to_pos: "← Вернуться в кассу",
+    help_back_to_pos: "← Назад",
     help_close: "Понятно",
     help_income_title: "Шпаргалка: Приёмка товара",
     help_income_body:
@@ -1483,7 +1483,7 @@ const translations = {
       "Сервермен синхрондау мүмкін болмады. Интернетті тексеріп, қайталап көріңіз",
     sync_err_server: "Сервермен синхрондау қатесі",
     help_open_full_guide: "Толық нұсқаулықты ашу ↗",
-    help_back_to_pos: "← Кассаға оралу",
+    help_back_to_pos: "← Артқа",
     help_close: "Түсінікті",
     help_income_title: "Жадынама: Тауарды қабылдау",
     help_income_body:

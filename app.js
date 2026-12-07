@@ -3564,9 +3564,6 @@ function openHelpDocument() {
     const backLabel =
       dict.help_back_to_pos || fallbackDict.help_back_to_pos || "";
 
-    if (typeof closeSettings === "function") {
-      closeSettings();
-    }
     if (typeof window.openContextHelpViewer === "function") {
       window.openContextHelpViewer(targetUrl, backLabel);
       return;
@@ -9243,7 +9240,7 @@ window.openContextHelpViewer = function (url, backLabel) {
   backBtn.type = "button";
   backBtn.className = "ctx-help-viewer-back";
   backBtn.setAttribute("data-i18n", "help_back_to_pos");
-  backBtn.textContent = backLabel || "";
+  backBtn.textContent = backLabel || "← Назад";
   backBtn.addEventListener("click", closeViewer);
   header.appendChild(backBtn);
 
