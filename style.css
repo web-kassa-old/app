@@ -5251,3 +5251,8 @@ body.light-theme .ctx-help-viewer-header {
     cursor: pointer;
     flex-shrink: 0;
 }
+
+/* SweetAlert2 (подтверждения удаления/действий, тосты): поверх #kaspi-modal (10001) и всех основных модалок, но ниже справочника #kaspiDictModal (999999) */
+.swal2-container {
+    z-index: 200000 !important;
+}
