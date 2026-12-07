@@ -5122,6 +5122,9 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
 .ctx-help-viewer-header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 10px;
     padding: max(10px, env(safe-area-inset-top, 10px)) 12px 10px;
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border-light);
@@ -5129,27 +5132,45 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     box-sizing: border-box;
 }
 
-.ctx-help-viewer-back {
+.ctx-help-viewer-back,
+.ctx-help-viewer-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    width: 100%;
-    min-height: 44px;
-    padding: 10px 16px;
+    min-height: 40px;
+    padding: 8px 14px;
     border-radius: 8px;
-    border: 1px solid var(--accent-blue);
-    background: var(--accent-blue);
-    color: #ffffff;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    flex-shrink: 0;
     cursor: pointer;
     box-sizing: border-box;
     -webkit-tap-highlight-color: transparent;
-    transition: opacity 0.15s ease;
+    transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.ctx-help-viewer-back:active {
+.ctx-help-viewer-back {
+    border: 1px solid var(--accent-blue);
+    background: var(--accent-blue);
+    color: #ffffff;
+}
+
+.ctx-help-viewer-back[hidden] {
+    display: none;
+}
+
+.ctx-help-viewer-close {
+    margin-left: auto;
+    border: 1px solid var(--accent-red);
+    background: var(--bg-danger-dim);
+    color: var(--accent-red);
+}
+
+.ctx-help-viewer-back:active,
+.ctx-help-viewer-close:active {
     opacity: 0.85;
 }
 

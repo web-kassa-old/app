@@ -9798,6 +9798,104 @@ window.openContextHelp = function (sectionKey) {
   document.body.appendChild(overlay);
 };
 
+let helpHistoryStack = [];
+let isHelpGoingBack = false;
+let helpViewerBaseUrl = "";
+
+function extractHelpFileName(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  const cleaned = rawUrl.trim();
+  if (!cleaned) return "";
+  let pathPart = "";
+  try {
+    const parsed = new URL(cleaned, window.location.href);
+    pathPart = parsed.pathname || "";
+  } catch (e) {
+    pathPart = cleaned.split("?")[0].split("#")[0];
+  }
+  const file = (pathPart.split("/").pop() || "").trim();
+  return /^[a-z0-9._-]+\.html?$/i.test(file) ? file : "";
+}
+
+function extractHelpBaseUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  const beforeQuery = rawUrl.trim().split("?")[0].split("#")[0];
+  const lastSlash = beforeQuery.lastIndexOf("/");
+  if (lastSlash >= 0) {
+    return beforeQuery.slice(0, lastSlash + 1);
+  }
+  return typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
+    ? String(HELP_BASE_URL)
+    : "help/";
+}
+
+function getHelpArticleBase(fileName) {
+  return String(fileName || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-(ru|kz)\.html?$/i, "");
+}
+
+function applyLangToHelpFile(fileName, lang) {
+  const safeLang = lang === "kz" ? "kz" : "ru";
+  return String(fileName || "")
+    .trim()
+    .replace(/-(ru|kz)(\.html?)$/i, "-" + safeLang + "$2");
+}
+
+function buildHelpViewerUrl(fileName) {
+  const base =
+    helpViewerBaseUrl ||
+    (typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
+      ? String(HELP_BASE_URL)
+      : "help/");
+  const appVer =
+    typeof APP_VERSION !== "undefined" && APP_VERSION
+      ? String(APP_VERSION)
+      : "";
+  let targetUrl = base + fileName;
+  if (appVer) {
+    targetUrl += "?v=" + encodeURIComponent(appVer);
+  }
+  return typeof window.appendHelpThemeParam === "function"
+    ? window.appendHelpThemeParam(targetUrl)
+    : targetUrl;
+}
+
+function updateHelpViewerBackBtn() {
+  const backBtn = document.getElementById("help-viewer-back-btn");
+  if (!backBtn) return;
+  backBtn.hidden = helpHistoryStack.length <= 1;
+}
+
+function goHelpBack() {
+  if (helpHistoryStack.length <= 1) {
+    updateHelpViewerBackBtn();
+    return;
+  }
+
+  helpHistoryStack.pop();
+  const prevFile = helpHistoryStack[helpHistoryStack.length - 1];
+  const activeLang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const localizedFile = applyLangToHelpFile(prevFile, activeLang);
+  helpHistoryStack[helpHistoryStack.length - 1] = localizedFile;
+
+  isHelpGoingBack = true;
+  updateHelpViewerBackBtn();
+
+  const iframe = document.querySelector("#context-help-viewer iframe");
+  if (iframe) {
+    iframe.src = buildHelpViewerUrl(localizedFile);
+  } else {
+    isHelpGoingBack = false;
+  }
+}
+window.goHelpBack = goHelpBack;
+
 window.openContextHelpViewer = function (url, backLabel) {
   if (!url) return;
 
@@ -9808,6 +9906,31 @@ window.openContextHelpViewer = function (url, backLabel) {
     window._ctxHelpViewerEscHandler = null;
   }
 
+  const initialFile = extractHelpFileName(url);
+  helpViewerBaseUrl = extractHelpBaseUrl(url);
+  helpHistoryStack = initialFile ? [initialFile] : [];
+  isHelpGoingBack = false;
+
+  const activeLang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const langKey = activeLang === "kz" ? "kz" : "ru";
+  const dict =
+    typeof translations !== "undefined" && translations
+      ? translations[langKey] || translations.ru || {}
+      : {};
+  const fallbackDict =
+    typeof translations !== "undefined" && translations && translations.ru
+      ? translations.ru
+      : {};
+
+  const resolvedBackLabel =
+    backLabel || dict.help_back_to_pos || fallbackDict.help_back_to_pos || "← Назад";
+  const resolvedCloseLabel =
+    dict.help_viewer_close || fallbackDict.help_viewer_close || "✕ Закрыть";
+
   const viewer = document.createElement("div");
   viewer.id = "context-help-viewer";
   viewer.className = "ctx-help-viewer";
@@ -9816,6 +9939,8 @@ window.openContextHelpViewer = function (url, backLabel) {
 
   const closeViewer = () => {
     viewer.remove();
+    helpHistoryStack = [];
+    isHelpGoingBack = false;
     if (window._ctxHelpViewerEscHandler) {
       document.removeEventListener("keydown", window._ctxHelpViewerEscHandler);
       window._ctxHelpViewerEscHandler = null;
@@ -9832,11 +9957,22 @@ window.openContextHelpViewer = function (url, backLabel) {
 
   const backBtn = document.createElement("button");
   backBtn.type = "button";
+  backBtn.id = "help-viewer-back-btn";
   backBtn.className = "ctx-help-viewer-back";
   backBtn.setAttribute("data-i18n", "help_back_to_pos");
-  backBtn.textContent = backLabel || "← Назад";
-  backBtn.addEventListener("click", closeViewer);
+  backBtn.textContent = resolvedBackLabel;
+  backBtn.hidden = true;
+  backBtn.addEventListener("click", goHelpBack);
   header.appendChild(backBtn);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.id = "help-viewer-close-btn";
+  closeBtn.className = "ctx-help-viewer-close";
+  closeBtn.setAttribute("data-i18n", "help_viewer_close");
+  closeBtn.textContent = resolvedCloseLabel;
+  closeBtn.addEventListener("click", closeViewer);
+  header.appendChild(closeBtn);
 
   const frameWrap = document.createElement("div");
   frameWrap.className = "ctx-help-viewer-frame-wrap";
@@ -9847,21 +9983,58 @@ window.openContextHelpViewer = function (url, backLabel) {
     typeof window.appendHelpThemeParam === "function"
       ? window.appendHelpThemeParam(url)
       : url;
-  iframe.setAttribute("title", backLabel || "Help");
+  iframe.setAttribute("title", resolvedCloseLabel || "Help");
   iframe.setAttribute("referrerpolicy", "no-referrer");
   frameWrap.appendChild(iframe);
 
   viewer.appendChild(header);
   viewer.appendChild(frameWrap);
   document.body.appendChild(viewer);
+  updateHelpViewerBackBtn();
 };
 
-// Синхронизация языка из встроенного справочника (iframe) в основное приложение
+// Синхронизация языка и истории переходов из встроенного справочника (iframe)
 if (!window._tcHelpLangListenerBound) {
   window._tcHelpLangListenerBound = true;
   window.addEventListener("message", function (event) {
-    if (!event || event.origin !== window.location.origin) return;
-    if (!event.data || event.data.type !== "tc-help-lang") return;
+    if (!event || !event.data || typeof event.data !== "object") return;
+
+    const msgType = event.data.type;
+    if (msgType !== "tc-help-lang" && msgType !== "tc-help-nav") return;
+
+    const viewerFrame = document.querySelector("#context-help-viewer iframe");
+    const isFromHelpFrame = Boolean(
+      viewerFrame &&
+        viewerFrame.contentWindow &&
+        event.source === viewerFrame.contentWindow,
+    );
+    if (!isFromHelpFrame && event.origin !== window.location.origin) return;
+
+    if (msgType === "tc-help-nav") {
+      const incomingFile = extractHelpFileName(event.data.file);
+      if (!incomingFile) return;
+
+      if (isHelpGoingBack) {
+        isHelpGoingBack = false;
+        updateHelpViewerBackBtn();
+        return;
+      }
+
+      if (helpHistoryStack.length === 0) {
+        helpHistoryStack.push(incomingFile);
+      } else {
+        const lastFile = helpHistoryStack[helpHistoryStack.length - 1];
+        if (lastFile.toLowerCase() !== incomingFile.toLowerCase()) {
+          if (getHelpArticleBase(lastFile) === getHelpArticleBase(incomingFile)) {
+            helpHistoryStack[helpHistoryStack.length - 1] = incomingFile;
+          } else {
+            helpHistoryStack.push(incomingFile);
+          }
+        }
+      }
+      updateHelpViewerBackBtn();
+      return;
+    }
 
     const incomingLang =
       typeof event.data.lang === "string"
@@ -9888,17 +10061,16 @@ if (!window._tcHelpLangListenerBound) {
       setupLangBtn.innerText = incomingLang === "ru" ? "KZ" : "RU";
     }
 
-    const viewerFrame = document.querySelector("#context-help-viewer iframe");
     if (
       viewerFrame &&
       typeof translations !== "undefined" &&
       translations &&
       translations[incomingLang] &&
-      translations[incomingLang].help_back_to_pos
+      translations[incomingLang].help_viewer_close
     ) {
       viewerFrame.setAttribute(
         "title",
-        translations[incomingLang].help_back_to_pos,
+        translations[incomingLang].help_viewer_close,
       );
     }
   });

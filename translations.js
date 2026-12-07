@@ -753,6 +753,7 @@ const translations = {
     sync_err_server: "Ошибка синхронизации с сервером",
     help_open_full_guide: "Подробнее в руководстве ↗",
     help_back_to_pos: "← Назад",
+    help_viewer_close: "✕ Закрыть",
     help_close: "Понятно",
     help_income_title: "Шпаргалка: Приёмка товара",
     help_income_body:
@@ -1523,6 +1524,7 @@ const translations = {
     sync_err_server: "Сервермен синхрондау қатесі",
     help_open_full_guide: "Толық нұсқаулықты ашу ↗",
     help_back_to_pos: "← Артқа",
+    help_viewer_close: "✕ Жабу",
     help_close: "Түсінікті",
     help_income_title: "Жадынама: Тауарды қабылдау",
     help_income_body:
