@@ -1,6 +1,6 @@
 // Файл глобальных настроек (config.js)
 
-const APP_VERSION = "6.0.26"; // Меняйте версию только здесь
+const APP_VERSION = "6.0.20"; // Меняйте версию только здесь
 
 // 1. Ссылки на роутер и шлюз (единые для всех арендаторов)
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyOp6fzexVQwUHVNmL50hF62pz20TW9nNoTL1SKyBEVGb095SVh_h6kNdyOIaMdroyW/exec"; 
@@ -23,7 +23,8 @@ const HELP_LINKS = {
   ru: "index-ru.html",
   kz: "index-kz.html",
   // Контекстная справка по разделам
-  income: { ru: "income-ru.html", kz: "income-kz.html" }
+  income: { ru: "income-ru.html", kz: "income-kz.html" },
+  kaspi: { ru: "kaspi-ru.html", kz: "kaspi-kz.html" }
 };
 
 // Динамически берем ключ из памяти телефона (он сохраняется туда после логина через Google)
