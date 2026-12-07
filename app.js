@@ -674,9 +674,30 @@ if (currentTheme === "light") {
   document.body.classList.add("light-theme");
 }
 
+window.getCurrentPosTheme = function () {
+  if (document.body) {
+    return document.body.classList.contains("light-theme") ? "light" : "dark";
+  }
+  return localStorage.getItem("pos_theme") === "light" ? "light" : "dark";
+};
+
+function notifyHelpViewerTheme(theme) {
+  const frame = document.querySelector("#context-help-viewer iframe");
+  if (frame && frame.contentWindow) {
+    try {
+      frame.contentWindow.postMessage(
+        { type: "tc-help-theme", theme: theme },
+        "*",
+      );
+    } catch (e) {}
+  }
+}
+
 function toggleTheme() {
   const isLight = document.body.classList.toggle("light-theme");
-  localStorage.setItem("pos_theme", isLight ? "light" : "dark");
+  currentTheme = isLight ? "light" : "dark";
+  localStorage.setItem("pos_theme", currentTheme);
+  notifyHelpViewerTheme(currentTheme);
 }
 
 window.suppliersList = JSON.parse(
@@ -3479,21 +3500,76 @@ async function confirmTx() {
 let isSyncing = false;
 
 function openHelpDocument() {
-  // По умолчанию ставим русский
-  let currentLang = "ru";
-
-  // Проверяем, есть ли у кнопки KZ класс 'active' (выбрана ли она сейчас)
+  // Определяем текущий язык интерфейса
+  let lang = "ru";
   const kzButton = document.getElementById("lang-kz");
   if (kzButton && kzButton.classList.contains("active")) {
-    currentLang = "kz";
+    lang = "kz";
+  } else if (
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang === "kz") ||
+    (typeof currentLang === "string" && currentLang === "kz") ||
+    localStorage.getItem("pos_lang") === "kz"
+  ) {
+    lang = "kz";
   }
 
   // Берем ссылку из config.js
   if (typeof HELP_LINKS !== "undefined") {
-    const link = HELP_LINKS[currentLang] || HELP_LINKS["ru"];
+    let link = HELP_LINKS[lang] || HELP_LINKS["ru"];
 
     if (link) {
-      window.open(link, "_blank"); // Открываем в новой вкладке
+      const baseUrl =
+        typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
+          ? String(HELP_BASE_URL)
+          : "";
+      if (
+        baseUrl &&
+        !/^https?:\/\//i.test(link) &&
+        !link.startsWith("/") &&
+        !link.startsWith("./") &&
+        !link.startsWith("../") &&
+        /\.html?([?#]|$)/i.test(link)
+      ) {
+        link = baseUrl + link;
+      }
+
+      if (
+        typeof window.isInternalHelpUrl === "function" &&
+        window.isInternalHelpUrl(link)
+      ) {
+        const appVer =
+          typeof APP_VERSION !== "undefined" && APP_VERSION
+            ? String(APP_VERSION)
+            : "";
+        let targetUrl = link;
+        if (appVer && !/[?&]v=/.test(targetUrl)) {
+          targetUrl +=
+            (targetUrl.indexOf("?") === -1 ? "?" : "&") +
+            "v=" +
+            encodeURIComponent(appVer);
+        }
+        targetUrl = window.appendHelpThemeParam(targetUrl);
+
+        const dict =
+          typeof translations !== "undefined" && translations
+            ? translations[lang] || translations.ru || {}
+            : {};
+        const fallbackDict =
+          typeof translations !== "undefined" && translations && translations.ru
+            ? translations.ru
+            : {};
+        const backLabel =
+          dict.help_back_to_pos || fallbackDict.help_back_to_pos || "";
+
+        if (typeof window.openContextHelpViewer === "function") {
+          window.openContextHelpViewer(targetUrl, backLabel);
+          return;
+        }
+        window.open(targetUrl, "_blank");
+        return;
+      }
+
+      window.open(link, "_blank"); // Внешние ссылки (например, Notion) открываем в новой вкладке
     } else {
       console.warn("Ссылки на руководство не найдены в config.js");
     }
@@ -5477,7 +5553,9 @@ function showInstallerForm(email) {
 function toggleSetupTheme() {
   // Используем штатный механизм кассы (класс 'light-theme' на body)
   const isLight = document.body.classList.toggle("light-theme");
-  localStorage.setItem("pos_theme", isLight ? "light" : "dark"); // Запоминаем навсегда
+  currentTheme = isLight ? "light" : "dark";
+  localStorage.setItem("pos_theme", currentTheme); // Запоминаем навсегда
+  notifyHelpViewerTheme(currentTheme);
 
   const btn = document.getElementById("setup-btn-theme");
   if (isLight) {
@@ -8927,6 +9005,60 @@ window.showImportHelp = function () {
 };
 
 // === УНИВЕРСАЛЬНАЯ КОНТЕКСТНАЯ СПРАВКА (?) ===
+window.isInternalHelpUrl = function (rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+
+  const baseUrl =
+    typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
+      ? String(HELP_BASE_URL)
+      : "";
+  if (baseUrl && trimmed.indexOf(baseUrl) === 0) return true;
+
+  try {
+    const parsed = new URL(trimmed, window.location.href);
+    const isHtml = /\.html?$/i.test(parsed.pathname);
+    if (!isHtml) return false;
+    if (window.location.protocol === "file:") {
+      return parsed.protocol === "file:";
+    }
+    if (parsed.origin === window.location.origin) return true;
+    if (baseUrl) {
+      const baseParsed = new URL(baseUrl, window.location.href);
+      if (parsed.origin === baseParsed.origin) return true;
+    }
+  } catch (e) {}
+  return false;
+};
+
+window.appendHelpThemeParam = function (rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return rawUrl;
+  const theme =
+    typeof window.getCurrentPosTheme === "function"
+      ? window.getCurrentPosTheme()
+      : document.body && document.body.classList.contains("light-theme")
+        ? "light"
+        : "dark";
+
+  try {
+    const isRelative = !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawUrl);
+    const parsed = new URL(rawUrl, window.location.href);
+    parsed.searchParams.set("theme", theme);
+    if (isRelative) {
+      const basePath = rawUrl.split("?")[0].split("#")[0];
+      return basePath + parsed.search + parsed.hash;
+    }
+    return parsed.toString();
+  } catch (e) {
+    const hashIdx = rawUrl.indexOf("#");
+    const hashPart = hashIdx >= 0 ? rawUrl.slice(hashIdx) : "";
+    const beforeHash = hashIdx >= 0 ? rawUrl.slice(0, hashIdx) : rawUrl;
+    const sep = beforeHash.indexOf("?") === -1 ? "?" : "&";
+    return beforeHash + sep + "theme=" + encodeURIComponent(theme) + hashPart;
+  }
+};
+
 window.openContextHelp = function (sectionKey) {
   const key = String(sectionKey || "").trim();
   if (!key) return;
@@ -8980,8 +9112,11 @@ window.openContextHelp = function (sectionKey) {
     typeof APP_VERSION !== "undefined" && APP_VERSION
       ? String(APP_VERSION)
       : "";
-  const fullGuideUrl = fileSlug
+  const rawGuideUrl = fileSlug
     ? baseUrl + fileSlug + (appVer ? "?v=" + encodeURIComponent(appVer) : "")
+    : "";
+  const fullGuideUrl = rawGuideUrl
+    ? window.appendHelpThemeParam(rawGuideUrl)
     : "";
 
   const overlay = document.createElement("div");
@@ -9116,7 +9251,10 @@ window.openContextHelpViewer = function (url, backLabel) {
 
   const iframe = document.createElement("iframe");
   iframe.className = "ctx-help-viewer-frame";
-  iframe.src = url;
+  iframe.src =
+    typeof window.appendHelpThemeParam === "function"
+      ? window.appendHelpThemeParam(url)
+      : url;
   iframe.setAttribute("title", backLabel || "Help");
   iframe.setAttribute("referrerpolicy", "no-referrer");
   frameWrap.appendChild(iframe);
