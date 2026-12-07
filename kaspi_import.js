@@ -10849,6 +10849,23 @@ window.handleTemplateUpload = async function (event) {
             });
           }
           window.kaspiTemplateCache[templateHash] = cachedObj;
+          try {
+            localStorage.removeItem("kaspiTemplatesCache");
+          } catch (e) {}
+
+          if (Array.isArray(window.kaspiTemplatesList)) {
+            const idx = window.kaspiTemplatesList.findIndex(
+              (item) =>
+                item.name === categoryName || item.hash === templateHash,
+            );
+            const entry = {
+              name: categoryName,
+              hash: templateHash,
+              logisticsBlock: chosenLogisticsBlock || "",
+            };
+            if (idx !== -1) window.kaspiTemplatesList[idx] = entry;
+            else window.kaspiTemplatesList.push(entry);
+          }
 
           if (templateSelect) {
             if (!isDuplicate) {
@@ -10857,9 +10874,16 @@ window.handleTemplateUpload = async function (event) {
               newOption.text = categoryName;
               newOption.setAttribute("data-hash", templateHash);
               newOption.setAttribute("data-name", categoryName);
+              if (chosenLogisticsBlock) {
+                newOption.setAttribute("data-logistics", chosenLogisticsBlock);
+              }
               templateSelect.appendChild(newOption);
             }
             templateSelect.value = templateHash;
+          }
+
+          if (typeof window.renderKaspiManagerList === "function") {
+            window.renderKaspiManagerList(false);
           }
 
           // Разблокируем загрузку накладной Excel в ветке приемки (не открывая кнопки экспорта)

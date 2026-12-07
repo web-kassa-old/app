@@ -383,6 +383,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "bulk_markup",
     "rename_category",
     "saveKaspiTemplate",
+    "deleteKaspiTemplate",
     "updateKaspiMemory",
     "markKaspiExportedBackend",
     "revertKaspiExportBackend",
@@ -2412,6 +2413,9 @@ function logout() {
     "staff_cache",
   ];
   keysToRemove.forEach((k) => localStorage.removeItem(k));
+  window.kaspiTemplatesList = [];
+  window.kaspiTemplatesLoaded = false;
+  window.kaspiTemplateCache = {};
   Object.keys(localStorage).forEach((k) => {
     if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
       localStorage.removeItem(k);
@@ -6766,15 +6770,650 @@ function openDriveBase() {
 // Открывает окно менеджера шаблонов
 // === ГЛОБАЛЬНЫЙ ФЛАГ ИСТОЧНИКА ===
 window.kaspiModalSource = "";
+window.kaspiTemplatesList = window.kaspiTemplatesList || [];
+window._pendingKaspiUpdateTarget = null;
+
+function getKaspiManagerText(key, fallback) {
+  const lang = typeof currentLang !== "undefined" ? currentLang : "ru";
+  if (
+    typeof translations !== "undefined" &&
+    translations[lang] &&
+    translations[lang][key] !== undefined
+  ) {
+    return translations[lang][key];
+  }
+  if (
+    typeof translations !== "undefined" &&
+    translations.ru &&
+    translations.ru[key] !== undefined
+  ) {
+    return translations.ru[key];
+  }
+  return fallback || key;
+}
+
+function getKaspiTemplatesEndpointUrl() {
+  if (typeof APPS_SCRIPT_URL !== "undefined" && APPS_SCRIPT_URL) {
+    return APPS_SCRIPT_URL;
+  }
+  if (window.APPS_SCRIPT_URL) return window.APPS_SCRIPT_URL;
+  if (typeof GATEWAY_URL !== "undefined" && GATEWAY_URL) return GATEWAY_URL;
+  return "";
+}
+
+function getKaspiClientApiKey() {
+  if (typeof CLIENT_API_KEY !== "undefined" && CLIENT_API_KEY) {
+    return CLIENT_API_KEY;
+  }
+  return window.CLIENT_API_KEY || "";
+}
+
+function clearKaspiClientTemplateCaches(oldHash, categoryName) {
+  if (window.kaspiTemplateCache && typeof window.kaspiTemplateCache === "object") {
+    if (oldHash) delete window.kaspiTemplateCache[oldHash];
+    if (categoryName) delete window.kaspiTemplateCache[categoryName];
+  }
+  try {
+    localStorage.removeItem("kaspiTemplatesCache");
+  } catch (e) {}
+  if (window.rawKaspiTemplateBuffer) {
+    window.rawKaspiTemplateBuffer = null;
+  }
+}
+
+function getKaspiTemplatesSnapshot() {
+  if (Array.isArray(window.kaspiTemplatesList) && window.kaspiTemplatesList.length > 0) {
+    return window.kaspiTemplatesList;
+  }
+  const select = document.getElementById("kaspiTemplateSelect");
+  if (!select) return [];
+  const items = [];
+  Array.from(select.options).forEach((opt) => {
+    const val = (opt.value || "").trim();
+    if (!val || val === "new_template" || opt.disabled) return;
+    const name = (opt.getAttribute("data-name") || opt.text || "").trim();
+    if (!name) return;
+    items.push({
+      name: name,
+      hash: (opt.getAttribute("data-hash") || val).trim(),
+      logisticsBlock: (opt.getAttribute("data-logistics") || "").trim(),
+    });
+  });
+  return items;
+}
+
+async function parseKaspiTemplateExcelFile(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(arrayBuffer);
+
+  const getSafeText = (cell) => {
+    if (!cell || cell.value === null || cell.value === undefined) return "";
+    if (typeof cell.value === "object") {
+      if (cell.value.richText) {
+        return cell.value.richText
+          .map((rt) => rt.text)
+          .join("")
+          .trim();
+      }
+      if (cell.value.result !== undefined) {
+        return String(cell.value.result).trim();
+      }
+    }
+    return String(cell.value).trim();
+  };
+
+  let targetSheet = workbook.worksheets.find(
+    (s) => s.name.toLowerCase() === "attributes",
+  );
+  if (!targetSheet) {
+    targetSheet =
+      workbook.worksheets.length > 1
+        ? workbook.worksheets[1]
+        : workbook.worksheets[0];
+  }
+
+  const jsonData = [];
+  targetSheet.eachRow((row, rowNumber) => {
+    if (rowNumber > 20) return;
+    const rowData = [];
+    const maxCols =
+      targetSheet.columnCount > 0 ? targetSheet.columnCount : 100;
+    for (let i = 1; i <= maxCols; i++) {
+      rowData.push(getSafeText(row.getCell(i)));
+    }
+    jsonData.push(rowData);
+  });
+
+  let requirements = [];
+  let systemKeys = [];
+  let humanNames = [];
+  const humMarkers = ["артикул", "модель", "бренд", "цена"];
+  const sysMarkers = ["merchant_sku", "model", "brand", "price"];
+
+  for (let i = 0; i < Math.min(jsonData.length, 20); i++) {
+    const rowText = jsonData[i].join(" ").toLowerCase();
+    if (!rowText.trim()) continue;
+
+    let humMatch = 0;
+    humMarkers.forEach((m) => {
+      if (rowText.includes(m)) humMatch++;
+    });
+    if (humMatch >= 2) {
+      humanNames = jsonData[i];
+      continue;
+    }
+
+    let sysMatch = 0;
+    sysMarkers.forEach((m) => {
+      if (rowText.includes(m)) sysMatch++;
+    });
+    if (sysMatch >= 2) {
+      systemKeys = jsonData[i];
+      continue;
+    }
+
+    if (rowText.includes("обязательное") || rowText.includes("обязат.")) {
+      requirements = jsonData[i];
+      continue;
+    }
+  }
+
+  if (humanNames.length === 0 || systemKeys.length === 0) {
+    throw new Error(
+      getKaspiManagerText(
+        "kaspi_tpl_parse_err",
+        "Не удалось распознать структуру шаблона.",
+      ),
+    );
+  }
+
+  while (humanNames.length > 0 && !humanNames[humanNames.length - 1]) {
+    humanNames.pop();
+  }
+  while (systemKeys.length > 0 && !systemKeys[systemKeys.length - 1]) {
+    systemKeys.pop();
+  }
+
+  // === ГЕНЕРАЦИЯ ХЭША ===
+  const hashData = new TextEncoder().encode(systemKeys.join("|"));
+  const hashBuffer = await crypto.subtle.digest("SHA-256", hashData);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  const templateHash =
+    "hash_" +
+    hashArray
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("")
+      .substring(0, 12);
+
+  const dictionary = {};
+  const valueSheet = workbook.worksheets.find(
+    (s) =>
+      s.name.toLowerCase() === "values" ||
+      s.name.toLowerCase() === "value" ||
+      s.name.toLowerCase() === "значения",
+  );
+
+  let kaspiTemplateCategory = "";
+  if (valueSheet) {
+    const rowsData = [];
+    valueSheet.eachRow((row) => {
+      const rData = [];
+      const maxCols = valueSheet.columnCount > 0 ? valueSheet.columnCount : 50;
+      for (let i = 1; i <= maxCols; i++) {
+        rData.push(getSafeText(row.getCell(i)));
+      }
+      rowsData.push(rData);
+    });
+
+    if (typeof window.extractKaspiTemplateCategory === "function") {
+      kaspiTemplateCategory = window.extractKaspiTemplateCategory(rowsData);
+    }
+
+    if (rowsData.length > 0) {
+      const headersRow = rowsData[0];
+      headersRow.forEach((header, colIndex) => {
+        if (!header) return;
+        const colName = String(header).trim();
+        const colValues = [];
+        for (let i = 1; i < rowsData.length; i++) {
+          const cellValue = rowsData[i][colIndex];
+          if (
+            cellValue !== undefined &&
+            cellValue !== null &&
+            cellValue !== ""
+          ) {
+            colValues.push(String(cellValue).trim());
+          }
+        }
+        const uniqueValues = [...new Set(colValues)];
+        if (uniqueValues.length > 0) {
+          dictionary[colName] = uniqueValues;
+        }
+      });
+    }
+  }
+
+  const base64String = await new Promise((resolve, reject) => {
+    const b64Reader = new FileReader();
+    b64Reader.onload = () => {
+      const parts = String(b64Reader.result || "").split(",");
+      resolve(parts[1] || "");
+    };
+    b64Reader.onerror = () =>
+      reject(new Error(getKaspiManagerText("kaspi_err_file", "Ошибка чтения файла")));
+    b64Reader.readAsDataURL(file);
+  });
+
+  return {
+    templateHash: templateHash,
+    kaspiTemplateCategory: kaspiTemplateCategory,
+    base64String: base64String,
+    extractedHeaders: {
+      templateHash: templateHash,
+      humanNames: humanNames,
+      systemKeys: systemKeys,
+      requirements: requirements,
+      dictionary: dictionary,
+      kaspiCategory: kaspiTemplateCategory,
+    },
+  };
+}
+
+window.renderKaspiManagerList = function (isLoading = false) {
+  const listEl = document.getElementById("kaspi-templates-list");
+  if (!listEl) return;
+
+  const templates = getKaspiTemplatesSnapshot();
+  listEl.textContent = "";
+
+  if (isLoading && templates.length === 0) {
+    const loadingDiv = document.createElement("div");
+    loadingDiv.className = "kaspi-tpl-empty";
+    loadingDiv.setAttribute("data-i18n", "loading_templates");
+    loadingDiv.textContent = getKaspiManagerText(
+      "loading_templates",
+      "Обновляем список шаблонов...",
+    );
+    listEl.appendChild(loadingDiv);
+    return;
+  }
+
+  if (templates.length === 0) {
+    const emptyDiv = document.createElement("div");
+    emptyDiv.className = "kaspi-tpl-empty";
+    emptyDiv.setAttribute("data-i18n", "kaspi_tpl_empty");
+    emptyDiv.textContent = getKaspiManagerText(
+      "kaspi_tpl_empty",
+      "Шаблоны ещё не загружены",
+    );
+    listEl.appendChild(emptyDiv);
+    return;
+  }
+
+  const updateTitle = getKaspiManagerText(
+    "kaspi_tpl_btn_update",
+    "Обновить файл шаблона",
+  );
+  const deleteTitle = getKaspiManagerText(
+    "kaspi_tpl_btn_delete",
+    "Удалить шаблон",
+  );
+
+  templates.forEach((tpl) => {
+    const row = document.createElement("div");
+    row.className = "kaspi-tpl-row";
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "kaspi-tpl-row-name";
+    nameSpan.textContent = tpl.name;
+    nameSpan.title = tpl.name;
+
+    const actions = document.createElement("div");
+    actions.className = "kaspi-tpl-row-actions";
+
+    const updateBtn = document.createElement("button");
+    updateBtn.type = "button";
+    updateBtn.className = "kaspi-tpl-action-btn kaspi-tpl-action-btn--update";
+    updateBtn.title = updateTitle;
+    updateBtn.setAttribute("aria-label", updateTitle);
+    updateBtn.textContent = "🔄";
+    updateBtn.addEventListener("click", () => {
+      window.triggerKaspiTemplateUpdate(tpl);
+    });
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "kaspi-tpl-action-btn kaspi-tpl-action-btn--delete";
+    deleteBtn.title = deleteTitle;
+    deleteBtn.setAttribute("aria-label", deleteTitle);
+    deleteBtn.textContent = "🗑️";
+    deleteBtn.addEventListener("click", () => {
+      window.deleteKaspiTemplateFromManager(tpl);
+    });
+
+    actions.appendChild(updateBtn);
+    actions.appendChild(deleteBtn);
+
+    row.appendChild(nameSpan);
+    row.appendChild(actions);
+    listEl.appendChild(row);
+  });
+};
+
+window.triggerKaspiTemplateUpdate = function (tpl) {
+  if (!tpl || !tpl.name) return;
+  const updateInput = document.getElementById("kaspi-template-update-file");
+  if (!updateInput) return;
+
+  if (!updateInput._kaspiUpdateBound) {
+    updateInput._kaspiUpdateBound = true;
+    updateInput.addEventListener("change", async function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      const target = window._pendingKaspiUpdateTarget;
+      window._pendingKaspiUpdateTarget = null;
+      ev.target.value = "";
+      if (!file || !target) return;
+      await window.executeKaspiTemplateUpdate(target, file);
+    });
+  }
+
+  window._pendingKaspiUpdateTarget = {
+    name: tpl.name,
+    hash: tpl.hash || "",
+    logisticsBlock: tpl.logisticsBlock || "",
+  };
+  updateInput.value = "";
+  updateInput.click();
+};
+
+window.executeKaspiTemplateUpdate = async function (target, file) {
+  const statusDiv = document.getElementById("kaspi-status");
+  const saveBtn = document.getElementById("btn-save-kaspi");
+  const templateSelect = document.getElementById("kaspiTemplateSelect");
+
+  if (statusDiv) {
+    statusDiv.innerText = "";
+    statusDiv.style.color = "";
+  }
+
+  if (typeof window.showLoading === "function") {
+    window.showLoading(null, "kaspi_tpl_updating");
+  }
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    const parsed = await parseKaspiTemplateExcelFile(file);
+    const newHash = parsed.templateHash;
+
+    // Проверяем совпадение хэша только с ДРУГИМИ шаблонами (саму обновляемую категорию пропускаем)
+    const snapshot = getKaspiTemplatesSnapshot();
+    const otherDup = snapshot.find((item) => {
+      const isSame =
+        item.name.trim().toLowerCase() === target.name.trim().toLowerCase() ||
+        (target.hash && item.hash === target.hash);
+      if (isSame) return false;
+      return item.hash && item.hash === newHash;
+    });
+
+    if (otherDup) {
+      if (typeof window.hideLoading === "function") window.hideLoading();
+      if (statusDiv) {
+        statusDiv.innerText =
+          "⚠️ " +
+          getKaspiManagerText(
+            "kaspi_dup_hash_front",
+            'Шаблон уже загружен под именем "{name}"!',
+          ).replace("{name}", otherDup.name);
+        statusDiv.style.color = "var(--accent-red)";
+      }
+      return;
+    }
+
+    const wasSelectedInReceiving =
+      templateSelect &&
+      target.hash &&
+      templateSelect.value === target.hash;
+
+    const payload = {
+      action: "saveKaspiTemplate",
+      api_key: getKaspiClientApiKey(),
+      category: target.name,
+      replaceHash: target.hash || "",
+      isUpdate: true,
+      headersJson: JSON.stringify(parsed.extractedHeaders),
+      fileBase64: parsed.base64String,
+      logisticsBlock: target.logisticsBlock || "",
+    };
+
+    const res = await window.smartFetch(
+      getKaspiTemplatesEndpointUrl(),
+      payload,
+    );
+
+    if (res && res.success) {
+      clearKaspiClientTemplateCaches(target.hash, target.name);
+
+      window.kaspiTemplateCache = window.kaspiTemplateCache || {};
+      const freshCached = Object.assign({}, parsed.extractedHeaders);
+      if (res.memoryJson) {
+        freshCached.memoryJson = res.memoryJson;
+      } else if (target.logisticsBlock) {
+        freshCached.memoryJson = JSON.stringify({
+          _logisticsBlock: target.logisticsBlock,
+        });
+      }
+      window.kaspiTemplateCache[newHash] = freshCached;
+
+      // Обновляем список шаблонов с сервера и синхронизируем Приёмку + Настройки
+      if (typeof window.loadKaspiTemplatesFromServer === "function") {
+        await window.loadKaspiTemplatesFromServer(true);
+      }
+
+      if (wasSelectedInReceiving && templateSelect) {
+        templateSelect.value = newHash;
+      }
+
+      if (statusDiv) {
+        statusDiv.innerText =
+          "✅ " +
+          getKaspiManagerText(
+            "kaspi_tpl_updated",
+            "Шаблон «{name}» обновлён!",
+          ).replace("{name}", target.name);
+        statusDiv.style.color = "var(--accent-green)";
+      }
+    } else if (res && res.error === "kaspi_dup_hash") {
+      throw new Error(
+        "⚠️ " +
+          getKaspiManagerText(
+            "kaspi_dup_hash_back",
+            'Дубликат шаблона! Эта структура уже сохранена как "{name}".',
+          ).replace("{name}", res.existingName || ""),
+      );
+    } else {
+      throw new Error(
+        (res && res.error) ||
+          getKaspiManagerText(
+            "kaspi_tpl_update_err",
+            "Не удалось обновить шаблон",
+          ),
+      );
+    }
+  } catch (err) {
+    console.error("Ошибка обновления шаблона Kaspi:", err);
+    if (statusDiv) {
+      statusDiv.innerText =
+        err && err.message && err.message.includes("⚠️")
+          ? err.message
+          : "❌ " +
+            (err && err.message
+              ? err.message
+              : getKaspiManagerText(
+                  "kaspi_tpl_update_err",
+                  "Не удалось обновить шаблон",
+                ));
+      statusDiv.style.color = "var(--accent-red)";
+    }
+  } finally {
+    if (typeof window.hideLoading === "function") window.hideLoading();
+    if (saveBtn) saveBtn.disabled = false;
+  }
+};
+
+window.deleteKaspiTemplateFromManager = async function (tpl) {
+  if (!tpl || (!tpl.name && !tpl.hash)) return;
+
+  const confirmTitle = getKaspiManagerText(
+    "kaspi_tpl_delete_title",
+    "Удаление шаблона",
+  );
+  const confirmText = getKaspiManagerText(
+    "kaspi_tpl_delete_confirm",
+    "Удалить шаблон «{name}»?",
+  ).replace("{name}", tpl.name || "");
+  const confirmBtnText = getKaspiManagerText("kaspi_tpl_delete_btn", "Удалить");
+  const cancelBtnText = getKaspiManagerText("btn_cancel", "ОТМЕНА");
+
+  let confirmed = false;
+  if (typeof Swal !== "undefined") {
+    const isLight = document.body.classList.contains("light-theme");
+    const modalRes = await Swal.fire({
+      title: confirmTitle,
+      text: confirmText,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: confirmBtnText,
+      cancelButtonText: cancelBtnText,
+      confirmButtonColor: "#e74c3c",
+      cancelButtonColor: isLight ? "#8e8e93" : "#444",
+      background: isLight ? "#ffffff" : "#1c1c1e",
+      color: isLight ? "#000000" : "#ffffff",
+    });
+    confirmed = Boolean(modalRes && modalRes.isConfirmed);
+  } else {
+    confirmed = window.confirm(confirmText);
+  }
+
+  if (!confirmed) return;
+
+  const statusDiv = document.getElementById("kaspi-status");
+  const saveBtn = document.getElementById("btn-save-kaspi");
+  const templateSelect = document.getElementById("kaspiTemplateSelect");
+
+  if (statusDiv) {
+    statusDiv.innerText = "";
+    statusDiv.style.color = "";
+  }
+  if (typeof window.showLoading === "function") {
+    window.showLoading(null, "kaspi_tpl_deleting");
+  }
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    const payload = {
+      action: "deleteKaspiTemplate",
+      api_key: getKaspiClientApiKey(),
+      category: tpl.name || "",
+      hash: tpl.hash || "",
+    };
+
+    const res = await window.smartFetch(
+      getKaspiTemplatesEndpointUrl(),
+      payload,
+    );
+
+    if (res && res.success) {
+      clearKaspiClientTemplateCaches(tpl.hash, tpl.name);
+      if (res.hash && res.hash !== tpl.hash) {
+        clearKaspiClientTemplateCaches(res.hash, "");
+      }
+
+      // Сразу убираем из локального списка
+      window.kaspiTemplatesList = (window.kaspiTemplatesList || []).filter(
+        (item) =>
+          item.name !== tpl.name && (!tpl.hash || item.hash !== tpl.hash),
+      );
+
+      // Если удалённый шаблон был выбран в Приёмке — сбрасываем выбор и блокируем загрузку
+      if (
+        templateSelect &&
+        ((tpl.hash && templateSelect.value === tpl.hash) ||
+          (tpl.name && templateSelect.value === tpl.name))
+      ) {
+        templateSelect.value = "";
+        if (typeof window.setUploadButtonState === "function") {
+          window.setUploadButtonState(
+            false,
+            "tpl_select_list",
+            getKaspiManagerText("tpl_select_list", "Выберите шаблон из списка"),
+            "🔒",
+          );
+        }
+      }
+
+      window.renderKaspiManagerList(false);
+
+      if (typeof window.loadKaspiTemplatesFromServer === "function") {
+        await window.loadKaspiTemplatesFromServer(true);
+      }
+
+      if (statusDiv) {
+        statusDiv.innerText =
+          "✅ " +
+          getKaspiManagerText(
+            "kaspi_tpl_deleted",
+            "Шаблон «{name}» удалён",
+          ).replace("{name}", tpl.name || "");
+        statusDiv.style.color = "var(--accent-green)";
+      }
+    } else {
+      throw new Error(
+        (res && res.error) ||
+          getKaspiManagerText(
+            "kaspi_tpl_delete_err",
+            "Не удалось удалить шаблон",
+          ),
+      );
+    }
+  } catch (err) {
+    console.error("Ошибка удаления шаблона Kaspi:", err);
+    if (statusDiv) {
+      statusDiv.innerText =
+        "❌ " +
+        (err && err.message
+          ? err.message
+          : getKaspiManagerText(
+              "kaspi_tpl_delete_err",
+              "Не удалось удалить шаблон",
+            ));
+      statusDiv.style.color = "var(--accent-red)";
+    }
+  } finally {
+    if (typeof window.hideLoading === "function") window.hideLoading();
+    if (saveBtn) saveBtn.disabled = false;
+  }
+};
 
 window.openKaspiManager = function () {
   window.kaspiModalSource = "settings"; // Запоминаем, что пришли из Настроек
 
   // Очищаем поля при каждом новом открытии
-  document.getElementById("kaspi-category-name").value = "";
+  const nameEl = document.getElementById("kaspi-category-name");
+  if (nameEl) {
+    nameEl.value = "";
+    nameEl.style.borderColor = "";
+  }
   const fileEl = document.getElementById("kaspi-template-file");
-  if (fileEl) fileEl.value = "";
-  document.getElementById("kaspi-status").innerText = "";
+  if (fileEl) {
+    fileEl.value = "";
+    fileEl.style.borderColor = "";
+  }
+  const statusEl = document.getElementById("kaspi-status");
+  if (statusEl) {
+    statusEl.innerText = "";
+    statusEl.style.color = "";
+  }
 
   const logSel = document.getElementById("kaspiModalLogisticsSelect");
   const logHint = document.getElementById("kaspiModalLogisticsHint");
@@ -6841,8 +7480,13 @@ window.openKaspiManager = function () {
     });
   }
 
-  // Показываем окно
+  // Показываем окно и сразу рендерим список шаблонов + обновляем его с сервера
   document.getElementById("kaspi-modal").style.display = "flex";
+  const hasLocalTemplates = getKaspiTemplatesSnapshot().length > 0;
+  window.renderKaspiManagerList(!hasLocalTemplates);
+  if (typeof window.loadKaspiTemplatesFromServer === "function") {
+    window.loadKaspiTemplatesFromServer(true);
+  }
 };
 
 // 3. Закрытие модалки
@@ -6874,33 +7518,32 @@ window.processKaspiTemplate = async function () {
   statusDiv.style.color = "";
 
   if (!categoryName || !fileInput.files[0]) {
-    if (!categoryName) nameInput.style.borderColor = "red";
-    if (!fileInput.files[0]) fileInput.style.borderColor = "red";
+    if (!categoryName) nameInput.style.borderColor = "var(--accent-red)";
+    if (!fileInput.files[0]) fileInput.style.borderColor = "var(--accent-red)";
     setTimeout(() => {
-      nameInput.style.borderColor = "#555";
-      fileInput.style.borderColor = "#555";
+      nameInput.style.borderColor = "";
+      fileInput.style.borderColor = "";
     }, 2000);
     return;
   }
 
   const templateSelect = document.getElementById("kaspiTemplateSelect");
-  if (templateSelect) {
-    const existingOptions = Array.from(templateSelect.options).map((opt) =>
-      opt.text.trim().toLowerCase(),
-    );
-    if (existingOptions.includes(categoryName.toLowerCase())) {
-      statusDiv.innerText =
-        "⚠️ " +
-        (typeof translations !== "undefined" && translations[currentLang]
-          ? translations[currentLang]["kaspi_dup_error"]
-          : "Категория с таким именем уже существует!");
-      statusDiv.style.color = "#ff4444";
-      nameInput.style.borderColor = "#ff4444";
-      setTimeout(() => {
-        nameInput.style.borderColor = "#555";
-      }, 2000);
-      return;
-    }
+  const existingNames = getKaspiTemplatesSnapshot().map((item) =>
+    item.name.trim().toLowerCase(),
+  );
+  if (existingNames.includes(categoryName.toLowerCase())) {
+    statusDiv.innerText =
+      "⚠️ " +
+      getKaspiManagerText(
+        "kaspi_dup_error",
+        "Категория с таким именем уже существует!",
+      );
+    statusDiv.style.color = "var(--accent-red)";
+    nameInput.style.borderColor = "var(--accent-red)";
+    setTimeout(() => {
+      nameInput.style.borderColor = "";
+    }, 2000);
+    return;
   }
 
   if (typeof window.showLoading === "function")
@@ -6909,309 +7552,142 @@ window.processKaspiTemplate = async function () {
 
   try {
     const file = fileInput.files[0];
-    const reader = new FileReader();
+    const parsed = await parseKaspiTemplateExcelFile(file);
+    const templateHash = parsed.templateHash;
+    const extractedHeaders = parsed.extractedHeaders;
+    const kaspiTemplateCategory = parsed.kaspiTemplateCategory;
 
-    reader.onload = async function (e) {
-      try {
-        const workbook = new ExcelJS.Workbook();
-        await workbook.xlsx.load(e.target.result);
+    const matchingTemplate = getKaspiTemplatesSnapshot().find(
+      (item) => item.hash && item.hash === templateHash,
+    );
+    if (matchingTemplate) {
+      if (typeof window.hideLoading === "function") window.hideLoading();
+      statusDiv.innerText =
+        "⚠️ " +
+        getKaspiManagerText(
+          "kaspi_dup_hash_front",
+          'Шаблон уже загружен под именем "{name}"!',
+        ).replace("{name}", matchingTemplate.name);
+      statusDiv.style.color = "var(--accent-red)";
+      saveBtn.disabled = false;
+      return;
+    }
 
-        const getSafeText = (cell) => {
-          if (!cell || cell.value === null || cell.value === undefined)
-            return "";
-          if (typeof cell.value === "object") {
-            if (cell.value.richText)
-              return cell.value.richText
-                .map((rt) => rt.text)
-                .join("")
-                .trim();
-            if (cell.value.result !== undefined)
-              return String(cell.value.result).trim();
-          }
-          return String(cell.value).trim();
-        };
+    const modalLogSelect = document.getElementById("kaspiModalLogisticsSelect");
+    const chosenLogisticsBlock =
+      modalLogSelect && modalLogSelect.value
+        ? modalLogSelect.value.trim()
+        : typeof window.suggestLogisticsBlock === "function"
+          ? window.suggestLogisticsBlock(kaspiTemplateCategory, categoryName)
+          : "";
 
-        let targetSheet = workbook.worksheets.find(
-          (s) => s.name.toLowerCase() === "attributes",
-        );
-        if (!targetSheet)
-          targetSheet =
-            workbook.worksheets.length > 1
-              ? workbook.worksheets[1]
-              : workbook.worksheets[0];
-
-        const jsonData = [];
-        targetSheet.eachRow((row, rowNumber) => {
-          if (rowNumber > 20) return;
-          let rowData = [];
-          const maxCols =
-            targetSheet.columnCount > 0 ? targetSheet.columnCount : 100;
-          for (let i = 1; i <= maxCols; i++) {
-            rowData.push(getSafeText(row.getCell(i)));
-          }
-          jsonData.push(rowData);
-        });
-
-        let requirements = [];
-        let systemKeys = [];
-        let humanNames = [];
-        const humMarkers = ["артикул", "модель", "бренд", "цена"];
-        const sysMarkers = ["merchant_sku", "model", "brand", "price"];
-
-        for (let i = 0; i < Math.min(jsonData.length, 20); i++) {
-          const rowText = jsonData[i].join(" ").toLowerCase();
-          if (!rowText.trim()) continue;
-
-          let humMatch = 0;
-          humMarkers.forEach((m) => {
-            if (rowText.includes(m)) humMatch++;
-          });
-          if (humMatch >= 2) {
-            humanNames = jsonData[i];
-            continue;
-          }
-
-          let sysMatch = 0;
-          sysMarkers.forEach((m) => {
-            if (rowText.includes(m)) sysMatch++;
-          });
-          if (sysMatch >= 2) {
-            systemKeys = jsonData[i];
-            continue;
-          }
-
-          if (rowText.includes("обязательное") || rowText.includes("обязат.")) {
-            requirements = jsonData[i];
-            continue;
-          }
-        }
-
-        if (humanNames.length === 0 || systemKeys.length === 0) {
-          throw new Error("Не удалось распознать структуру шаблона.");
-        }
-
-        while (humanNames.length > 0 && !humanNames[humanNames.length - 1])
-          humanNames.pop();
-        while (systemKeys.length > 0 && !systemKeys[systemKeys.length - 1])
-          systemKeys.pop();
-
-        // === ГЕНЕРАЦИЯ ХЭША ===
-        const hashData = new TextEncoder().encode(systemKeys.join("|"));
-        const hashBuffer = await crypto.subtle.digest("SHA-256", hashData);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        const templateHash =
-          "hash_" +
-          hashArray
-            .map((b) => b.toString(16).padStart(2, "0"))
-            .join("")
-            .substring(0, 12);
-
-        if (templateSelect) {
-          const matchingOption = Array.from(templateSelect.options).find(
-            (opt) =>
-              opt.getAttribute("data-hash") === templateHash ||
-              opt.value === templateHash,
-          );
-          if (matchingOption) {
-            if (typeof window.hideLoading === "function") window.hideLoading();
-            statusDiv.innerText =
-              "⚠️ " +
-              (typeof translations !== "undefined" && translations[currentLang]
-                ? translations[currentLang]["kaspi_dup_hash_front"].replace(
-                    "{name}",
-                    matchingOption.text,
-                  )
-                : "Шаблон уже загружен!");
-            statusDiv.style.color = "#ff4444";
-            saveBtn.disabled = false;
-            return;
-          }
-        }
-
-        let dictionary = {};
-        let valueSheet = workbook.worksheets.find(
-          (s) =>
-            s.name.toLowerCase() === "values" ||
-            s.name.toLowerCase() === "value" ||
-            s.name.toLowerCase() === "значения",
-        );
-
-        let kaspiTemplateCategory = "";
-        if (valueSheet) {
-          const rowsData = [];
-          valueSheet.eachRow((row) => {
-            let rData = [];
-            const maxCols =
-              valueSheet.columnCount > 0 ? valueSheet.columnCount : 50;
-            for (let i = 1; i <= maxCols; i++) {
-              rData.push(getSafeText(row.getCell(i)));
-            }
-            rowsData.push(rData);
-          });
-
-          if (typeof window.extractKaspiTemplateCategory === "function") {
-            kaspiTemplateCategory =
-              window.extractKaspiTemplateCategory(rowsData);
-          }
-
-          if (rowsData.length > 0) {
-            const headersRow = rowsData[0];
-            headersRow.forEach((header, colIndex) => {
-              if (!header) return;
-              let colName = String(header).trim();
-              let colValues = [];
-              for (let i = 1; i < rowsData.length; i++) {
-                let cellValue = rowsData[i][colIndex];
-                if (
-                  cellValue !== undefined &&
-                  cellValue !== null &&
-                  cellValue !== ""
-                ) {
-                  colValues.push(String(cellValue).trim());
-                }
-              }
-              let uniqueValues = [...new Set(colValues)];
-              if (uniqueValues.length > 0) {
-                dictionary[colName] = uniqueValues;
-              }
-            });
-          }
-        }
-
-        const extractedHeaders = {
-          templateHash: templateHash,
-          humanNames: humanNames,
-          systemKeys: systemKeys,
-          requirements: requirements,
-          dictionary: dictionary,
-          kaspiCategory: kaspiTemplateCategory,
-        };
-
-        const modalLogSelect = document.getElementById(
-          "kaspiModalLogisticsSelect",
-        );
-        const chosenLogisticsBlock =
-          modalLogSelect && modalLogSelect.value
-            ? modalLogSelect.value.trim()
-            : typeof window.suggestLogisticsBlock === "function"
-              ? window.suggestLogisticsBlock(
-                  kaspiTemplateCategory,
-                  categoryName,
-                )
-              : "";
-
-        const base64Reader = new FileReader();
-        base64Reader.readAsDataURL(file);
-
-        base64Reader.onload = async function () {
-          try {
-            const base64String = base64Reader.result.split(",")[1];
-            const payload = {
-              action: "saveKaspiTemplate",
-              api_key:
-                typeof CLIENT_API_KEY !== "undefined"
-                  ? CLIENT_API_KEY
-                  : window.CLIENT_API_KEY,
-              category: categoryName,
-              headersJson: JSON.stringify(extractedHeaders),
-              fileBase64: base64String,
-              logisticsBlock: chosenLogisticsBlock,
-            };
-
-            const res = await window.smartFetch(
-              typeof APPS_SCRIPT_URL !== "undefined"
-                ? APPS_SCRIPT_URL
-                : window.APPS_SCRIPT_URL,
-              payload,
-            );
-
-            if (res && res.success) {
-              // === ПРАВИЛЬНОЕ ДОБАВЛЕНИЕ В СПИСОК (Из версии 1.js) ===
-              if (templateSelect) {
-                const newOption = document.createElement("option");
-                newOption.value = templateHash;
-                newOption.text = categoryName;
-                newOption.setAttribute("data-hash", templateHash);
-                templateSelect.appendChild(newOption);
-                templateSelect.value = templateHash;
-              }
-
-              if (typeof window.hideLoading === "function")
-                window.hideLoading();
-              statusDiv.innerText =
-                "✅ " +
-                (typeof translations !== "undefined" &&
-                translations[currentLang]
-                  ? translations[currentLang]["kaspi_success"]
-                  : "Успешно!");
-
-              setTimeout(async () => {
-                if (typeof closeKaspiManager === "function")
-                  closeKaspiManager();
-
-                if (window.kaspiModalSource === "income") {
-                  if (
-                    typeof window.loadKaspiTemplatesFromServer === "function"
-                  ) {
-                    await window.loadKaspiTemplatesFromServer();
-                    if (templateSelect) {
-                      templateSelect.value = templateHash;
-                      templateSelect.dispatchEvent(new Event("change"));
-                    }
-                  }
-                }
-              }, 1000);
-            } else {
-              if (res && res.error === "kaspi_dup_hash") {
-                throw new Error(
-                  "⚠️ " +
-                    (typeof translations !== "undefined" &&
-                    translations[currentLang]
-                      ? translations[currentLang][
-                          "kaspi_dup_hash_back"
-                        ].replace("{name}", res.existingName)
-                      : "Дубликат шаблона! (такая структура уже загружена)"),
-                );
-              }
-              throw new Error(res ? res.error : "Пустой ответ");
-            }
-          } catch (err) {
-            console.error("Ошибка отправки:", err);
-            if (typeof window.hideLoading === "function") window.hideLoading();
-            if (err.message && err.message.includes("⚠️")) {
-              statusDiv.innerText = err.message;
-            } else {
-              statusDiv.innerText =
-                "❌ " +
-                (typeof translations !== "undefined" &&
-                translations[currentLang]
-                  ? translations[currentLang]["kaspi_err_net"]
-                  : "Ошибка сети");
-            }
-            statusDiv.style.color = "#ff4444";
-          } finally {
-            saveBtn.disabled = false;
-          }
-        };
-
-        base64Reader.onerror = function () {
-          throw new Error("Ошибка чтения Base64");
-        };
-      } catch (err) {
-        console.error("Ошибка парсинга XLSX/ExcelJS:", err);
-        if (typeof window.hideLoading === "function") window.hideLoading();
-        statusDiv.innerText = "❌ Ошибка парсинга файла: " + err.message;
-        statusDiv.style.color = "#ff4444";
-        saveBtn.disabled = false;
-      }
+    const payload = {
+      action: "saveKaspiTemplate",
+      api_key: getKaspiClientApiKey(),
+      category: categoryName,
+      headersJson: JSON.stringify(extractedHeaders),
+      fileBase64: parsed.base64String,
+      logisticsBlock: chosenLogisticsBlock,
     };
 
-    reader.readAsArrayBuffer(file);
-  } catch (error) {
-    console.error("Критическая ошибка:", error);
+    const res = await window.smartFetch(
+      getKaspiTemplatesEndpointUrl(),
+      payload,
+    );
+
+    if (res && res.success) {
+      try {
+        localStorage.removeItem("kaspiTemplatesCache");
+      } catch (e) {}
+
+      window.kaspiTemplateCache = window.kaspiTemplateCache || {};
+      const cachedObj = Object.assign({}, extractedHeaders);
+      if (res.memoryJson) {
+        cachedObj.memoryJson = res.memoryJson;
+      } else if (chosenLogisticsBlock) {
+        cachedObj.memoryJson = JSON.stringify({
+          _logisticsBlock: chosenLogisticsBlock,
+        });
+      }
+      window.kaspiTemplateCache[templateHash] = cachedObj;
+
+      // Обновляем локальный список шаблонов и select в Приёмке
+      const existsInList = (window.kaspiTemplatesList || []).some(
+        (item) => item.name === categoryName || item.hash === templateHash,
+      );
+      if (!existsInList) {
+        window.kaspiTemplatesList = (window.kaspiTemplatesList || []).concat([
+          {
+            name: categoryName,
+            hash: templateHash,
+            logisticsBlock: chosenLogisticsBlock,
+          },
+        ]);
+      }
+
+      if (templateSelect) {
+        const newOption = document.createElement("option");
+        newOption.value = templateHash;
+        newOption.text = categoryName;
+        newOption.setAttribute("data-hash", templateHash);
+        newOption.setAttribute("data-name", categoryName);
+        if (chosenLogisticsBlock) {
+          newOption.setAttribute("data-logistics", chosenLogisticsBlock);
+        }
+        templateSelect.appendChild(newOption);
+        templateSelect.value = templateHash;
+      }
+
+      window.renderKaspiManagerList(false);
+
+      if (typeof window.hideLoading === "function") window.hideLoading();
+      statusDiv.innerText =
+        "✅ " + getKaspiManagerText("kaspi_success", "Успешно!");
+      statusDiv.style.color = "var(--accent-green)";
+
+      nameInput.value = "";
+      fileInput.value = "";
+
+      setTimeout(async () => {
+        if (typeof closeKaspiManager === "function") closeKaspiManager();
+
+        if (typeof window.loadKaspiTemplatesFromServer === "function") {
+          await window.loadKaspiTemplatesFromServer(true);
+          if (window.kaspiModalSource === "income" && templateSelect) {
+            templateSelect.value = templateHash;
+            templateSelect.dispatchEvent(new Event("change"));
+          }
+        }
+      }, 1000);
+    } else {
+      if (res && res.error === "kaspi_dup_hash") {
+        throw new Error(
+          "⚠️ " +
+            getKaspiManagerText(
+              "kaspi_dup_hash_back",
+              'Дубликат шаблона! Эта структура уже сохранена как "{name}".',
+            ).replace("{name}", res.existingName || ""),
+        );
+      }
+      throw new Error(
+        (res && res.error) ||
+          getKaspiManagerText("kaspi_err_net", "Ошибка сети"),
+      );
+    }
+  } catch (err) {
+    console.error("Ошибка сохранения шаблона Kaspi:", err);
     if (typeof window.hideLoading === "function") window.hideLoading();
-    statusDiv.innerText = "❌ Системная ошибка";
-    statusDiv.style.color = "#ff4444";
+    if (err && err.message && err.message.includes("⚠️")) {
+      statusDiv.innerText = err.message;
+    } else {
+      statusDiv.innerText =
+        "❌ " +
+        (err && err.message
+          ? err.message
+          : getKaspiManagerText("kaspi_err_net", "Ошибка сети"));
+    }
+    statusDiv.style.color = "var(--accent-red)";
+  } finally {
     saveBtn.disabled = false;
   }
 };
@@ -9316,19 +9792,24 @@ if (!window._tcHelpLangListenerBound) {
 // Добавили параметр isSilent (по умолчанию false)
 window.loadKaspiTemplatesFromServer = async function (isSilent = false) {
   const select = document.getElementById("kaspiTemplateSelect");
-  if (!select) return;
+  const prevSelectedValue =
+    select && select.value && select.value !== "new_template"
+      ? select.value
+      : "";
 
   const t = translations[currentLang] || translations["ru"];
 
-  select.innerHTML = `<option value="" disabled selected data-i18n="loading_templates">⏳ ${t.loading_templates || "Обновляем список шаблонов..."}</option>`;
+  if (select) {
+    select.innerHTML = `<option value="" disabled selected data-i18n="loading_templates">⏳ ${t.loading_templates || "Обновляем список шаблонов..."}</option>`;
 
-  if (
-    typeof applyLanguage === "function" &&
-    typeof currentLang !== "undefined"
-  ) {
-    applyLanguage(currentLang);
+    if (
+      typeof applyLanguage === "function" &&
+      typeof currentLang !== "undefined"
+    ) {
+      applyLanguage(currentLang);
+    }
+    select.disabled = true;
   }
-  select.disabled = true;
 
   try {
     if (!isSilent && typeof window.showLoading === "function")
@@ -9356,35 +9837,78 @@ window.loadKaspiTemplatesFromServer = async function (isSilent = false) {
             <option value="new_template" data-i18n="tpl_new" style="font-weight: bold; color: #2ecc71;">➕ ${t.tpl_new || "Новый шаблон"}</option>
         `;
 
+    const normalizedList = [];
     if (
       result &&
       result.success &&
-      result.templates &&
-      result.templates.length > 0
+      Array.isArray(result.templates)
     ) {
       result.templates.forEach((tpl) => {
         if (typeof tpl === "object" && tpl !== null) {
+          const tplName = String(tpl.name || "").trim();
+          const tplHash = String(tpl.hash || "").trim();
+          const tplLogistics = String(tpl.logisticsBlock || "").trim();
+          if (!tplName) return;
+
+          normalizedList.push({
+            name: tplName,
+            hash: tplHash || tplName,
+            logisticsBlock: tplLogistics,
+          });
+
           // === ГЛАВНОЕ ИЗМЕНЕНИЕ: value теперь берет хэш (с экранированием от XSS) ===
-          const optValue = window.escapeHtml(tpl.hash ? tpl.hash : tpl.name);
-          const safeTplName = window.escapeHtml(tpl.name);
-          optionsHTML += `<option value="${optValue}" data-hash="${optValue}" data-name="${safeTplName}">${safeTplName}</option>`;
-        } else {
-          const safeTpl = window.escapeHtml(tpl);
-          optionsHTML += `<option value="${safeTpl}">${safeTpl}</option>`;
+          const optValue = window.escapeHtml(tplHash ? tplHash : tplName);
+          const safeTplName = window.escapeHtml(tplName);
+          const safeLogistics = window.escapeHtml(tplLogistics);
+          optionsHTML += `<option value="${optValue}" data-hash="${optValue}" data-name="${safeTplName}" data-logistics="${safeLogistics}">${safeTplName}</option>`;
+        } else if (tpl) {
+          const tplName = String(tpl).trim();
+          if (!tplName) return;
+          normalizedList.push({ name: tplName, hash: tplName, logisticsBlock: "" });
+          const safeTpl = window.escapeHtml(tplName);
+          optionsHTML += `<option value="${safeTpl}" data-name="${safeTpl}">${safeTpl}</option>`;
         }
       });
+      window.kaspiTemplatesList = normalizedList;
+      window.kaspiTemplatesLoaded = true;
     } else if (!result || !result.success) {
       throw new Error("Пустой ответ или ошибка от сервера/кэша");
     }
-    select.innerHTML = optionsHTML;
+
+    if (select) {
+      select.innerHTML = optionsHTML;
+      if (prevSelectedValue) {
+        const stillExists = Array.from(select.options).some(
+          (opt) => opt.value === prevSelectedValue,
+        );
+        if (stillExists) {
+          select.value = prevSelectedValue;
+        } else if (
+          window.currentImportMode === "market" &&
+          typeof window.setUploadButtonState === "function"
+        ) {
+          window.setUploadButtonState(
+            false,
+            "tpl_select_list",
+            t.tpl_select_list || "Выберите шаблон из списка",
+            "🔒",
+          );
+        }
+      }
+    }
   } catch (error) {
     console.error("Ошибка загрузки списка шаблонов:", error);
-    select.innerHTML = `
+    if (select) {
+      select.innerHTML = `
             <option value="" disabled selected data-i18n="loading_error">${t.loading_error || "-- Ошибка загрузки --"}</option>
             <option value="new_template" data-i18n="tpl_new" style="font-weight: bold; color: #2ecc71;">➕ ${t.tpl_new || "Новый шаблон"}</option>
         `;
+    }
   } finally {
-    select.disabled = false;
+    if (select) select.disabled = false;
+    if (typeof window.renderKaspiManagerList === "function") {
+      window.renderKaspiManagerList(false);
+    }
     if (
       typeof applyLanguage === "function" &&
       typeof currentLang !== "undefined"
@@ -9396,7 +9920,11 @@ window.loadKaspiTemplatesFromServer = async function (isSilent = false) {
 };
 // === АВТОРАСШИРЕНИЕ ФИЛЬТРОВ ЗАГРУЗКИ ФАЙЛОВ ===
 document.addEventListener("DOMContentLoaded", () => {
-  const fileInputs = ["kaspi-template-file", "templateFileInput"];
+  const fileInputs = [
+    "kaspi-template-file",
+    "kaspi-template-update-file",
+    "templateFileInput",
+  ];
   fileInputs.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.setAttribute("accept", ".xlsx, .xls, .xlsm, .xml");

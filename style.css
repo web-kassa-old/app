@@ -1121,34 +1121,189 @@ button,
 .token.separator { opacity: 0.6; }
 .btn-apply-split { display: block; width: 100%; padding: 10px; margin-top: 12px; background: var(--accent-green); color: #000; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
 
+/* --- МОДАЛЬНОЕ ОКНО «ШАБЛОНЫ KASPI» (СПИСОК + ФОРМА + LIGHT THEME) --- */
+.kaspi-tpl-loaded-group {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-light);
+}
+
+.kaspi-tpl-add-group {
+    margin-bottom: 8px;
+}
+
+.kaspi-tpl-section-heading {
+    margin-bottom: 10px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.kaspi-tpl-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 168px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.kaspi-tpl-empty {
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px dashed var(--border-light);
+    background-color: var(--bg-body);
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+.kaspi-tpl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background-color: var(--bg-body);
+    border: 1px solid var(--border-light);
+}
+
+.kaspi-tpl-row-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.kaspi-tpl-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.kaspi-tpl-action-btn {
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 1px solid var(--border-light);
+    background-color: var(--bg-card);
+    color: var(--text-main);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.kaspi-tpl-action-btn:active {
+    transform: scale(0.95);
+}
+
+.kaspi-tpl-action-btn--update:hover {
+    background-color: var(--bg-hover);
+    border-color: var(--accent-blue);
+}
+
+.kaspi-tpl-action-btn--delete:hover {
+    background-color: rgba(231, 76, 60, 0.16);
+    border-color: var(--accent-red);
+}
+
+.kaspi-tpl-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px;
+    margin-bottom: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-light);
+    background-color: var(--bg-body);
+    color: var(--text-main);
+    font-size: 16px;
+}
+
+.kaspi-tpl-input:focus {
+    outline: none;
+    border-color: var(--border-focus);
+}
+
 /* Растягиваем сам инпут и задаем отступы */
 #kaspi-template-file {
     width: 100%;
     box-sizing: border-box;
     padding: 10px;
-    background-color: var(--bg-dark, #1a1a1a);
-    border: 1px solid var(--border-light, #333);
+    margin-bottom: 10px;
+    background-color: var(--bg-body);
+    border: 1px solid var(--border-light);
     border-radius: 6px;
-    color: var(--text-main, #e0e0e0);
+    color: var(--text-main);
     font-size: 16px; /* Важно для iOS, чтобы не было автозума */
     cursor: pointer;
 }
 
 /* Стилизуем системную кнопку "Выбрать файл" внутри инпута */
 #kaspi-template-file::file-selector-button {
-    padding: 8px 16px;
-    margin-right: 15px;
-    background-color: var(--bg-panel, #2a2a2a);
-    border: 1px solid var(--border-light, #444);
+    padding: 8px 14px;
+    margin-right: 12px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-light);
     border-radius: 4px;
-    color: var(--text-main, #fff);
+    color: var(--text-main);
     cursor: pointer;
     font-size: 14px;
-    transition: background-color 0.2s;
+    font-weight: 600;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+#kaspi-template-file::file-selector-button:hover {
+    background-color: var(--bg-hover);
+    border-color: var(--border-focus);
 }
 
 #kaspi-template-file::file-selector-button:active {
-    background-color: #444;
+    background-color: var(--bg-hover);
+}
+
+body.light-theme #kaspi-template-file {
+    background-color: var(--bg-body);
+    border-color: var(--border-light);
+    color: var(--text-main);
+}
+
+body.light-theme #kaspi-template-file::file-selector-button {
+    background-color: var(--bg-card);
+    border-color: var(--border-focus);
+    color: var(--text-main);
+}
+
+body.light-theme #kaspi-template-file::file-selector-button:hover,
+body.light-theme #kaspi-template-file::file-selector-button:active {
+    background-color: var(--bg-hover);
+}
+
+body.light-theme .kaspi-tpl-row,
+body.light-theme .kaspi-tpl-empty,
+body.light-theme .kaspi-tpl-input {
+    background-color: var(--bg-body);
+    border-color: var(--border-light);
+    color: var(--text-main);
+}
+
+body.light-theme .kaspi-tpl-empty {
+    color: var(--text-muted);
+}
+
+body.light-theme .kaspi-tpl-action-btn {
+    background-color: var(--bg-card);
+    border-color: var(--border-light);
+    color: var(--text-main);
 }
 
 /* --- KASPI MAPPER 2.0 MOBILE UI --- */

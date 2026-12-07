@@ -1042,13 +1042,38 @@
         </button>
         <div
           class="r-title"
-          style="margin-bottom: 20px; padding: 0 38px"
+          style="margin-bottom: 14px; padding: 0 38px"
           data-i18n="kaspi_tpl_title"
         >
           ШАБЛОНЫ KASPI
         </div>
 
-        <div class="s-group">
+        <!-- Компактный список уже загруженных шаблонов -->
+        <div class="s-group kaspi-tpl-loaded-group">
+          <div class="s-title" data-i18n="kaspi_tpl_loaded_title">
+            Загруженные шаблоны:
+          </div>
+          <div id="kaspi-templates-list" class="kaspi-tpl-list">
+            <div class="kaspi-tpl-empty" data-i18n="kaspi_tpl_empty">
+              Шаблоны ещё не загружены
+            </div>
+          </div>
+          <input
+            type="file"
+            id="kaspi-template-update-file"
+            accept=".xlsx, .xls, .xlsm, .xml"
+            style="display: none"
+          />
+        </div>
+
+        <div class="s-group kaspi-tpl-add-group">
+          <div
+            class="s-title kaspi-tpl-section-heading"
+            data-i18n="kaspi_tpl_add_title"
+          >
+            Добавить новый шаблон:
+          </div>
+
           <div class="s-title" data-i18n="kaspi_tpl_name">
             Название категории:
           </div>
@@ -1056,15 +1081,7 @@
           <input
             type="text"
             id="kaspi-category-name"
-            style="
-              width: 100%;
-              padding: 10px;
-              margin-bottom: 15px;
-              border-radius: 4px;
-              border: 1px solid #555;
-              background: var(--bg-color);
-              color: var(--text-color);
-            "
+            class="kaspi-tpl-input"
             data-i18n-placeholder="kaspi_tpl_name_ph"
           />
 
@@ -1075,8 +1092,7 @@
           <input
             type="file"
             id="kaspi-template-file"
-            accept=".xlsx, .xlsm"
-            style="width: 100%; margin-bottom: 10px; color: var(--text-color)"
+            accept=".xlsx, .xls, .xlsm, .xml"
           />
 
           <div id="kaspiModalLogisticsBlock" class="logistics-block-box">
