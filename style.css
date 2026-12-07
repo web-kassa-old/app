@@ -1122,6 +1122,13 @@ button,
 .btn-apply-split { display: block; width: 100%; padding: 10px; margin-top: 12px; background: var(--accent-green); color: #000; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
 
 /* --- МОДАЛЬНОЕ ОКНО «ШАБЛОНЫ KASPI» (СПИСОК + ФОРМА + LIGHT THEME) --- */
+#kaspi-modal .settings-box {
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
 .kaspi-tpl-loaded-group {
     margin-bottom: 14px;
     padding-bottom: 12px;
@@ -1138,13 +1145,15 @@ button,
     color: var(--text-main);
 }
 
-.kaspi-tpl-list {
+.kaspi-tpl-list,
+#kaspi-templates-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-height: 168px;
+    max-height: 170px;
     overflow-y: auto;
-    padding-right: 2px;
+    padding-right: 4px;
+    -webkit-overflow-scrolling: touch;
 }
 
 .kaspi-tpl-empty {
