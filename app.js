@@ -9242,6 +9242,7 @@ window.openContextHelpViewer = function (url, backLabel) {
   const backBtn = document.createElement("button");
   backBtn.type = "button";
   backBtn.className = "ctx-help-viewer-back";
+  backBtn.setAttribute("data-i18n", "help_back_to_pos");
   backBtn.textContent = backLabel || "";
   backBtn.addEventListener("click", closeViewer);
   header.appendChild(backBtn);
@@ -9263,6 +9264,54 @@ window.openContextHelpViewer = function (url, backLabel) {
   viewer.appendChild(frameWrap);
   document.body.appendChild(viewer);
 };
+
+// Синхронизация языка из встроенного справочника (iframe) в основное приложение
+if (!window._tcHelpLangListenerBound) {
+  window._tcHelpLangListenerBound = true;
+  window.addEventListener("message", function (event) {
+    if (!event || event.origin !== window.location.origin) return;
+    if (!event.data || event.data.type !== "tc-help-lang") return;
+
+    const incomingLang =
+      typeof event.data.lang === "string"
+        ? event.data.lang.trim().toLowerCase()
+        : "";
+    if (incomingLang !== "ru" && incomingLang !== "kz") return;
+
+    const activeLang =
+      (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+      (typeof currentLang === "string" && currentLang) ||
+      localStorage.getItem("pos_lang") ||
+      "ru";
+
+    if (incomingLang === activeLang) return;
+
+    if (typeof window.applyLanguage === "function") {
+      window.applyLanguage(incomingLang);
+    } else if (typeof applyLanguage === "function") {
+      applyLanguage(incomingLang);
+    }
+
+    const setupLangBtn = document.getElementById("setup-btn-lang");
+    if (setupLangBtn) {
+      setupLangBtn.innerText = incomingLang === "ru" ? "KZ" : "RU";
+    }
+
+    const viewerFrame = document.querySelector("#context-help-viewer iframe");
+    if (
+      viewerFrame &&
+      typeof translations !== "undefined" &&
+      translations &&
+      translations[incomingLang] &&
+      translations[incomingLang].help_back_to_pos
+    ) {
+      viewerFrame.setAttribute(
+        "title",
+        translations[incomingLang].help_back_to_pos,
+      );
+    }
+  });
+}
 
 // --- ФАЙЛ app.js (КЛИЕНТСКАЯ ЧАСТЬ) ---
 
