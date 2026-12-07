@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212">
+    <title>Основной экран кассы — Справка Trade Control</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script src="./help-theme.js"></script>
+    <link rel="stylesheet" href="./help-theme.css">
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Справка (RU)</div>
+                <nav class="lang-switch" aria-label="Выбор языка">
+                    <span class="lang-active" aria-current="page">RU</span>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <a class="lang-link" href="./pos-kz.html">KZ</a>
+                </nav>
+            </div>
+            <h1>🛒 Основной экран кассы: продажи и возвраты</h1>
+            <p>Главный рабочий экран Trade Control для ежедневных продаж, возвратов, проверки резервов Kaspi, работы с фото и быстрой правки товаров прямо за прилавком.</p>
+            <div class="lead-note">
+                Касса работает даже при временном пропадании интернета: чеки сохраняются в очереди на устройстве и автоматически отправляются в базу, как только связь восстановится.
+            </div>
+        </header>
+
+        <nav class="toc-card" aria-label="Содержание раздела">
+            <div class="toc-title">Быстрый переход</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#block-nav"><span class="toc-num">1</span><span>Верхняя панель и навигация</span></a></li>
+                <li><a class="toc-link" href="#block-sale"><span class="toc-num">2</span><span>Оформление продажи и возврата</span></a></li>
+                <li><a class="toc-link" href="#block-kaspi"><span class="toc-num">3</span><span>Проверка резерва Kaspi в корзине</span></a></li>
+                <li><a class="toc-link" href="#block-photos"><span class="toc-num">4</span><span>Фотографии товаров (📷)</span></a></li>
+                <li><a class="toc-link" href="#block-quick-edit"><span class="toc-num">5</span><span>Быстрое редактирование и ручной приход</span></a></li>
+                <li><a class="toc-link" href="#block-categories"><span class="toc-num">6</span><span>Управление категориями (для менеджера)</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="block-nav" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Верхняя панель и навигация</h2>
+            </div>
+            <p>В самом верху экрана расположены переключатель режима кассы, поиск, кнопки основных разделов и строка статуса смены.</p>
+
+            <h3>Режим работы и смена кассира</h3>
+            <ul>
+                <li><strong>Переключатель «Продажа» / «Возврат»:</strong> по умолчанию касса открыта в режиме <strong>«Продажа»</strong>. Чтобы оформить возврат покупателю, переключитесь на <strong>«Возврат»</strong> — фон экрана станет тёмно-красным, чтобы режимы было невозможно перепутать.</li>
+                <li><strong>Красная кнопка выхода</strong> (<span class="btn-ico btn-ico-exit" aria-hidden="true">✕</span>) справа от переключателя: завершает смену текущего сотрудника и возвращает на экран ввода PIN-кода для входа другого кассира.</li>
+            </ul>
+
+            <h3>Поиск и сканер штрихкодов</h3>
+            <p>В поле <strong>«Поиск…»</strong> можно находить товары по части названия, коду/артикулу или штрихкоду. Справа в пустом поле поиска есть кнопка <strong>сканера штрихкода камерой телефона</strong> — после считывания код подставляется в поиск, а каталог сразу фильтруется по найденному товару (чтобы быстро очистить поиск, нажмите крестик справа). Чтобы сработал <strong>внешний Bluetooth/USB-сканер</strong>, поле <strong>«Поиск…» должно быть активно</strong> — нажмите на него, чтобы внутри появился курсор, и после этого отсканируйте штрихкод.</p>
+
+            <h3>Кнопки верхней панели</h3>
+            <ul>
+                <li><strong>Обновление остатков</strong> (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) — принудительно загружает свежие остатки и цены из Google Таблицы.</li>
+                <li><strong>Приёмка товара</strong> (<span class="btn-ico btn-ico-income" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>) — оприходование новых поставок из Excel и добавление новых позиций. Подробнее — в разделе <a class="inline-link" href="./income-ru.html">Приёмка товара</a>.</li>
+                <li><strong>Выгрузка в Kaspi</strong> (<span class="btn-ico btn-ico-export" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>) — подготовка и скачивание Excel-файлов для загрузки товаров в кабинет Kaspi Магазина, а также импорт прайс-листа.</li>
+                <li><strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) — отсюда открываются смена языка (<code>RU</code> / <code>KZ</code>), отправка очереди чеков и шаблоны Kaspi, обновление кэша и доступ к базе на Google Диске (для менеджера), <strong>«Отчёты»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span>), смена светлой/тёмной темы и руководство пользователя.</li>
+            </ul>
+
+            <h3>Строка статуса</h3>
+            <p>Прямо над списком товаров отображаются <strong>текущая версия приложения</strong> (например, <code>v: 6.0.20</code>) и <strong>имя активного сотрудника</strong> (<code>👤 ИМЯ (Код)</code>), под которым сейчас оформляются чеки.</p>
+
+            <!-- SCREENSHOT: pos_main.png -->
+        </section>
+
+        <section id="block-sale" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Оформление продажи и возврата</h2>
+            </div>
+
+            <h3>Выбор товаров и работа с корзиной</h3>
+            <ol>
+                <li><strong>Фильтр по категориям:</strong> над витриной есть горизонтальная лента категорий (<strong>«Все»</strong> и ваши товарные группы) — нажмите нужную, чтобы быстро сузить список.</li>
+                <li><strong>Добавление в корзину:</strong> нажмите на строку нужного товара в каталоге — он добавится в корзину внизу экрана (повторное нажатие увеличивает количество на 1).</li>
+                <li><strong>Правка прямо в корзине:</strong> меняйте количество кнопками <code>-</code> / <code>+</code> или введите число вручную; при необходимости скорректируйте цену продажи прямо в поле цены (исходная цена останется видна рядом зачёркнутой). Удалить позицию можно красным крестиком справа.</li>
+            </ol>
+
+            <h3>Нижняя панель оплат и подтверждение чека</h3>
+            <p>Под строкой <strong>«Итого»</strong> расположены пять кнопок способов оплаты: <strong>«Наличные»</strong>, <strong>«QR»</strong>, <strong>«Рассрочка»</strong>, <strong>«Терминал»</strong> и <strong>«Перевод»</strong>.</p>
+            <div class="callout-tip">
+                💡 <strong>Выручка за день на кнопках:</strong> цифры под названием каждого способа оплаты показывают <strong>накопленную выручку за текущий день</strong> именно по этому каналу оплаты — кассир сразу видит кассу без перехода в отчёты.
+            </div>
+            <p>После нажатия на нужный способ оплаты откроется <strong>окно подтверждения чека</strong> со списком всех товаров, выбранным способом оплаты и итоговой суммой. Проверьте чек и нажмите <strong>«Подтвердить»</strong> (или <strong>«Отмена»</strong>, если нужно что-то поправить).</p>
+
+            <div class="platform-block">
+                <h3>Особенности режима «Возврат»</h3>
+                <ul>
+                    <li>Переключите верхнюю кнопку на <strong>«Возврат»</strong> — экран подсветится красным, а строка итога изменится на <strong>«К возврату»</strong>.</li>
+                    <li>Добавьте возвращаемый товар в корзину, укажите нужное количество и цену возврата.</li>
+                    <li>Внизу выберите <strong>тот способ оплаты, которым вы возвращаете деньги покупателю</strong> (например, «Наличные» или «Перевод»), и подтвердите операцию.</li>
+                    <li>Остаток товара автоматически вернётся на склад, а сумма возврата вычтется из дневной выручки по выбранному способу оплаты. После проведения касса сама вернётся в обычный режим <strong>«Продажа»</strong>.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="block-kaspi" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Проверка резерва Kaspi в корзине</h2>
+            </div>
+            <p>Если магазин продаёт параллельно в торговой точке и на Kaspi Магазине, касса помогает не продать последний экземпляр товара, который уже заказал клиент на маркетплейсе.</p>
+            <p>Когда в режиме <strong>«Продажа»</strong> остаток после вычета корзины подходит к минимальному порогу (<code>min_stock</code> или ниже), строка товара в корзине <strong>подсвечивается красным</strong> и внутри неё появляется кнопка <strong>«Проверить резерв Kaspi»</strong>.</p>
+
+            <div class="platform-block">
+                <h3>Что означают результаты проверки</h3>
+                <ul>
+                    <li><span class="status-badge status-badge--red">Красный</span> — <strong>товар в резерве Kaspi или это страховой остаток.</strong> На кнопке сразу показано, сколько штук в резерве и сколько <strong>реально доступно</strong> к продаже в зале.</li>
+                    <li><span class="status-badge status-badge--green">Зелёный</span> — <strong>в резерве чисто, продавать безопасно.</strong> Также отображается точное доступное количество штук.</li>
+                    <li><span class="status-badge status-badge--gray">Серый</span> — <strong>токен Kaspi не подключён</strong> в настройках системы, поэтому онлайн-проверка заказов Kaspi недоступна.</li>
+                </ul>
+            </div>
+
+            <!-- SCREENSHOT: pos_kaspi_reserve.png -->
+        </section>
+
+        <section id="block-photos" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Фотографии товаров (📷)</h2>
+            </div>
+            <p>Слева от названия каждой позиции в каталоге находится иконка камеры <strong>(📷)</strong>: если у товара уже загружено фото, значок подсвечен жёлтым, если фото пока нет — серым.</p>
+            <ul>
+                <li><strong>Открыть меню фото:</strong> нажмите на иконку <strong>(📷)</strong> рядом с нужным товаром.</li>
+                <li><strong>Просмотр на весь экран:</strong> нажмите на само фото в открывшемся окне — изображение развернётся на весь экран. Его можно приближать и двигать <strong>пальцами</strong> на телефоне или <strong>колёсиком мыши</strong> на компьютере.</li>
+                <li><strong>Загрузка и замена:</strong> выберите <strong>«Камера»</strong> (сфотографировать сразу) или <strong>«Галерея»</strong> (выбрать готовый снимок), затем нажмите <strong>«Сохранить в базу»</strong>. Точно так же можно заменить старое фото новым.</li>
+                <li><strong>Удаление:</strong> кнопка <strong>«Удалить фото»</strong> убирает снимок из карточки товара после подтверждения.</li>
+            </ul>
+        </section>
+
+        <section id="block-quick-edit" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>Быстрое редактирование и ручной приход</h2>
+            </div>
+            <p>Чтобы быстро поправить карточку товара или оприходовать довоз без открытия таблиц и Excel, <strong>удерживайте строку товара в каталоге около 1 секунды</strong> (долгий тап).</p>
+
+            <div class="platform-block">
+                <h3>Что можно сделать в окне быстрого редактирования</h3>
+                <ul>
+                    <li><strong>Изменить основные поля:</strong> поправить наименование, перенести товар в другую категорию (или создать новую прямо здесь), обновить розничную цену и <strong>минимальный остаток</strong> (<code>min_stock</code>).</li>
+                    <li><strong>Привязать штрихкод:</strong> введите код вручную, нажмите иконку камеры для сканирования встроенным видеосканером или отсканируйте внешним Bluetooth/USB-сканером.</li>
+                    <li><strong>Провести быстрый ручной приход:</strong> нажмите кнопку <strong>«+ Новая партия»</strong>, выберите поставщика (или добавьте нового), укажите количество и цену закупа, затем нажмите <strong>«Внести приход»</strong> — остаток обновится мгновенно.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="block-categories" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">6</span>
+                <h2>Управление категориями (для менеджера)</h2>
+            </div>
+            <p>Функция доступна только при входе под PIN-кодом <strong>менеджера</strong>. Чтобы открыть меню управления, <strong>удерживайте название нужной категории</strong> в ленте над каталогом около <strong>1 секунды</strong> — появится выбор действия: <strong>«Наценка»</strong> или <strong>«Переименовать»</strong>.</p>
+
+            <div class="platform-block">
+                <h3>Массовая наценка</h3>
+                <ul>
+                    <li><strong>На категорию или весь магазин:</strong> можно поднять или пересчитать цены сразу на всю выбранную категорию — или на весь магазин целиком, если зажать кнопку <strong>«Все»</strong>.</li>
+                    <li><strong>Два способа расчёта:</strong> в <strong>процентах</strong> (<code>%</code>) или <strong>фиксированной суммой в тенге</strong> (<code>₸</code>).</li>
+                    <li><strong>Умное округление:</strong> новая цена считается от текущей себестоимости каждого товара и автоматически <strong>округляется вверх до 100 ₸</strong>, чтобы ценники оставались красивыми и без лишней мелочи.</li>
+                </ul>
+            </div>
+
+            <div class="platform-block">
+                <h3>Переименование и объединение категорий</h3>
+                <ul>
+                    <li><strong>Новое название:</strong> введите новое имя для категории — оно сразу обновится у всех товаров этой группы (для кнопки <strong>«Все»</strong> переименование недоступно).</li>
+                    <li><strong>Объединение категорий:</strong> если выбрать или ввести название категории, которая уже существует в магазине, все товары из текущей группы автоматически перенесутся и объединятся с ней.</li>
+                </ul>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
