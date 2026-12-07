@@ -6934,6 +6934,9 @@ async function parseKaspiTemplateExcelFile(file) {
   while (systemKeys.length > 0 && !systemKeys[systemKeys.length - 1]) {
     systemKeys.pop();
   }
+  while (requirements.length > 0 && !requirements[requirements.length - 1]) {
+    requirements.pop();
+  }
 
   // === ГЕНЕРАЦИЯ ХЭША ===
   const hashData = new TextEncoder().encode(systemKeys.join("|"));

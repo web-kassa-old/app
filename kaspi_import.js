@@ -10672,6 +10672,8 @@ window.handleTemplateUpload = async function (event) {
           humanNames.pop();
         while (systemKeys.length > 0 && !systemKeys[systemKeys.length - 1])
           systemKeys.pop();
+        while (requirements.length > 0 && !requirements[requirements.length - 1])
+          requirements.pop();
 
         const hashData = new TextEncoder().encode(systemKeys.join("|"));
         const hashBuffer = await crypto.subtle.digest("SHA-256", hashData);
