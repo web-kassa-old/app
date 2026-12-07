@@ -1,6 +1,6 @@
 // Файл глобальных настроек (config.js)
 
-const APP_VERSION = "6.0.32"; // Меняйте версию только здесь
+const APP_VERSION = "6.0.20"; // Меняйте версию только здесь
 
 // 1. Ссылки на роутер и шлюз (единые для всех арендаторов)
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyOp6fzexVQwUHVNmL50hF62pz20TW9nNoTL1SKyBEVGb095SVh_h6kNdyOIaMdroyW/exec"; 
@@ -20,8 +20,8 @@ const ADMIN_EMAIL = "muratanel7@gmail.com";
 const HELP_BASE_URL = "https://tc-hub.cc/help/";
 const HELP_LINKS = {
   // Ссылки на общее руководство пользователя POS (используются в Настройках)
-  ru: "https://dot-leaf-a35.notion.site/POS-39d1cf6d5f4f8038841fe8104985d573?source=copy_link",
-  kz: "https://dot-leaf-a35.notion.site/POS-39e1cf6d5f4f80aea32ee33e3f31bd03?source=copy_link",
+  ru: "index-ru.html",
+  kz: "index-kz.html",
   // Контекстная справка по разделам
   income: { ru: "income-ru.html", kz: "income-kz.html" }
 };

@@ -3513,69 +3513,69 @@ function openHelpDocument() {
     lang = "kz";
   }
 
-  // Берем ссылку из config.js
-  if (typeof HELP_LINKS !== "undefined") {
-    let link = HELP_LINKS[lang] || HELP_LINKS["ru"];
+  // Берем ссылку на оглавление из config.js (с фолбэком на встроенный справочник)
+  const fallbackSlug = lang === "kz" ? "index-kz.html" : "index-ru.html";
+  let link =
+    typeof HELP_LINKS !== "undefined" && HELP_LINKS
+      ? HELP_LINKS[lang] || HELP_LINKS["ru"] || fallbackSlug
+      : fallbackSlug;
 
-    if (link) {
-      const baseUrl =
-        typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
-          ? String(HELP_BASE_URL)
-          : "";
-      if (
-        baseUrl &&
-        !/^https?:\/\//i.test(link) &&
-        !link.startsWith("/") &&
-        !link.startsWith("./") &&
-        !link.startsWith("../") &&
-        /\.html?([?#]|$)/i.test(link)
-      ) {
-        link = baseUrl + link;
-      }
+  if (!link) return;
 
-      if (
-        typeof window.isInternalHelpUrl === "function" &&
-        window.isInternalHelpUrl(link)
-      ) {
-        const appVer =
-          typeof APP_VERSION !== "undefined" && APP_VERSION
-            ? String(APP_VERSION)
-            : "";
-        let targetUrl = link;
-        if (appVer && !/[?&]v=/.test(targetUrl)) {
-          targetUrl +=
-            (targetUrl.indexOf("?") === -1 ? "?" : "&") +
-            "v=" +
-            encodeURIComponent(appVer);
-        }
-        targetUrl = window.appendHelpThemeParam(targetUrl);
-
-        const dict =
-          typeof translations !== "undefined" && translations
-            ? translations[lang] || translations.ru || {}
-            : {};
-        const fallbackDict =
-          typeof translations !== "undefined" && translations && translations.ru
-            ? translations.ru
-            : {};
-        const backLabel =
-          dict.help_back_to_pos || fallbackDict.help_back_to_pos || "";
-
-        if (typeof window.openContextHelpViewer === "function") {
-          window.openContextHelpViewer(targetUrl, backLabel);
-          return;
-        }
-        window.open(targetUrl, "_blank");
-        return;
-      }
-
-      window.open(link, "_blank"); // Внешние ссылки (например, Notion) открываем в новой вкладке
-    } else {
-      console.warn("Ссылки на руководство не найдены в config.js");
-    }
-  } else {
-    console.error("Объект HELP_LINKS не найден в файле конфигурации");
+  const baseUrl =
+    typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
+      ? String(HELP_BASE_URL)
+      : "help/";
+  if (
+    !/^https?:\/\//i.test(link) &&
+    !link.startsWith("/") &&
+    !link.startsWith("./") &&
+    !link.startsWith("../") &&
+    /\.html?([?#]|$)/i.test(link)
+  ) {
+    link = baseUrl + link;
   }
+
+  if (
+    typeof window.isInternalHelpUrl === "function" &&
+    window.isInternalHelpUrl(link)
+  ) {
+    const appVer =
+      typeof APP_VERSION !== "undefined" && APP_VERSION
+        ? String(APP_VERSION)
+        : "";
+    let targetUrl = link;
+    if (appVer && !/[?&]v=/.test(targetUrl)) {
+      targetUrl +=
+        (targetUrl.indexOf("?") === -1 ? "?" : "&") +
+        "v=" +
+        encodeURIComponent(appVer);
+    }
+    targetUrl = window.appendHelpThemeParam(targetUrl);
+
+    const dict =
+      typeof translations !== "undefined" && translations
+        ? translations[lang] || translations.ru || {}
+        : {};
+    const fallbackDict =
+      typeof translations !== "undefined" && translations && translations.ru
+        ? translations.ru
+        : {};
+    const backLabel =
+      dict.help_back_to_pos || fallbackDict.help_back_to_pos || "";
+
+    if (typeof closeSettings === "function") {
+      closeSettings();
+    }
+    if (typeof window.openContextHelpViewer === "function") {
+      window.openContextHelpViewer(targetUrl, backLabel);
+      return;
+    }
+    window.open(targetUrl, "_blank");
+    return;
+  }
+
+  window.open(link, "_blank"); // Внешние ссылки (например, Notion) открываем в новой вкладке
 }
 
 function openSettings() {
