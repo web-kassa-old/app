@@ -9824,7 +9824,32 @@ window.openContextHelp = function (sectionKey) {
 let helpHistoryStack = [];
 let isHelpGoingBack = false;
 let helpViewerBaseUrl = "";
+let pendingHelpRestoreFile = "";
 let pendingHelpRestoreScrollY = null;
+let pendingHelpRestoreDetails = null;
+let pendingHelpNavReceived = false;
+let pendingHelpIframeLoaded = false;
+
+function normalizeHelpOpenDetails(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const idx = Number(raw[i]);
+    if (Number.isFinite(idx) && idx >= 0 && Math.floor(idx) === idx) {
+      if (!out.includes(idx)) out.push(idx);
+    }
+  }
+  return out;
+}
+
+function resetPendingHelpRestore() {
+  isHelpGoingBack = false;
+  pendingHelpRestoreFile = "";
+  pendingHelpRestoreScrollY = null;
+  pendingHelpRestoreDetails = null;
+  pendingHelpNavReceived = false;
+  pendingHelpIframeLoaded = false;
+}
 
 function extractHelpFileName(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return "";
@@ -9901,18 +9926,25 @@ function buildHelpViewerUrl(fileName) {
     : targetUrl;
 }
 
-function sendHelpRestoreScroll(iframe, scrollY, samePage = false) {
+function sendHelpRestoreScroll(
+  iframe,
+  scrollY,
+  openDetails = null,
+  samePage = false,
+) {
   if (!iframe || !iframe.contentWindow) return;
   const y = Math.max(0, Math.round(Number(scrollY) || 0));
+  const payload = {
+    type: "tc-help-restore-scroll",
+    scrollY: y,
+    samePage: Boolean(samePage),
+  };
+  const normalizedDetails = normalizeHelpOpenDetails(openDetails);
+  if (normalizedDetails !== null) {
+    payload.openDetails = normalizedDetails;
+  }
   try {
-    iframe.contentWindow.postMessage(
-      {
-        type: "tc-help-restore-scroll",
-        scrollY: y,
-        samePage: Boolean(samePage),
-      },
-      "*",
-    );
+    iframe.contentWindow.postMessage(payload, "*");
   } catch (e) {}
 }
 
@@ -9928,8 +9960,7 @@ function closeContextHelpViewer() {
   const helpModal = document.getElementById("context-help-modal");
   if (helpModal) helpModal.remove();
   helpHistoryStack = [];
-  isHelpGoingBack = false;
-  pendingHelpRestoreScrollY = null;
+  resetPendingHelpRestore();
   if (window._ctxHelpViewerEscHandler) {
     document.removeEventListener("keydown", window._ctxHelpViewerEscHandler);
     window._ctxHelpViewerEscHandler = null;
@@ -9980,6 +10011,7 @@ function goHelpBack() {
     0,
     Math.round(Number(prevEntry.scrollY) || 0),
   );
+  const targetOpenDetails = normalizeHelpOpenDetails(prevEntry.openDetails);
   const iframe = document.querySelector("#context-help-viewer iframe");
 
   if (
@@ -9987,22 +10019,24 @@ function goHelpBack() {
     poppedEntry &&
     String(poppedEntry.file || "").toLowerCase() === localizedFile.toLowerCase()
   ) {
-    isHelpGoingBack = false;
-    pendingHelpRestoreScrollY = null;
-    sendHelpRestoreScroll(iframe, targetScrollY, true);
+    resetPendingHelpRestore();
+    sendHelpRestoreScroll(iframe, targetScrollY, targetOpenDetails, true);
     updateHelpViewerBackBtn();
     return;
   }
 
   isHelpGoingBack = true;
+  pendingHelpRestoreFile = localizedFile;
   pendingHelpRestoreScrollY = targetScrollY;
+  pendingHelpRestoreDetails = targetOpenDetails;
+  pendingHelpNavReceived = false;
+  pendingHelpIframeLoaded = false;
   updateHelpViewerBackBtn();
 
   if (iframe) {
     iframe.src = buildHelpViewerUrl(localizedFile);
   } else {
-    isHelpGoingBack = false;
-    pendingHelpRestoreScrollY = null;
+    resetPendingHelpRestore();
   }
 }
 window.goHelpBack = goHelpBack;
@@ -10027,9 +10061,10 @@ window.openContextHelpViewer = function (url, backLabel) {
   const initialFile = extractHelpFileName(url);
   helpViewerBaseUrl = extractHelpBaseUrl(url);
 
-  helpHistoryStack = initialFile ? [{ file: initialFile, scrollY: 0 }] : [];
-  isHelpGoingBack = false;
-  pendingHelpRestoreScrollY = null;
+  helpHistoryStack = initialFile
+    ? [{ file: initialFile, scrollY: 0, openDetails: [] }]
+    : [];
+  resetPendingHelpRestore();
 
   const dict =
     typeof translations !== "undefined" && translations
@@ -10086,10 +10121,19 @@ window.openContextHelpViewer = function (url, backLabel) {
   const iframe = document.createElement("iframe");
   iframe.className = "ctx-help-viewer-frame";
   iframe.addEventListener("load", () => {
+    if (!isHelpGoingBack) return;
+    pendingHelpIframeLoaded = true;
     if (pendingHelpRestoreScrollY !== null) {
-      const y = pendingHelpRestoreScrollY;
-      pendingHelpRestoreScrollY = null;
-      sendHelpRestoreScroll(iframe, y);
+      sendHelpRestoreScroll(
+        iframe,
+        pendingHelpRestoreScrollY,
+        pendingHelpRestoreDetails,
+        false,
+      );
+    }
+    if (pendingHelpNavReceived) {
+      resetPendingHelpRestore();
+      updateHelpViewerBackBtn();
     }
   });
   iframe.src =
@@ -10131,11 +10175,19 @@ if (!window._tcHelpLangListenerBound) {
     if (!isFromHelpFrame && event.origin !== window.location.origin) return;
 
     if (msgType === "tc-help-anchor") {
+      if (isHelpGoingBack && pendingHelpNavReceived) {
+        resetPendingHelpRestore();
+      }
       const anchorFile = extractHelpFileName(event.data.file);
       const fromY = Math.max(0, Math.round(Number(event.data.fromScrollY) || 0));
+      const openDetails = normalizeHelpOpenDetails(event.data.openDetails);
       if (helpHistoryStack.length === 0) {
         if (!anchorFile) return;
-        helpHistoryStack.push({ file: anchorFile, scrollY: fromY });
+        helpHistoryStack.push({
+          file: anchorFile,
+          scrollY: fromY,
+          openDetails: openDetails || [],
+        });
       } else {
         const topEntry = helpHistoryStack[helpHistoryStack.length - 1];
         if (
@@ -10143,15 +10195,21 @@ if (!window._tcHelpLangListenerBound) {
           getHelpArticleBase(topEntry.file) === getHelpArticleBase(anchorFile)
         ) {
           topEntry.scrollY = fromY;
+          if (openDetails !== null) topEntry.openDetails = openDetails;
           if (anchorFile) topEntry.file = anchorFile;
         } else {
-          helpHistoryStack.push({ file: anchorFile, scrollY: fromY });
+          helpHistoryStack.push({
+            file: anchorFile,
+            scrollY: fromY,
+            openDetails: openDetails || [],
+          });
         }
       }
       const currentTop = helpHistoryStack[helpHistoryStack.length - 1];
       helpHistoryStack.push({
         file: currentTop.file,
         scrollY: 0,
+        openDetails: openDetails || [],
         isAnchor: true,
       });
       updateHelpViewerBackBtn();
@@ -10159,15 +10217,20 @@ if (!window._tcHelpLangListenerBound) {
     }
 
     if (msgType === "tc-help-leave") {
-      if (isHelpGoingBack || helpHistoryStack.length === 0) return;
+      if (helpHistoryStack.length === 0) return;
+      if (isHelpGoingBack && !pendingHelpNavReceived) return;
       const leavingFile = extractHelpFileName(event.data.file);
       const y = Math.max(0, Math.round(Number(event.data.scrollY) || 0));
+      const openDetails = normalizeHelpOpenDetails(event.data.openDetails);
       const topEntry = helpHistoryStack[helpHistoryStack.length - 1];
       if (
         !leavingFile ||
         getHelpArticleBase(topEntry.file) === getHelpArticleBase(leavingFile)
       ) {
         topEntry.scrollY = y;
+        if (openDetails !== null) {
+          topEntry.openDetails = openDetails;
+        }
       }
       return;
     }
@@ -10177,12 +10240,37 @@ if (!window._tcHelpLangListenerBound) {
       if (!incomingFile) return;
 
       if (isHelpGoingBack) {
-        isHelpGoingBack = false;
-        if (pendingHelpRestoreScrollY !== null && viewerFrame) {
-          sendHelpRestoreScroll(viewerFrame, pendingHelpRestoreScrollY);
+        const matchesExpected =
+          !pendingHelpRestoreFile ||
+          getHelpArticleBase(incomingFile) ===
+            getHelpArticleBase(pendingHelpRestoreFile);
+
+        if (!matchesExpected) {
+          // Если ожидаемый файл уже успел прислать tc-help-nav, значит пользователь
+          // перешёл дальше по новой ссылке ещё до iframe.onload — завершаем режим возврата
+          // и обрабатываем это как обычный переход вперёд.
+          if (pendingHelpNavReceived) {
+            resetPendingHelpRestore();
+          } else {
+            // Иначе это запоздалый сигнал от уходящей страницы — игнорируем
+            return;
+          }
+        } else {
+          pendingHelpNavReceived = true;
+          if (pendingHelpRestoreScrollY !== null && viewerFrame) {
+            sendHelpRestoreScroll(
+              viewerFrame,
+              pendingHelpRestoreScrollY,
+              pendingHelpRestoreDetails,
+              false,
+            );
+          }
+          if (pendingHelpIframeLoaded) {
+            resetPendingHelpRestore();
+          }
+          updateHelpViewerBackBtn();
+          return;
         }
-        updateHelpViewerBackBtn();
-        return;
       }
 
       if (isHelpIndexFile(incomingFile)) {
@@ -10190,20 +10278,31 @@ if (!window._tcHelpLangListenerBound) {
           helpHistoryStack.length === 0 ||
           isHelpIndexFile(helpHistoryStack[0].file)
         ) {
-          helpHistoryStack = [{ file: incomingFile, scrollY: 0 }];
+          helpHistoryStack = [
+            { file: incomingFile, scrollY: 0, openDetails: [] },
+          ];
         } else {
           const lastEntry = helpHistoryStack[helpHistoryStack.length - 1];
           if (lastEntry.file.toLowerCase() !== incomingFile.toLowerCase()) {
             if (isHelpIndexFile(lastEntry.file)) {
               lastEntry.file = incomingFile;
               lastEntry.scrollY = 0;
+              lastEntry.openDetails = [];
             } else {
-              helpHistoryStack.push({ file: incomingFile, scrollY: 0 });
+              helpHistoryStack.push({
+                file: incomingFile,
+                scrollY: 0,
+                openDetails: [],
+              });
             }
           }
         }
       } else if (helpHistoryStack.length === 0) {
-        helpHistoryStack.push({ file: incomingFile, scrollY: 0 });
+        helpHistoryStack.push({
+          file: incomingFile,
+          scrollY: 0,
+          openDetails: [],
+        });
       } else {
         const lastEntry = helpHistoryStack[helpHistoryStack.length - 1];
         if (lastEntry.file.toLowerCase() !== incomingFile.toLowerCase()) {
@@ -10213,8 +10312,13 @@ if (!window._tcHelpLangListenerBound) {
           ) {
             lastEntry.file = incomingFile;
             lastEntry.scrollY = 0;
+            lastEntry.openDetails = [];
           } else {
-            helpHistoryStack.push({ file: incomingFile, scrollY: 0 });
+            helpHistoryStack.push({
+              file: incomingFile,
+              scrollY: 0,
+              openDetails: [],
+            });
           }
         }
       }
