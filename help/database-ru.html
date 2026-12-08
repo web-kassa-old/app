@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212">
+    <title>Google Таблицы и база — Справка Trade Control</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script src="./help-theme.js"></script>
+    <link rel="stylesheet" href="./help-theme.css">
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Справка (RU)</div>
+                <nav class="lang-switch" aria-label="Выбор языка">
+                    <span class="lang-active" aria-current="page">RU</span>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <a class="lang-link" href="./database-kz.html">KZ</a>
+                </nav>
+            </div>
+            <h1>📁 Google Таблицы и база</h1>
+            <p>Где хранятся все данные магазина, как один раз включить автоматическую архивацию и бэкапы, какие колонки можно редактировать вручную и как безопасно восстановить базу при случайном удалении.</p>
+            <div class="lead-note">
+                🔒 <strong>Доступ только для менеджера:</strong> этот раздел и кнопка <strong>«База»</strong> в настройках открыты <strong>только под PIN-кодом менеджера (владельца)</strong> — продавцы (кассиры) их не видят и не имеют доступа к таблицам.
+            </div>
+        </header>
+
+        <nav class="toc-card" aria-label="Содержание раздела">
+            <div class="toc-title">Быстрый переход</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#where"><span class="toc-num">1</span><span>Где хранятся данные</span></a></li>
+                <li><a class="toc-link" href="#activate"><span class="toc-num">2</span><span>Активация архивации</span></a></li>
+                <li><a class="toc-link" href="#sheets"><span class="toc-num">3</span><span>Листы и колонки рабочих таблиц</span></a></li>
+                <li><a class="toc-link" href="#rules"><span class="toc-num">4</span><span>Главное правило работы с таблицей</span></a></li>
+                <li><a class="toc-link" href="#backups"><span class="toc-num">5</span><span>Резервные копии, очистка и восстановление</span></a></li>
+                <li><a class="toc-link" href="#faq"><span class="toc-num">6</span><span>Частые вопросы</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="where" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Где хранятся данные</h2>
+            </div>
+            <p>Вся база вашего магазина — товары, приходы, продажи, настройки, фото и накладные — хранится <strong>на личном Google Диске владельца</strong>. Вы всегда полностью владеете своими файлами и можете открыть их с любого телефона или компьютера.</p>
+            <p>Быстрый вход прямо из кассы: нажмите <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) в правом верхнем углу экрана → <strong>«База»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>).</p>
+
+            <h3>Что находится внутри вашей папки базы</h3>
+            <ul>
+                <li><strong>Две рабочие таблицы:</strong>
+                    <ul>
+                        <li><strong><code>Trade Control</code></strong> (кнопка <strong>«Таблица: Товары и чеки»</strong>) — главная рабочая база: каталог товаров, остатки, поставки, приходы и продажи.</li>
+                        <li><strong><code>POS Config</code></strong> (кнопка <strong>«Таблица: Настройки (Config)»</strong>) — настройки магазина: сотрудники и PIN-коды, виды доставки, ставка НДС, кабинеты и шаблоны Kaspi.</li>
+                    </ul>
+                </li>
+                <li><strong>Папки с файлами:</strong>
+                    <ul>
+                        <li><strong>Фотографии</strong> — снимки товаров, загруженные через кассу.</li>
+                        <li><strong>Накладные</strong> — оригиналы загруженных Excel-накладных, разложенные по годам и номерам документов.</li>
+                        <li><strong>Резервные копии</strong> (и отдельная папка <strong>Секретные копии</strong>) — автоматические ночные копии обеих рабочих таблиц.</li>
+                    </ul>
+                </li>
+            </ul>
+        </section>
+
+        <section id="activate" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Активация архивации</h2>
+            </div>
+            <p>Чтобы фото товаров, накладные и ночные резервные копии сохранялись на ваш Google Диск полностью автоматически, один раз активируйте архивацию <strong>с компьютера</strong> (в браузере):</p>
+            <ol>
+                <li>Откройте таблицу <strong><code>Trade Control</code></strong> (через <strong>Настройки → База → Таблица: Товары и чеки</strong> или прямо на Google Диске).</li>
+                <li>В верхнем меню таблицы нажмите <strong><code>⚙️ Касса</code></strong> → <strong><code>🛡️ Активировать архивацию</code></strong>.</li>
+                <li>Откроется стандартное окно проверки безопасности Google. Подтвердите доступ в четыре клика (в скобках указаны названия кнопок, если интерфейс Google на английском):
+                    <ol>
+                        <li>Нажмите <strong>Дополнительные настройки</strong> (<code>Advanced</code>).</li>
+                        <li>Нажмите <strong>Перейти на страницу … (небезопасно)</strong> (<code>Go to … (unsafe)</code>).</li>
+                        <li>Поставьте галочку <strong>Выбрать всё</strong> (<code>Select all</code>), чтобы выдать полный доступ.</li>
+                        <li>Нажмите <strong>Продолжить</strong> (<code>Continue</code>) / <strong>Разрешить</strong> (<code>Allow</code>).</li>
+                    </ol>
+                </li>
+            </ol>
+
+            <div class="callout-tip">
+                💡 <strong>Почему Google показывает это окно и безопасно ли это?</strong><br>
+                Это стандартный экран предупреждения Google для любых личных скриптов внутри Google Таблиц. Нажимая «Разрешить», вы разрешаете <strong>своей собственной таблице</strong> сохранять фото, накладные и резервные копии <strong>на свой же Google Диск</strong>. <strong>Доступа третьим лицам это не даёт.</strong>
+            </div>
+
+            <div class="platform-block">
+                <h3>Что это даёт</h3>
+                <ul>
+                    <li><strong>Порядок в файлах без ручной работы:</strong> фотографии товаров и оригиналы накладных сами раскладываются по нужным папкам на вашем Google Диске.</li>
+                    <li><strong>Автоматическая копия каждую ночь в 02:00:</strong> система сама создаёт свежую резервную копию таблиц (если за день были изменения).</li>
+                    <li><strong>Умная очистка старых копий:</strong> количество хранимых копий задаётся в таблице <strong><code>POS Config</code></strong> (по умолчанию <strong>30</strong>) — когда набирается больше, самые старые копии автоматически удаляются при появлении новых.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="sheets" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Листы и колонки рабочих таблиц</h2>
+            </div>
+            <p>Чтобы вы точно знали, какие данные можно править вручную, а какие рассчитывает сама касса, ниже показаны все основные листы обеих таблиц с цветными метками:</p>
+
+            <div class="badge-legend" aria-label="Легенда меток редактирования">
+                <div class="badge-legend-row">
+                    <span class="status-badge status-badge--green">Вручную</span>
+                    <span>можно спокойно редактировать и дополнять прямо в таблице.</span>
+                </div>
+                <div class="badge-legend-row">
+                    <span class="status-badge status-badge--yellow">Из Config</span>
+                    <span>подставляется из настроек <code>POS Config</code>, при необходимости можно изменить для конкретной поставки.</span>
+                </div>
+                <div class="badge-legend-row">
+                    <span class="status-badge status-badge--red">Авто 🔒</span>
+                    <span>заполняется и пересчитывается системой автоматически, вручную не менять.</span>
+                </div>
+            </div>
+
+            <h3>Таблица <code>Trade Control</code> (товары и операции)</h3>
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Товары (<code>Items</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Вручную</span> Название, Категория, Штрихкод, Цена продажи, <strong>Мин. остаток</strong>.</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> ID, Текущий остаток, Средневзвешенная себестоимость, Резерв, Фото, Характеристики, Артикул Kaspi, Обновлено.</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Поставки (<code>Shipments</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Вручную</span> Доставка, Таможня, Банк, Прочие расходы.</li>
+                            <li><span class="status-badge status-badge--green">Вручную</span> Курс валюты и Валюта — <strong>курс подставляется автоматически по дате накладной и при выборе валюты вручную</strong>, но при необходимости его можно исправить вручную.</li>
+                            <li><span class="status-badge status-badge--yellow">Из Config</span> Ставка НДС и Тип логистики (можно менять для конкретной поставки).</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Номер накладной, Дата поставки, Итого накладные расходы, Категория.</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Приходы (<code>Incomes</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Вручную</span> Поставщик, Сотрудник, Цена в валюте, Ставка НДС — можно скорректировать <strong>для отдельной строки прихода</strong>.</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Все остальные колонки (количество, продано, доступно, себестоимость в тенге, ссылка на накладную, статус выгрузки и др.).</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Продажи (<code>Transactions</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Вручную</span> Только <strong>Комментарий</strong>.</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Все остальные колонки (дата, товар, количество, сумма, способ оплаты, себестоимость, прибыль, сотрудник и др.).</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Логистика (<code>Logistics</code>) и Синонимы (<code>Synonyms</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Вручную</span> Можно дополнять и корректировать <strong>только колонку с маркерами / синонимами</strong> — новые слова вписывайте <strong>через запятую с пробелом</strong> (например: <code>шины, резина, покрышки</code>).</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> <strong>Другие колонки менять нельзя</strong> — они нужны для точного распознавания накладных и расчёта доставки.</li>
+                        </ul>
+                    </div>
+                </details>
+            </div>
+
+            <h3>Таблица <code>POS Config</code> (настройки, 3 листа)</h3>
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">1. <code>System</code> — общие настройки, сотрудники и логистика</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> <strong>Верхний системный блок не трогать</strong> — там хранятся служебные привязки таблицы и папок.</li>
+                            <li><span class="status-badge status-badge--green">Вручную</span> <strong>Исключения в верхнем блоке</strong>, которые можно менять: <strong>ставка НДС по умолчанию</strong>, <strong>электронная почта для уведомлений при проблемах с созданием резервных копий</strong> и <strong>количество хранимых резервных копий</strong> (по умолчанию <strong>30</strong>).</li>
+                            <li><span class="status-badge status-badge--green">Вручную</span> Блок <strong>«Сотрудники»</strong> (имена, роли и 4-значные PIN-коды) и блок <strong>«Тип логистики»</strong> (виды доставки и коэффициенты расчёта по весу кг / объёму CBM).</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">2. <code>Kaspi_Accounts</code> — кабинеты Kaspi Магазина</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Вручную</span> Параметры подключения кабинетов Kaspi (название магазина, ключ доступа, склад, процент комиссии, стоимость доставки и статус активности). Подробнее о каждой колонке — в разделе <a class="inline-link" href="./kaspi-ru.html#block-cabinets">Kaspi Магазин</a>.</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">3. <code>Kaspi_Templates</code> — загруженные шаблоны Kaspi</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Управляется только из приложения (<strong>Настройки → Шаблоны Kaspi</strong>) — вручную этот лист редактировать нельзя.</li>
+                        </ul>
+                    </div>
+                </details>
+            </div>
+        </section>
+
+        <section id="rules" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Главное правило работы с таблицей</h2>
+            </div>
+            <p>Запоминать сложные инструкции не нужно — достаточно ориентироваться на значок замка <strong><code>🔒</code></strong> в заголовке колонки:</p>
+            <ul>
+                <li><strong>Колонка без замка</strong> — её можно смело править вручную (например, цену, название, категорию, расходы на поставку или PIN сотрудника).</li>
+                <li><strong>Колонка с замком <code>🔒</code></strong> — трогать не нужно. Даже если вы случайно что-то впишете туда, таблица сама защитит данные и вернёт прежнее значение назад.</li>
+            </ul>
+
+            <div class="callout-tip">
+                💡 <strong>Умный перерасчёт работает сам:</strong> <strong>при ручных правках в таблице сразу же автоматически выполняется перерасчёт во всех связанных ячейках</strong> — например, обновляется себестоимость товаров, итоги по поставке и актуальные остатки.
+            </div>
+
+            <p>После того как вы внесли правки в Google Таблице, нажмите кнопку обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в верхней панели кассы — или просто подождите около минуты, и новые данные появятся на экране автоматически.</p>
+        </section>
+
+        <section id="backups" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>Резервные копии, очистка и восстановление</h2>
+            </div>
+            <p>Внизу окна <strong>Настройки → База</strong> находится блок <strong>«Оперативные действия»</strong> — он помогает спокойно навести порядок в данных или вернуть случайно удалённую информацию.</p>
+
+            <h3>Очистка базы и быстрый откат</h3>
+            <p><strong>Жизненный пример:</strong> после установки кассы вы сначала потренировались — пробили несколько тестовых продаж, добавили пробные товары и проверили отчёты, а перед стартом реальной работы хотите удалить тренировочные записи и начать с чистого листа.</p>
+            <ul>
+                <li>Нажмите <strong>«Очистить базу данных»</strong> и выберите вариант: удалить только чеки (операции) или выполнить полную очистку (чеки, накладные и товары).</li>
+                <li>Перед очисткой система автоматически делает <strong>мгновенный снимок</strong> текущих данных. Если вы передумали или случайно очистили лишнее — сразу нажмите <strong>«Восстановить очищенные данные»</strong>, и всё вернётся на место.</li>
+            </ul>
+
+            <h3>Восстановление из бэкапа (ночной копии)</h3>
+            <p>Если вы случайно удалили нужные строки в таблице или что-то сбилось, нажмите <strong>«Восстановить из бэкапа»</strong> и выберите <strong>последнюю</strong> ночную резервную копию. Система аккуратно вернёт пропавшие записи, <strong>не затирая новые продажи</strong> и не создавая дублей.</p>
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">🆘 Аварийное восстановление всей таблицы</div>
+                <p>Если основная таблица <strong><code>Trade Control</code></strong> была случайно удалена с Google Диска или серьёзно повреждена, её можно целиком поднять из копии с компьютера:</p>
+                <ol>
+                    <li>Откройте таблицу <strong><code>POS Config</code></strong>.</li>
+                    <li>В верхнем меню нажмите <strong><code>🆘 Аварийная панель</code></strong> → <strong><code>Восстановить кассу</code></strong>. Система сама создаст новую рабочую таблицу из свежей копии и привяжет её к кассе.</li>
+                    <li>После восстановления <strong>необходимо</strong> снова включить архивацию: откройте восстановленную таблицу <strong><code>Trade Control</code></strong> и в верхнем меню нажмите <strong><code>⚙️ Касса</code> → <code>🛡️ Активировать архивацию</code></strong> (<a class="inline-link" href="#activate">подробная инструкция — в шаге 2</a>).</li>
+                </ol>
+            </div>
+        </section>
+
+        <section id="faq" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">6</span>
+                <h2>Частые вопросы</h2>
+            </div>
+
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Как добавить нового продавца или сменить PIN-код?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Откройте <strong>Настройки → База → «Таблица: Настройки (Config)»</strong>, лист <strong><code>System</code></strong>, блок <strong>«Сотрудники»</strong>. Впишите нового сотрудника (имя, роль — продавец или менеджер — и 4-значный PIN-код) либо поменяйте PIN у существующего. Затем обновите кассу кнопкой (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) — новый PIN сразу заработает.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Почему я изменил ячейку в таблице, а она сама вернулась назад?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Значит, эта колонка защищена замком <strong><code>🔒</code></strong> — система рассчитывает её автоматически (например, остаток, себестоимость или итоги по продажам). Защита срабатывает специально, чтобы случайный ввод не сломал расчёты. Редактировать вручную можно только колонки без замка.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Как быстро поменять цены сразу на много товаров?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Если нужно проставить разные цены для большого списка позиций — откройте <strong><code>Trade Control</code> → лист <code>Items</code></strong>, поправьте колонку <strong>«Цена продажи»</strong> и нажмите обновление (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в кассе.<br><br>
+                        А если нужно быстро поднять цены на процент или фиксированную сумму сразу для всей категории (или всего магазина), проще сделать это прямо в кассе долгим нажатием на категорию (<strong>доступно только менеджерам</strong>) — подробнее в разделе <a class="inline-link" href="./pos-ru.html#block-categories">Главный экран кассы → Управление категориями</a>.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Что делать, если случайно удалили папку с фото, накладными или бэкапами на Google Диске?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Сначала проверьте <strong>Корзину Google Диска</strong> — если папка ещё там, нажмите «Восстановить», и все файлы внутри вернутся без потерь.<br><br>
+                        Если папка удалена окончательно (корзина уже очищена), откройте в кассе <strong>Настройки → База</strong> и нажмите на кнопку нужной папки — система автоматически создаст её заново.
+                    </div>
+                </details>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

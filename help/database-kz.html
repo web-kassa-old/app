@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212">
+    <title>Google Кестелер және база — Trade Control анықтамасы</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script src="./help-theme.js"></script>
+    <link rel="stylesheet" href="./help-theme.css">
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Анықтама (KZ)</div>
+                <nav class="lang-switch" aria-label="Тілді таңдау">
+                    <a class="lang-link" href="./database-ru.html">RU</a>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <span class="lang-active" aria-current="page">KZ</span>
+                </nav>
+            </div>
+            <h1>📁 Google Кестелер және база</h1>
+            <p>Дүкен деректері қайда сақталатыны, автоматты мұрағаттау мен резервтік көшірмелерді бір рет қалай қосу керектігі, қандай бағандарды қолмен өзгертуге болатыны және базаны қалай қауіпсіз қалпына келтіруге болатыны туралы нұсқаулық.</p>
+            <div class="lead-note">
+                🔒 <strong>Тек менеджерге қолжетімді:</strong> бұл бөлім мен параметрлердегі <strong>«Дерекқор»</strong> түймесі <strong>тек менеджердің (иесінің) PIN-кодымен ғана</strong> ашылады — сатушылар (кассирлер) оны көрмейді және кестелерге кіре алмайды.
+            </div>
+        </header>
+
+        <nav class="toc-card" aria-label="Бөлім мазмұны">
+            <div class="toc-title">Жылдам өту</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#where"><span class="toc-num">1</span><span>Деректер қайда сақталады</span></a></li>
+                <li><a class="toc-link" href="#activate"><span class="toc-num">2</span><span>Мұрағаттауды белсендіру</span></a></li>
+                <li><a class="toc-link" href="#sheets"><span class="toc-num">3</span><span>Жұмыс кестелерінің парақтары мен бағандары</span></a></li>
+                <li><a class="toc-link" href="#rules"><span class="toc-num">4</span><span>Кестемен жұмыс істеудің басты ережесі</span></a></li>
+                <li><a class="toc-link" href="#backups"><span class="toc-num">5</span><span>Резервтік көшірмелер, тазалау және қалпына келтіру</span></a></li>
+                <li><a class="toc-link" href="#faq"><span class="toc-num">6</span><span>Жиі қойылатын сұрақтар</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="where" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Деректер қайда сақталады</h2>
+            </div>
+            <p>Дүкеніңіздің бүкіл базасы — тауарлар, кірістер, сатылымдар, баптаулар, фотосуреттер мен жүкқұжаттар — <strong>иесінің жеке Google Дискісінде</strong> сақталады. Файлдар толығымен өзіңізге тиесілі, оларды кез келген телефоннан немесе компьютерден ашуға болады.</p>
+            <p>Кассадан жылдам кіру: экранның жоғарғы оң жағындағы <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Дерекқор»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) түймесін басыңыз.</p>
+
+            <h3>База бумасының ішінде не бар</h3>
+            <ul>
+                <li><strong>Екі жұмыс кестесі:</strong>
+                    <ul>
+                        <li><strong><code>Trade Control</code></strong> (<strong>«Кесте: Тауарлар мен чектер»</strong> түймесі) — негізгі жұмыс базасы: тауарлар каталогы, қалдықтар, жеткізілімдер, кірістер мен сатылымдар.</li>
+                        <li><strong><code>POS Config</code></strong> (<strong>«Кесте: Параметрлер (Config)»</strong> түймесі) — дүкен баптаулары: қызметкерлер мен PIN-кодтар, жеткізу түрлері, ҚҚС мөлшерлемесі, Kaspi кабинеттері мен шаблондары.</li>
+                    </ul>
+                </li>
+                <li><strong>Файлдар бумалары:</strong>
+                    <ul>
+                        <li><strong>Фотосуреттер</strong> — касса арқылы жүктелген тауар суреттері.</li>
+                        <li><strong>Жүкқұжаттар</strong> — жылдар мен құжат нөмірлері бойынша реттеліп сақталатын Excel жүкқұжаттарының түпнұсқалары.</li>
+                        <li><strong>Резервтік көшірмелер</strong> (және бөлек <strong>Құпия көшірмелер</strong> бумасы) — екі жұмыс кестесінің автоматты түнгі көшірмелері.</li>
+                    </ul>
+                </li>
+            </ul>
+        </section>
+
+        <section id="activate" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Мұрағаттауды белсендіру</h2>
+            </div>
+            <p>Тауар фотосуреттері, жүкқұжаттар және түнгі резервтік көшірмелер Google Дискіңізге толығымен автоматты түрде сақталуы үшін мұрағаттауды бір рет <strong>компьютерден</strong> (браузерде) қосыңыз:</p>
+            <ol>
+                <li><strong><code>Trade Control</code></strong> кестесін ашыңыз (<strong>Параметрлер → Дерекқор → Кесте: Тауарлар мен чектер</strong> арқылы немесе тікелей Google Дискіден).</li>
+                <li>Кестенің жоғарғы мәзірінен <strong><code>⚙️ Касса</code></strong> → <strong><code>🛡️ Активировать архивацию</code></strong> тармағын басыңыз.</li>
+                <li>Google-дың қалыпты қауіпсіздік тексеру терезесі ашылады. Өз кестеңізге рұқсат беру үшін төрт қадамды ретімен орындаңыз (жақша ішінде Google интерфейсі ағылшынша болғандағы батырма атаулары берілген):
+                    <ol>
+                        <li><strong>Қосымша параметрлер</strong> / <strong>Дополнительные настройки</strong> (<code>Advanced</code>) батырмасын басыңыз.</li>
+                        <li><strong>… бетіне өту (қауіпсіз емес)</strong> / <strong>Перейти на страницу … (небезопасно)</strong> (<code>Go to … (unsafe)</code>) сілтемесін басыңыз.</li>
+                        <li>Толық рұқсат беру үшін <strong>Барлығын таңдау</strong> / <strong>Выбрать всё</strong> (<code>Select all</code>) құсбелгісін қойыңыз.</li>
+                        <li><strong>Жалғастыру</strong> / <strong>Продолжить</strong> (<code>Continue</code>) немесе <strong>Рұқсат ету</strong> / <strong>Разрешить</strong> (<code>Allow</code>) батырмасын басыңыз.</li>
+                    </ol>
+                </li>
+            </ol>
+
+            <div class="callout-tip">
+                💡 <strong>Google бұл терезені неге көрсетеді және бұл қауіпсіз бе?</strong><br>
+                Бұл — Google Кестелер ішіндегі кез келген жеке скриптке шығатын Google-дың стандартты ескерту экраны. «Рұқсат ету» батырмасын басу арқылы сіз <strong>өз кестеңізге</strong> фото, жүкқұжаттар мен көшірмелерді <strong>өзіңіздің Google Дискіңізге</strong> сақтауға рұқсат бересіз. <strong>Бұл үшінші тұлғаларға ешқандай қолжетімділік бермейді.</strong>
+            </div>
+
+            <div class="platform-block">
+                <h3>Бұл не береді</h3>
+                <ul>
+                    <li><strong>Файлдар өзі реттеледі:</strong> тауар суреттері мен жүкқұжаттар Google Дискіңіздегі тиісті бумаларға автоматты түрде жиналады.</li>
+                    <li><strong>Әр түні сағат 02:00-де автоматты көшірме:</strong> күн ішінде өзгерістер болса, жүйе кестелердің жаңа резервтік көшірмесін өзі жасайды.</li>
+                    <li><strong>Ескі көшірмелерді автоматты тазалау:</strong> сақталатын көшірме саны <strong><code>POS Config</code></strong> кестесінде орнатылады (әдепкі бойынша <strong>30</strong>) — жаңалары пайда болғанда, ең ескі көшірмелер өзі өшіріліп отырады.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="sheets" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Жұмыс кестелерінің парақтары мен бағандары</h2>
+            </div>
+            <p>Қай бағандарды қолмен түзетуге болатынын, ал қайсысын жүйе өзі есептейтінін шатастырмау үшін төменде екі кестенің барлық негізгі парақтары түрлі-түсті белгілермен көрсетілген:</p>
+
+            <div class="badge-legend" aria-label="Өңдеу белгілерінің түсіндірмесі">
+                <div class="badge-legend-row">
+                    <span class="status-badge status-badge--green">Қолмен</span>
+                    <span>кесте ішінде еркін өзгертуге және толықтыруға болады.</span>
+                </div>
+                <div class="badge-legend-row">
+                    <span class="status-badge status-badge--yellow">Config-тан</span>
+                    <span><code>POS Config</code> баптауларынан автоматты қойылады, қажет болса нақты жеткізілім үшін өзгертуге болады.</span>
+                </div>
+                <div class="badge-legend-row">
+                    <span class="status-badge status-badge--red">Авто 🔒</span>
+                    <span>жүйе өзі толтырып, қайта есептейді — қолмен тиіспеу керек.</span>
+                </div>
+            </div>
+
+            <h3><code>Trade Control</code> кестесі (тауарлар және операциялар)</h3>
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Тауарлар (<code>Items</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Қолмен</span> Атауы, Санаты, Штрихкод, Сату бағасы, <strong>Мин. қалдық</strong>.</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> ID, Ағымдағы қалдық, Орташа өлшенген өзіндік құн, Резерв, Фото, Сипаттамалар, Kaspi артикулы, Жаңартылды.</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Жеткізілімдер (<code>Shipments</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Қолмен</span> Жеткізу, Кеден, Банк, Басқа шығындар.</li>
+                            <li><span class="status-badge status-badge--green">Қолмен</span> Валюта бағамы және Валюта — <strong>бағам жүкқұжат күні бойынша және валютаны қолмен таңдағанда автоматты түрде қойылады</strong>, бірақ қажет болса оны қолмен түзетуге болады.</li>
+                            <li><span class="status-badge status-badge--yellow">Config-тан</span> ҚҚС мөлшерлемесі және Логистика түрі (нақты жеткізілім үшін өзгертуге болады).</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Жүкқұжат нөмірі, Жеткізу күні, Барлық үстеме шығындар, Санат.</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Кірістер (<code>Incomes</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Қолмен</span> Жеткізуші, Қызметкер, Валютадағы баға, ҚҚС мөлшерлемесі — <strong>кірістің жеке бір жолы үшін</strong> түзетуге болады.</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Қалған барлық бағандар (саны, сатылғаны, қолжетімдісі, теңгедегі өзіндік құны, жүкқұжат сілтемесі, жүктеу мәртебесі және т.б.).</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Сатылымдар (<code>Transactions</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Қолмен</span> Тек <strong>Түсініктеме (Комментарий)</strong>.</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Қалған барлық бағандар (күні, тауар, саны, сомасы, төлем тәсілі, өзіндік құны, пайда, қызметкер және т.б.).</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Логистика (<code>Logistics</code>) және Синонимдер (<code>Synonyms</code>)</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Қолмен</span> Тек <strong>маркерлер / синонимдер бағанын ғана</strong> толықтырып, түзетуге болады — жаңа сөздерді <strong>үтір мен бос орын арқылы</strong> жазыңыз (мысалы: <code>шина, резеңке, дөңгелек</code>).</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> <strong>Басқа бағандарды өзгертуге болмайды</strong> — олар жүкқұжаттарды дәл тану және жеткізуді есептеу үшін қажет.</li>
+                        </ul>
+                    </div>
+                </details>
+            </div>
+
+            <h3><code>POS Config</code> кестесі (баптаулар, 3 парақ)</h3>
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">1. <code>System</code> — жалпы баптаулар, қызметкерлер және логистика</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> <strong>Жоғарғы жүйелік блокқа тиіспеңіз</strong> — онда кестелер мен бумалардың қызметтік байланыстары сақталады.</li>
+                            <li><span class="status-badge status-badge--green">Қолмен</span> <strong>Жоғарғы блоктағы ерекшеліктер</strong> (өзгертуге болады): <strong>әдепкі ҚҚС мөлшерлемесі</strong>, <strong>резервтік көшірме жасау кезінде ақау шықса хабарлама келетін электрондық пошта</strong> және <strong>сақталатын резервтік көшірмелер саны</strong> (әдепкі бойынша <strong>30</strong>).</li>
+                            <li><span class="status-badge status-badge--green">Қолмен</span> <strong>«Қызметкерлер»</strong> блогы (есімдер, рөлдер және 4 таңбалы PIN-кодтар) және <strong>«Логистика түрі»</strong> блогы (жеткізу түрлері мен салмақ кг / көлем CBM коэффициенттері).</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">2. <code>Kaspi_Accounts</code> — Kaspi Дүкен кабинеттері</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--green">Қолмен</span> Kaspi кабинеттерін қосу параметрлері (дүкен атауы, кіру кілті, қойма, комиссия пайызы, жеткізу құны және белсенділік мәртебесі). Әр баған туралы толығырақ — <a class="inline-link" href="./kaspi-kz.html#block-cabinets">Kaspi Дүкен</a> бөлімінде.</li>
+                        </ul>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">3. <code>Kaspi_Templates</code> — жүктелген Kaspi шаблондары</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <ul class="sheet-cols-list">
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Тек қосымша арқылы басқарылады (<strong>Параметрлер → Kaspi шаблондары</strong>) — бұл парақты қолмен өңдеуге болмайды.</li>
+                        </ul>
+                    </div>
+                </details>
+            </div>
+        </section>
+
+        <section id="rules" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Кестемен жұмыс істеудің басты ережесі</h2>
+            </div>
+            <p>Күрделі ережелерді жаттаудың қажеті жоқ — баған тақырыбындағы құлып белгісіне <strong><code>🔒</code></strong> ғана қараңыз:</p>
+            <ul>
+                <li><strong>Құлыпсыз баған</strong> — қолмен еркін өзгертуге болады (мысалы, баға, атауы, санаты, жеткізілім шығындары немесе қызметкер PIN-коды).</li>
+                <li><strong>Құлыпты <code>🔒</code> баған</strong> — тиіспеу керек. Байқаусызда бірдеңе жазып қойсаңыз да, кесте деректерді өзі қорғап, бұрынғы мәнін қайтарып қояды.</li>
+            </ul>
+
+            <div class="callout-tip">
+                💡 <strong>Ақылды қайта есептеу өзі орындалады:</strong> <strong>кестеде қолмен түзету жасағанда барлық байланысты ұяшықтарда бірден автоматты түрде қайта есептеу жүргізіледі</strong> — мысалы, тауарлардың өзіндік құны, партия қорытындысы және қалдықтар өзі жаңарады.
+            </div>
+
+            <p>Google Кестеде түзету жасаған соң кассаның жоғарғы панеліндегі жаңарту белгішесін (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) басыңыз — немесе шамамен бір минут күтіңіз, өзгерістер экранда өзі пайда болады.</p>
+        </section>
+
+        <section id="backups" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>Резервтік көшірмелер, тазалау және қалпына келтіру</h2>
+            </div>
+            <p><strong>Параметрлер → Дерекқор</strong> терезесінің төменгі бөлігінде <strong>«Жедел әрекеттер»</strong> блогы бар — ол деректерді ретке келтіруге немесе байқаусызда өшірілген ақпаратты қайтаруға көмектеседі.</p>
+
+            <h3>Базаны тазалау және жылдам кері қайтару</h3>
+            <p><strong>Қарапайым мысал:</strong> кассаны орнатқаннан кейін алдымен сынақ ретінде жаттығып көрдіңіз — бірнеше тест сатылымын жасап, сынақ тауарларын қосып, есептерді тексердіңіз. Ал нақты сауданы бастамас бұрын барлық сынақ жазбаларын өшіріп, таза парақтан бастағыңыз келеді.</p>
+            <ul>
+                <li><strong>«Дерекқорды тазалау»</strong> түймесін басып, нұсқаны таңдаңыз: тек чектерді (операцияларды) өшіру немесе толық тазалау (чектер, жүкқұжаттар және тауарлар).</li>
+                <li>Тазалау алдында жүйе ағымдағы деректердің <strong>лездік көшірмесін</strong> жасайды. Егер ойыңыздан айнысаңыз немесе артық дерек өшіріп алсаңыз — бірден <strong>«Тазаланғанды қайтару»</strong> түймесін басыңыз, бәрі орнына келеді.</li>
+            </ul>
+
+            <h3>Бэкаптан (түнгі көшірмеден) қалпына келтіру</h3>
+            <p>Егер кестеден қажетті жолдарды байқаусызда өшіріп алсаңыз, <strong>«Бэкаптан қалпына келтіру»</strong> түймесін басып, <strong>ең соңғы</strong> түнгі резервтік көшірмені таңдаңыз. Жүйе жоғалған жазбаларды <strong>жаңа сатылымдарды өшірмей</strong> және қайталану жасамай ұқыпты қайтарады.</p>
+
+            <div class="callout-warn">
+                <div class="callout-warn-title">🆘 Бүкіл кестені төтенше қалпына келтіру</div>
+                <p>Егер негізгі <strong><code>Trade Control</code></strong> кестесі Google Дискіден байқаусызда өшіріліп қалса немесе қатты бүлінсе, оны компьютерден толық қайта қалпына келтіруге болады:</p>
+                <ol>
+                    <li><strong><code>POS Config</code></strong> кестесін ашыңыз.</li>
+                    <li>Жоғарғы мәзірден <strong><code>🆘 Аварийная панель</code></strong> → <strong><code>Восстановить кассу</code></strong> тармағын басыңыз. Жүйе ең соңғы көшірмеден жаңа жұмыс кестесін жасап, оны кассаға өзі байлайды.</li>
+                    <li>Қалпына келтіргеннен кейін мұрағаттауды қайта қосу <strong>міндетті</strong>: қалпына келтірілген <strong><code>Trade Control</code></strong> кестесін ашып, жоғарғы мәзірден <strong><code>⚙️ Касса</code> → <code>🛡️ Активировать архивацию</code></strong> тармағын басыңыз (<a class="inline-link" href="#activate">толық нұсқаулық — 2-қадамда</a>).</li>
+                </ol>
+            </div>
+        </section>
+
+        <section id="faq" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">6</span>
+                <h2>Жиі қойылатын сұрақтар</h2>
+            </div>
+
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Жаңа сатушыны қалай қосуға немесе PIN-кодты қалай ауыстыруға болады?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <strong>Параметрлер → Дерекқор → «Кесте: Параметрлер (Config)»</strong> бөлімін ашып, <strong><code>System</code></strong> парағындағы <strong>«Қызметкерлер»</strong> блогына өтіңіз. Жаңа қызметкерді (аты, рөлі — сатушы не менеджер — және 4 таңбалы PIN-код) қосыңыз немесе бар қызметкердің PIN-кодын өзгертіңіз. Одан кейін кассаны (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) түймесімен жаңартыңыз — жаңа PIN бірден жұмыс істейді.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Неге кестедегі ұяшықты өзгерттім, бірақ ол өзінен-өзі бұрынғы күйіне қайтып кетті?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Демек, бұл баған құлыппен <strong><code>🔒</code></strong> қорғалған — оны жүйе автоматты түрде есептейді (мысалы, қалдық, өзіндік құн немесе сатылым қорытындысы). Қорғаныс кездейсоқ енгізу есептерді бұзбауы үшін арнайы іске қосылады. Қолмен тек құлыпсыз бағандарды ғана өңдеуге болады.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Көп тауардың бағасын бірден қалай жылдам өзгертуге болады?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Үлкен тізімдегі тауарларға әртүрлі баға қою қажет болса — <strong><code>Trade Control</code> → <code>Items</code> парағын</strong> ашып, <strong>«Сату бағасы»</strong> бағанын түзетіңіз де, кассада жаңарту (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) түймесін басыңыз.<br><br>
+                        Ал бүкіл бір санаттың (немесе бүкіл дүкеннің) бағасын пайызбен не тұрақты сомамен жылдам көтеру үшін мұны кассада санат атауын ұзақ басу арқылы жасаған әлдеқайда тез (<strong>тек менеджерлерге қолжетімді</strong>) — толығырақ <a class="inline-link" href="./pos-kz.html#block-categories">Кассаның негізгі экраны → Санаттарды басқару</a> бөлімінде.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Google Дискідегі фото, жүкқұжат немесе бэкап бумасын байқаусызда өшіріп алсам не істеу керек?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Алдымен <strong>Google Дискінің Себетін (Корзина)</strong> тексеріңіз — егер бума әлі сонда тұрса, «Қалпына келтіру» батырмасын басыңыз, ішіндегі барлық файлдар жоғалмай оралады.<br><br>
+                        Егер бума біржолата өшірілген болса (себет тазаланса), кассада <strong>Параметрлер → Дерекқор</strong> бөлімін ашып, қажетті буманың түймесін басыңыз — жүйе оны өзі қайтадан жасап береді.
+                    </div>
+                </details>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

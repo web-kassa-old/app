@@ -920,6 +920,54 @@ code,
     color: var(--badge-gray-text);
 }
 
+.status-badge--yellow {
+    background-color: var(--accent-yellow-bg-badge);
+    border: 1px solid var(--accent-yellow-border-strong);
+    color: var(--accent-yellow);
+}
+
+.badge-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background-color: var(--bg-subcard);
+    border: 1px solid var(--border-card);
+    max-width: 100%;
+    min-width: 0;
+}
+
+.badge-legend-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 14.5px;
+    line-height: 1.45;
+    min-width: 0;
+}
+
+.sheet-cols-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.sheet-cols-list li {
+    margin: 0;
+    line-height: 1.5;
+}
+
+.sheet-cols-list .status-badge {
+    margin-right: 6px;
+    vertical-align: 1px;
+}
+
 /* Таблицы (единый стиль для обеих тем) */
 .table-wrap {
     display: block;
