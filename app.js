@@ -9687,14 +9687,21 @@ window.openContextHelp = function (sectionKey) {
     dict.help_back_to_pos || fallbackDict.help_back_to_pos || "";
   const closeLabel = dict.help_close || fallbackDict.help_close || "";
 
+  const fallbackSections = {
+    income: { ru: "income-ru.html", kz: "income-kz.html" },
+    kaspi: { ru: "kaspi-ru.html", kz: "kaspi-kz.html" },
+    reports: { ru: "reports-ru.html", kz: "reports-kz.html" },
+  };
   const sectionEntry =
     typeof HELP_LINKS !== "undefined" &&
     HELP_LINKS &&
     typeof HELP_LINKS[key] === "object" &&
     HELP_LINKS[key] !== null
       ? HELP_LINKS[key]
-      : null;
-  const fileSlug = sectionEntry ? sectionEntry[lang] || sectionEntry.ru || "" : "";
+      : fallbackSections[key] || null;
+  const fileSlug = sectionEntry
+    ? String(sectionEntry[lang] || sectionEntry.ru || "").trim()
+    : "";
   const baseUrl =
     typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
       ? String(HELP_BASE_URL)
@@ -9703,8 +9710,23 @@ window.openContextHelp = function (sectionKey) {
     typeof APP_VERSION !== "undefined" && APP_VERSION
       ? String(APP_VERSION)
       : "";
-  const rawGuideUrl = fileSlug
-    ? baseUrl + fileSlug + (appVer ? "?v=" + encodeURIComponent(appVer) : "")
+  const isFullOrPrefixedUrl =
+    /^https?:\/\//i.test(fileSlug) ||
+    fileSlug.startsWith("/") ||
+    fileSlug.startsWith("./") ||
+    fileSlug.startsWith("../");
+  const resolvedGuidePath = fileSlug
+    ? isFullOrPrefixedUrl
+      ? fileSlug
+      : baseUrl + fileSlug
+    : "";
+  const rawGuideUrl = resolvedGuidePath
+    ? resolvedGuidePath +
+      (appVer && !/[?&]v=/.test(resolvedGuidePath)
+        ? (resolvedGuidePath.indexOf("?") === -1 ? "?" : "&") +
+          "v=" +
+          encodeURIComponent(appVer)
+        : "")
     : "";
   const fullGuideUrl = rawGuideUrl
     ? window.appendHelpThemeParam(rawGuideUrl)

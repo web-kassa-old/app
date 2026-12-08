@@ -653,45 +653,30 @@
         flex-direction: column;
       "
     >
-      <div
-        style="
-          padding: 12px 15px;
-          text-align: center;
-          border-bottom: 1px solid var(--border-main);
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        "
-      >
-        <h2
-          id="rep-header-title"
-          style="
-            margin: 0;
-            font-size: 14px;
-            color: var(--text-main);
-            letter-spacing: 1px;
-            text-transform: uppercase;
-          "
-        >
+      <div class="report-modal-header">
+        <div class="report-modal-header-spacer" aria-hidden="true"></div>
+        <h2 id="rep-header-title" class="report-modal-title">
           ОТЧЕТ ЗА ПЕРИОД
         </h2>
 
-        <div
-          onclick="closeReport()"
-          style="
-            position: absolute;
-            right: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 18px;
-            color: var(--text-muted);
-            cursor: pointer;
-            padding: 5px;
-            line-height: 1;
-          "
-        >
-          ✕
+        <div class="report-modal-header-actions">
+          <button
+            type="button"
+            id="reportHelpBtn"
+            class="ctx-help-trigger report-modal-help-btn"
+            onclick="openContextHelp('reports')"
+            aria-label="?"
+          >
+            ?
+          </button>
+          <button
+            type="button"
+            class="report-modal-close-btn"
+            onclick="closeReport()"
+            aria-label="Close"
+          >
+            ✕
+          </button>
         </div>
       </div>
 
