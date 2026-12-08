@@ -9901,12 +9901,16 @@ function buildHelpViewerUrl(fileName) {
     : targetUrl;
 }
 
-function sendHelpRestoreScroll(iframe, scrollY) {
+function sendHelpRestoreScroll(iframe, scrollY, samePage = false) {
   if (!iframe || !iframe.contentWindow) return;
   const y = Math.max(0, Math.round(Number(scrollY) || 0));
   try {
     iframe.contentWindow.postMessage(
-      { type: "tc-help-restore-scroll", scrollY: y },
+      {
+        type: "tc-help-restore-scroll",
+        scrollY: y,
+        samePage: Boolean(samePage),
+      },
       "*",
     );
   } catch (e) {}
@@ -9962,7 +9966,7 @@ function goHelpBack() {
     return;
   }
 
-  helpHistoryStack.pop();
+  const poppedEntry = helpHistoryStack.pop();
   const prevEntry = helpHistoryStack[helpHistoryStack.length - 1];
   const activeLang =
     (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
@@ -9972,14 +9976,28 @@ function goHelpBack() {
   const localizedFile = applyLangToHelpFile(prevEntry.file, activeLang);
   prevEntry.file = localizedFile;
 
-  isHelpGoingBack = true;
-  pendingHelpRestoreScrollY = Math.max(
+  const targetScrollY = Math.max(
     0,
     Math.round(Number(prevEntry.scrollY) || 0),
   );
+  const iframe = document.querySelector("#context-help-viewer iframe");
+
+  if (
+    iframe &&
+    poppedEntry &&
+    String(poppedEntry.file || "").toLowerCase() === localizedFile.toLowerCase()
+  ) {
+    isHelpGoingBack = false;
+    pendingHelpRestoreScrollY = null;
+    sendHelpRestoreScroll(iframe, targetScrollY, true);
+    updateHelpViewerBackBtn();
+    return;
+  }
+
+  isHelpGoingBack = true;
+  pendingHelpRestoreScrollY = targetScrollY;
   updateHelpViewerBackBtn();
 
-  const iframe = document.querySelector("#context-help-viewer iframe");
   if (iframe) {
     iframe.src = buildHelpViewerUrl(localizedFile);
   } else {
@@ -10098,7 +10116,8 @@ if (!window._tcHelpLangListenerBound) {
     if (
       msgType !== "tc-help-lang" &&
       msgType !== "tc-help-nav" &&
-      msgType !== "tc-help-leave"
+      msgType !== "tc-help-leave" &&
+      msgType !== "tc-help-anchor"
     ) {
       return;
     }
@@ -10110,6 +10129,34 @@ if (!window._tcHelpLangListenerBound) {
         event.source === viewerFrame.contentWindow,
     );
     if (!isFromHelpFrame && event.origin !== window.location.origin) return;
+
+    if (msgType === "tc-help-anchor") {
+      const anchorFile = extractHelpFileName(event.data.file);
+      const fromY = Math.max(0, Math.round(Number(event.data.fromScrollY) || 0));
+      if (helpHistoryStack.length === 0) {
+        if (!anchorFile) return;
+        helpHistoryStack.push({ file: anchorFile, scrollY: fromY });
+      } else {
+        const topEntry = helpHistoryStack[helpHistoryStack.length - 1];
+        if (
+          !anchorFile ||
+          getHelpArticleBase(topEntry.file) === getHelpArticleBase(anchorFile)
+        ) {
+          topEntry.scrollY = fromY;
+          if (anchorFile) topEntry.file = anchorFile;
+        } else {
+          helpHistoryStack.push({ file: anchorFile, scrollY: fromY });
+        }
+      }
+      const currentTop = helpHistoryStack[helpHistoryStack.length - 1];
+      helpHistoryStack.push({
+        file: currentTop.file,
+        scrollY: 0,
+        isAnchor: true,
+      });
+      updateHelpViewerBackBtn();
+      return;
+    }
 
     if (msgType === "tc-help-leave") {
       if (isHelpGoingBack || helpHistoryStack.length === 0) return;
