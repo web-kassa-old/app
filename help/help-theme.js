@@ -132,7 +132,16 @@
     }
 
     var pendingRestoreScrollY = null;
+    var pendingRestoreDetails = null;
     var userInteractedScroll = false;
+    var pageLoaded = document.readyState === "complete";
+    var fontsReady = !(
+        document.fonts &&
+        document.fonts.ready &&
+        typeof document.fonts.ready.then === "function"
+    );
+    var leaveSentOnClick = false;
+    var leaveClickResetTimer = null;
 
     function getCurrentScrollY() {
         var y =
@@ -142,6 +151,41 @@
                   ? window.pageYOffset
                   : (document.documentElement && document.documentElement.scrollTop) || 0;
         return Math.max(0, Math.round(Number(y) || 0));
+    }
+
+    function collectOpenDetails() {
+        var result = [];
+        if (!document || typeof document.querySelectorAll !== "function") return result;
+        var list = document.querySelectorAll("details");
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].open) {
+                result.push(i);
+            }
+        }
+        return result;
+    }
+
+    function normalizeOpenDetails(raw) {
+        if (!Array.isArray(raw)) return null;
+        var out = [];
+        for (var i = 0; i < raw.length; i++) {
+            var idx = Number(raw[i]);
+            if (isFinite(idx) && idx >= 0 && Math.floor(idx) === idx) {
+                if (out.indexOf(idx) === -1) out.push(idx);
+            }
+        }
+        return out;
+    }
+
+    function restoreOpenDetails(indices) {
+        var normalized = normalizeOpenDetails(indices);
+        if (!normalized || !document || typeof document.querySelectorAll !== "function") return;
+        var list = document.querySelectorAll("details");
+        for (var i = 0; i < list.length; i++) {
+            if (list[i]) {
+                list[i].open = normalized.indexOf(i) !== -1;
+            }
+        }
     }
 
     function applyInstantScroll(y) {
@@ -161,18 +205,58 @@
         }
     }
 
-    function restoreScrollPosition(y) {
+    function scheduleScrollCorrection(targetY, respectUserScroll) {
+        applyInstantScroll(targetY);
+        if (typeof window.requestAnimationFrame === "function") {
+            window.requestAnimationFrame(function () {
+                if (respectUserScroll && (userInteractedScroll || pendingRestoreScrollY === null)) {
+                    return;
+                }
+                applyInstantScroll(respectUserScroll ? pendingRestoreScrollY : targetY);
+                window.requestAnimationFrame(function () {
+                    if (respectUserScroll && (userInteractedScroll || pendingRestoreScrollY === null)) {
+                        return;
+                    }
+                    applyInstantScroll(respectUserScroll ? pendingRestoreScrollY : targetY);
+                });
+            });
+        }
+    }
+
+    function maybeFinishPendingRestore() {
+        if (pageLoaded && fontsReady) {
+            pendingRestoreScrollY = null;
+            pendingRestoreDetails = null;
+        }
+    }
+
+    function applyPendingRestore() {
+        if (userInteractedScroll || pendingRestoreScrollY === null) return;
+        if (!document.body) return;
+        if (pendingRestoreDetails !== null) {
+            restoreOpenDetails(pendingRestoreDetails);
+        }
+        scheduleScrollCorrection(pendingRestoreScrollY, true);
+    }
+
+    function restoreScrollPosition(y, openDetails) {
         if (userInteractedScroll) return;
         var targetY = Math.max(0, Math.round(Number(y) || 0));
         pendingRestoreScrollY = targetY;
+        var normalizedDetails = normalizeOpenDetails(openDetails);
+        if (normalizedDetails !== null) {
+            pendingRestoreDetails = normalizedDetails;
+        }
         if (document.body) {
-            applyInstantScroll(targetY);
-            if (typeof window.requestAnimationFrame === "function") {
-                window.requestAnimationFrame(function () {
-                    if (!userInteractedScroll && pendingRestoreScrollY !== null) {
-                        applyInstantScroll(pendingRestoreScrollY);
-                    }
-                });
+            applyPendingRestore();
+            if (pageLoaded && fontsReady) {
+                if (typeof window.requestAnimationFrame === "function") {
+                    window.requestAnimationFrame(function () {
+                        window.requestAnimationFrame(maybeFinishPendingRestore);
+                    });
+                } else {
+                    maybeFinishPendingRestore();
+                }
             }
         }
     }
@@ -207,7 +291,12 @@
         if (!pageFile) return;
         try {
             window.parent.postMessage(
-                { type: "tc-help-leave", file: pageFile, scrollY: getCurrentScrollY() },
+                {
+                    type: "tc-help-leave",
+                    file: pageFile,
+                    scrollY: getCurrentScrollY(),
+                    openDetails: collectOpenDetails()
+                },
                 "*"
             );
         } catch (e) {}
@@ -238,6 +327,7 @@
                     type: "tc-help-anchor",
                     file: pageFile,
                     fromScrollY: getCurrentScrollY(),
+                    openDetails: collectOpenDetails(),
                     hash: hash || ""
                 },
                 "*"
@@ -268,6 +358,8 @@
             if (isFinite(scrollY) && scrollY >= 0) {
                 if (e.data.samePage) {
                     pendingRestoreScrollY = null;
+                    pendingRestoreDetails = null;
+                    restoreOpenDetails(e.data.openDetails);
                     try {
                         if (
                             window.location.hash &&
@@ -281,9 +373,9 @@
                             );
                         }
                     } catch (err) {}
-                    applyInstantScroll(scrollY);
+                    scheduleScrollCorrection(scrollY, false);
                 } else {
-                    restoreScrollPosition(scrollY);
+                    restoreScrollPosition(scrollY, e.data.openDetails);
                 }
             }
         }
@@ -296,9 +388,7 @@
     function onReady() {
         applyTheme(activeTheme);
         syncInternalLinks(activeTheme);
-        if (!userInteractedScroll && pendingRestoreScrollY !== null) {
-            restoreScrollPosition(pendingRestoreScrollY);
-        }
+        applyPendingRestore();
     }
 
     if (document.readyState === "loading") {
@@ -308,15 +398,43 @@
     }
 
     window.addEventListener("load", function () {
+        pageLoaded = true;
         if (!userInteractedScroll && pendingRestoreScrollY !== null) {
-            applyInstantScroll(pendingRestoreScrollY);
-            pendingRestoreScrollY = null;
+            applyPendingRestore();
+            if (fontsReady) {
+                if (typeof window.requestAnimationFrame === "function") {
+                    window.requestAnimationFrame(function () {
+                        window.requestAnimationFrame(maybeFinishPendingRestore);
+                    });
+                } else {
+                    maybeFinishPendingRestore();
+                }
+            }
         }
     });
+
+    if (!fontsReady && document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+            fontsReady = true;
+            if (!userInteractedScroll && pendingRestoreScrollY !== null) {
+                applyPendingRestore();
+                if (pageLoaded) {
+                    if (typeof window.requestAnimationFrame === "function") {
+                        window.requestAnimationFrame(function () {
+                            window.requestAnimationFrame(maybeFinishPendingRestore);
+                        });
+                    } else {
+                        maybeFinishPendingRestore();
+                    }
+                }
+            }
+        });
+    }
 
     function markUserScroll() {
         userInteractedScroll = true;
         pendingRestoreScrollY = null;
+        pendingRestoreDetails = null;
     }
     window.addEventListener("touchstart", markUserScroll, { passive: true, once: true });
     window.addEventListener("wheel", markUserScroll, { passive: true, once: true });
@@ -338,12 +456,23 @@
                 return;
             }
             if (isInternalHelpLink(a)) {
+                leaveSentOnClick = true;
+                if (leaveClickResetTimer) {
+                    clearTimeout(leaveClickResetTimer);
+                }
+                leaveClickResetTimer = setTimeout(function () {
+                    leaveSentOnClick = false;
+                }, 1500);
                 notifyParentLeave();
             }
         },
         true
     );
-    window.addEventListener("pagehide", notifyParentLeave);
+    window.addEventListener("pagehide", function () {
+        if (!leaveSentOnClick) {
+            notifyParentLeave();
+        }
+    });
 
     // 4. Живая синхронизация, если тема изменилась в основном приложении
     window.addEventListener("storage", function (e) {
