@@ -9889,15 +9889,53 @@ function sendHelpRestoreScroll(iframe, scrollY) {
   } catch (e) {}
 }
 
+function isHelpViewerRootIndex() {
+  return (
+    helpHistoryStack.length > 0 && isHelpIndexFile(helpHistoryStack[0].file)
+  );
+}
+
+function closeContextHelpViewer() {
+  const viewer = document.getElementById("context-help-viewer");
+  if (viewer) viewer.remove();
+  const helpModal = document.getElementById("context-help-modal");
+  if (helpModal) helpModal.remove();
+  helpHistoryStack = [];
+  isHelpGoingBack = false;
+  pendingHelpRestoreScrollY = null;
+  if (window._ctxHelpViewerEscHandler) {
+    document.removeEventListener("keydown", window._ctxHelpViewerEscHandler);
+    window._ctxHelpViewerEscHandler = null;
+  }
+  if (window._ctxHelpEscHandler) {
+    document.removeEventListener("keydown", window._ctxHelpEscHandler);
+    window._ctxHelpEscHandler = null;
+  }
+}
+window.closeContextHelpViewer = closeContextHelpViewer;
+
 function updateHelpViewerBackBtn() {
   const backBtn = document.getElementById("help-viewer-back-btn");
   if (!backBtn) return;
-  backBtn.hidden = helpHistoryStack.length <= 1;
+  if (helpHistoryStack.length === 0) {
+    backBtn.hidden = true;
+    return;
+  }
+  backBtn.hidden = isHelpViewerRootIndex() && helpHistoryStack.length <= 1;
 }
 
 function goHelpBack() {
-  if (helpHistoryStack.length <= 1) {
+  if (helpHistoryStack.length === 0) {
     updateHelpViewerBackBtn();
+    return;
+  }
+
+  if (helpHistoryStack.length === 1) {
+    if (isHelpViewerRootIndex()) {
+      updateHelpViewerBackBtn();
+      return;
+    }
+    closeContextHelpViewer();
     return;
   }
 
@@ -9946,19 +9984,9 @@ window.openContextHelpViewer = function (url, backLabel) {
   const langKey = activeLang === "kz" ? "kz" : "ru";
 
   const initialFile = extractHelpFileName(url);
-  const initialLang = detectHelpFileLang(initialFile, langKey);
   helpViewerBaseUrl = extractHelpBaseUrl(url);
 
-  if (!initialFile) {
-    helpHistoryStack = [];
-  } else if (isHelpIndexFile(initialFile)) {
-    helpHistoryStack = [{ file: initialFile, scrollY: 0 }];
-  } else {
-    helpHistoryStack = [
-      { file: getHelpIndexFile(initialLang), scrollY: 0 },
-      { file: initialFile, scrollY: 0 },
-    ];
-  }
+  helpHistoryStack = initialFile ? [{ file: initialFile, scrollY: 0 }] : [];
   isHelpGoingBack = false;
   pendingHelpRestoreScrollY = null;
 
@@ -9982,19 +10010,8 @@ window.openContextHelpViewer = function (url, backLabel) {
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-modal", "true");
 
-  const closeViewer = () => {
-    viewer.remove();
-    helpHistoryStack = [];
-    isHelpGoingBack = false;
-    pendingHelpRestoreScrollY = null;
-    if (window._ctxHelpViewerEscHandler) {
-      document.removeEventListener("keydown", window._ctxHelpViewerEscHandler);
-      window._ctxHelpViewerEscHandler = null;
-    }
-  };
-
   window._ctxHelpViewerEscHandler = (e) => {
-    if (e.key === "Escape") closeViewer();
+    if (e.key === "Escape") closeContextHelpViewer();
   };
   document.addEventListener("keydown", window._ctxHelpViewerEscHandler);
 
@@ -10007,7 +10024,9 @@ window.openContextHelpViewer = function (url, backLabel) {
   backBtn.className = "ctx-help-viewer-back";
   backBtn.setAttribute("data-i18n", "help_back_to_pos");
   backBtn.textContent = resolvedBackLabel;
-  backBtn.hidden = helpHistoryStack.length <= 1;
+  backBtn.hidden =
+    helpHistoryStack.length === 0 ||
+    (isHelpViewerRootIndex() && helpHistoryStack.length <= 1);
   backBtn.addEventListener("click", goHelpBack);
   header.appendChild(backBtn);
 
@@ -10017,7 +10036,7 @@ window.openContextHelpViewer = function (url, backLabel) {
   closeBtn.className = "ctx-help-viewer-close";
   closeBtn.setAttribute("data-i18n", "help_viewer_close");
   closeBtn.textContent = resolvedCloseLabel;
-  closeBtn.addEventListener("click", closeViewer);
+  closeBtn.addEventListener("click", closeContextHelpViewer);
   header.appendChild(closeBtn);
 
   const frameWrap = document.createElement("div");
@@ -10097,7 +10116,22 @@ if (!window._tcHelpLangListenerBound) {
       }
 
       if (isHelpIndexFile(incomingFile)) {
-        helpHistoryStack = [{ file: incomingFile, scrollY: 0 }];
+        if (
+          helpHistoryStack.length === 0 ||
+          isHelpIndexFile(helpHistoryStack[0].file)
+        ) {
+          helpHistoryStack = [{ file: incomingFile, scrollY: 0 }];
+        } else {
+          const lastEntry = helpHistoryStack[helpHistoryStack.length - 1];
+          if (lastEntry.file.toLowerCase() !== incomingFile.toLowerCase()) {
+            if (isHelpIndexFile(lastEntry.file)) {
+              lastEntry.file = incomingFile;
+              lastEntry.scrollY = 0;
+            } else {
+              helpHistoryStack.push({ file: incomingFile, scrollY: 0 });
+            }
+          }
+        }
       } else if (helpHistoryStack.length === 0) {
         helpHistoryStack.push({ file: incomingFile, scrollY: 0 });
       } else {
