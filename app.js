@@ -9691,6 +9691,7 @@ window.openContextHelp = function (sectionKey) {
     income: { ru: "income-ru.html", kz: "income-kz.html" },
     kaspi: { ru: "kaspi-ru.html", kz: "kaspi-kz.html" },
     reports: { ru: "reports-ru.html", kz: "reports-kz.html" },
+    database: { ru: "database-ru.html", kz: "database-kz.html" },
   };
   const sectionEntry =
     typeof HELP_LINKS !== "undefined" &&

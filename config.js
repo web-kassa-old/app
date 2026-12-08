@@ -29,6 +29,10 @@ const HELP_LINKS = {
     ru: HELP_BASE_URL + "reports-ru.html",
     kz: HELP_BASE_URL + "reports-kz.html",
   },
+  database: {
+    ru: HELP_BASE_URL + "database-ru.html",
+    kz: HELP_BASE_URL + "database-kz.html",
+  },
 };
 
 // Динамически берем ключ из памяти телефона (он сохраняется туда после логина через Google)

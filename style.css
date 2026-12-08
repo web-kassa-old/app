@@ -5511,3 +5511,202 @@ body.light-theme .custom-prompt-btn--ok:hover {
 .swal2-container {
     z-index: 200000 !important;
 }
+
+/* =========================================
+   МОДАЛКА БАЗЫ ДАННЫХ (#drive-base-modal) — КОМПАКТНАЯ ДЛЯ СМАРТФОНОВ
+   ========================================= */
+#drive-base-modal {
+    padding: 12px 14px;
+}
+
+#drive-base-modal .drive-modal-box {
+    position: relative;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-focus);
+    padding: 14px 14px 16px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+    border-radius: 14px;
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+body.light-theme #drive-base-modal .drive-modal-box {
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+}
+
+.drive-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    min-width: 0;
+}
+
+.drive-modal-header-spacer {
+    width: 66px;
+    flex-shrink: 0;
+}
+
+.drive-modal-title {
+    margin: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    text-align: center;
+    font-weight: bold;
+    color: var(--text-main);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.drive-modal-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.drive-modal-help-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+}
+
+.drive-modal-close-btn {
+    width: 30px;
+    height: 30px;
+    background: var(--bg-danger-dim);
+    border: 1px solid var(--accent-red);
+    border-radius: 6px;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--accent-red);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.drive-modal-close-btn:active {
+    background: var(--accent-red);
+    color: #ffffff;
+}
+
+.drive-btn {
+    background: var(--bg-card);
+    color: var(--text-main);
+    margin-bottom: 7px;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 12.5px;
+    line-height: 1.2;
+    text-transform: uppercase;
+    border: 1px solid var(--border-light);
+    border-left-width: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 10px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    box-sizing: border-box;
+    transition: background-color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.drive-btn:active {
+    background: var(--bg-hover);
+}
+
+body.light-theme #drive-base-modal .drive-btn {
+    background: var(--bg-panel);
+}
+
+body.light-theme #drive-base-modal .drive-btn:active {
+    background: var(--bg-hover);
+}
+
+.drive-btn-icon {
+    font-size: 17px;
+    width: 22px;
+    text-align: center;
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+.drive-btn-label {
+    flex: 1;
+    min-width: 0;
+}
+
+.drive-btn--gap {
+    margin-bottom: 13px;
+}
+
+.drive-btn--file {
+    border-left-color: #4285f4;
+}
+
+.drive-btn--folder {
+    border-left-color: #9aa0a6;
+}
+
+.drive-btn--secret {
+    border-left-color: #9c27b0;
+    margin-bottom: 12px;
+}
+
+.drive-danger-section {
+    border-top: 1px solid var(--border-light);
+    margin-top: 4px;
+    padding-top: 10px;
+}
+
+.drive-danger-title {
+    font-size: 11.5px;
+    margin-bottom: 8px;
+    text-align: center;
+    font-weight: bold;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+}
+
+.drive-btn--clear {
+    border-left-color: #ea4335;
+}
+
+.drive-btn--restore {
+    border-left-color: #fbbc04;
+}
+
+.drive-btn--backup {
+    border-left-color: #3f51b5;
+    margin-bottom: 0;
+}
+
+@media (max-width: 390px) {
+    .drive-modal-header-spacer {
+        display: none;
+    }
+
+    .drive-modal-title {
+        text-align: left;
+        font-size: 13px;
+        letter-spacing: 0.4px;
+    }
+}
