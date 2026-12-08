@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212">
+    <title>Отчёты и синхронизация — Справка Trade Control</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script src="./help-theme.js"></script>
+    <link rel="stylesheet" href="./help-theme.css">
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Справка (RU)</div>
+                <nav class="lang-switch" aria-label="Выбор языка">
+                    <span class="lang-active" aria-current="page">RU</span>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <a class="lang-link" href="./reports-kz.html">KZ</a>
+                </nav>
+            </div>
+            <h1>📊 Отчёты и синхронизация</h1>
+            <p>Как смотреть итоги продаж и возвратов, быстро сверять кассу в конце смены, обновлять цены и остатки, а также безопасно работать при временном отсутствии интернета.</p>
+            <div class="lead-note">
+                <strong>Разница в доступе к отчётам:</strong><br>
+                • <strong>Продавец (кассир)</strong> видит отчёт <strong>только за текущую смену (сегодняшний день)</strong> и только по своим операциям.<br>
+                • <strong>Менеджер (владелец)</strong> видит <strong>общие итоги по всему магазину</strong> и может выбрать любую дату или период.
+            </div>
+        </header>
+
+        <nav class="toc-card" aria-label="Содержание раздела">
+            <div class="toc-title">Быстрый переход</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#block-open"><span class="toc-num">1</span><span>Как открыть отчёт и выбрать период</span></a></li>
+                <li><a class="toc-link" href="#block-screen"><span class="toc-num">2</span><span>Как устроен экран отчёта</span></a></li>
+                <li><a class="toc-link" href="#block-reconcile"><span class="toc-num">3</span><span>Сверка кассы в конце смены</span></a></li>
+                <li><a class="toc-link" href="#block-sync"><span class="toc-num">4</span><span>Синхронизация (обновление данных)</span></a></li>
+                <li><a class="toc-link" href="#block-offline"><span class="toc-num">5</span><span>Работа без интернета и очередь чеков</span></a></li>
+                <li><a class="toc-link" href="#block-faq"><span class="toc-num">6</span><span>Частые вопросы</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="block-open" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Как открыть отчёт и выбрать период</h2>
+            </div>
+            <p>Чтобы посмотреть подробные итоги, на главном экране кассы нажмите на <strong>иконку настроек</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) в правом верхнем углу и выберите пункт <strong>«Отчёты»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span>).</p>
+
+            <div class="callout-tip">
+                💡 <strong>Быстрая подсказка по смене:</strong> текущие суммы за день по каждому способу оплаты всегда видны прямо на цветных кнопках оплаты внизу главного экрана кассы — для быстрой проверки даже не обязательно заходить в отчёты.
+            </div>
+
+            <h3>Выбор даты и периода</h3>
+            <ul>
+                <li><strong>Для менеджера (владельца):</strong> под заголовком <strong>«Отчёт за период»</strong> находятся два поля дат — <strong>начальная</strong> и <strong>конечная</strong>. Нажмите на поле, чтобы открыть календарь и выбрать нужные числа. Чтобы посмотреть отчёт ровно за один день (например, за вчера), выберите эту дату в обоих полях.</li>
+                <li><strong>Для продавца (кассира):</strong> календарь скрыт — сразу открывается экран <strong>«Отчёт за сегодня»</strong> с операциями текущей смены.</li>
+            </ul>
+        </section>
+
+        <section id="block-screen" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Как устроен экран отчёта</h2>
+            </div>
+            <p>Экран отчёта устроен так, чтобы за пару секунд увидеть и общую картину по магазину, и детали каждой отдельной продажи или возврата.</p>
+
+            <h3>Лента способов оплаты (7 карточек)</h3>
+            <p>В верхней части экрана расположена горизонтальная лента из семи карточек — её можно пролистывать влево и вправо. Нажатие на любую карточку сразу отфильтрует список операций ниже:</p>
+            <ul>
+                <li><strong>«Все»</strong> — общая чистая сумма по всем каналам сразу.</li>
+                <li><strong>«Маркеты»</strong> — заказы с маркетплейсов (Kaspi Магазин). В этой карточке сразу отображается <strong>чистая сумма к выплате</strong> — уже за вычетом комиссии площадки и стоимости доставки.</li>
+                <li><strong>«Наличные»</strong>, <strong>«Kaspi QR»</strong>, <strong>«Терминал»</strong>, <strong>«Рассрочка»</strong> и <strong>«Перевод»</strong> — итоги по каждому способу оплаты в торговой точке.</li>
+            </ul>
+
+            <h3>Переключатели «Продажи / Возвраты» и «Товары / Чеки»</h3>
+            <p>Под лентой карточек расположены два удобных переключателя:</p>
+            <ul>
+                <li><strong>«Продажи» / «Возвраты»</strong> — позволяет отдельно просмотреть все проведённые продажи или все оформленные возвраты (суммы возвратов выделены красным).</li>
+                <li><strong>«Товары» / «Чеки»</strong> — в режиме <strong>«Товары»</strong> одинаковые позиции сгруппированы вместе с общим количеством и суммой; в режиме <strong>«Чеки»</strong> показана хронологическая лента каждой операции с датой и временем.</li>
+            </ul>
+
+            <div class="platform-block">
+                <h3>Подробная расшифровка операции</h3>
+                <p>Отдельной сортировки списка по продавцам в отчёте нет, но <strong>нажатие на любую строку</strong> плавно раскрывает её вниз и показывает полные детали:</p>
+                <ul>
+                    <li><strong>Кто провёл операцию:</strong> имя сотрудника кассы (для продаж в зале) или идентификатор продавца / магазина в Kaspi (для заказов маркетплейса).</li>
+                    <li><strong>Средняя цена:</strong> фактическая средняя цена продажи каждой позиции.</li>
+                    <li><strong>Расшифровка для маркетплейсов:</strong> исходная сумма заказа, удержанная <strong>комиссия маркета</strong>, расходы на <strong>логистику (доставку)</strong> и итоговая <strong>чистая сумма к выплате</strong>.</li>
+                </ul>
+            </div>
+
+            <h3>Поиск и итоговая строка внизу экрана</h3>
+            <ul>
+                <li><strong>Строка «Поиск…»:</strong> быстро находит нужный товар по названию (в режиме «Товары») или конкретную операцию по дате и времени (в режиме «Чеки»). Очистить поиск можно крестиком справа.</li>
+                <li><strong>Закреплённая итоговая строка внизу:</strong> всегда остаётся на экране при прокрутке и показывает три ключевых показателя по выбранной карточке оплаты — <strong>Продажи</strong> (количество и сумма), <strong>Возвраты</strong> (выделены красным) и <strong>Итого (чистыми)</strong>.</li>
+            </ul>
+        </section>
+
+        <section id="block-reconcile" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Сверка кассы в конце смены</h2>
+            </div>
+            <p>Чтобы спокойно и без расхождений закрыть рабочий день, пройдитесь по простому чек-листу из четырёх шагов:</p>
+            <ol>
+                <li><strong>Откройте отчёт за сегодня:</strong> нажмите <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Отчёты»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span>). Если у вас права менеджера, убедитесь, что в обоих полях дат стоит сегодняшний день.</li>
+                <li><strong>Сверьте «Наличные»:</strong> нажмите на карточку <strong>«Наличные»</strong> и пересчитайте деньги в денежном ящике. Сумма на экране должна совпадать с фактической выручкой (без учёта утреннего размена).</li>
+                <li><strong>Сверьте безналичные оплаты:</strong> по очереди проверьте карточки <strong>«Kaspi QR»</strong>, <strong>«Терминал»</strong>, <strong>«Рассрочка»</strong> и <strong>«Перевод»</strong> — сравните суммы с приложением Kaspi Pay, POS-терминалом банка и поступлениями на карту.</li>
+                <li><strong>Проверьте вкладку «Возвраты»:</strong> переключите тумблер на <strong>«Возвраты»</strong> и убедитесь, что все возвраты за день учтены по правильному способу оплаты (наличные или безнал), а товар вернулся на полку.</li>
+            </ol>
+        </section>
+
+        <section id="block-sync" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Синхронизация (обновление данных)</h2>
+            </div>
+            <p>Касса сама следит за актуальностью цен и остатков в магазине — всё происходит незаметно для работы за прилавком.</p>
+            <ul>
+                <li><strong>Фоновое автообновление:</strong> при входе в кассу и регулярно в течение дня приложение само проверяет, были ли изменения в базе (например, менеджер провёл новую приёмку, поменял цены или прошёл заказ с Kaspi), и тихо подгружает обновлённые данные.</li>
+                <li><strong>Ручное обновление:</strong> если менеджер только что поменял цены или принял поставку, и нужно увидеть изменения прямо сейчас, нажмите кнопку обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в верхней панели главного экрана кассы.</li>
+            </ul>
+            <div class="callout-tip">
+                💡 <strong>Не мешает продажам:</strong> пока значок обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) крутится, данные загружаются в фоновом режиме — касса не блокируется, вы можете спокойно продолжать обслуживать покупателей.
+            </div>
+        </section>
+
+        <section id="block-offline" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>Работа без интернета и очередь чеков</h2>
+            </div>
+            <p>Если в магазине временно пропал Wi-Fi или мобильная связь, касса не останавливает работу — весь каталог товаров и цены уже сохранены в памяти устройства.</p>
+            <ul>
+                <li><strong>Оформление чеков без сети:</strong> пробивайте продажи и возвраты как обычно. Остатки на экране уменьшатся сразу, а каждый чек бережно сохранится во внутреннюю очередь на устройстве.</li>
+                <li><strong>Счётчик очереди:</strong> как только в очереди появляются неотправленные чеки, значок настроек (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) подсвечивается красным и рядом появляется <strong>счётчик с количеством чеков</strong>, ожидающих отправки.</li>
+                <li><strong>Отображение в отчёте:</strong> все чеки, пробитые без интернета, <strong>сразу видны в «Отчёте за сегодня»</strong> (рядом со временем такого чека стоит значок ожидания <code>⏳</code>), поэтому суммы смены всегда сходятся.</li>
+                <li><strong>Автоматическая отправка:</strong> как только интернет вернётся, касса сама отправит накопленные чеки в базу, а красный счётчик исчезнет. При желании отправку можно запустить и вручную — в <strong>Настройках</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Отправить чеки»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📡</span>).</li>
+            </ul>
+
+            <div class="callout-danger">
+                <div class="callout-danger-title">🚨 Важно: пока горит счётчик неотправленных чеков</div>
+                <p>Пока на экране отображается красный счётчик очереди, эти чеки хранятся только на вашем устройстве и ещё не дошли до общей базы. В это время <strong>не очищайте историю и данные браузера, не сбрасывайте кассу (удержанием «C» или кнопкой «Обновить кэш»), не удаляйте приложение с экрана телефона и не перезагружайте устройство</strong> — сначала подключите интернет и дождитесь, пока счётчик полностью исчезнет.</p>
+            </div>
+        </section>
+
+        <section id="block-faq" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">6</span>
+                <h2>Частые вопросы</h2>
+            </div>
+
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Почему сумма в карточке «Маркеты» меньше цены продажи на Kaspi?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Карточка <strong>«Маркеты»</strong> специально показывает <strong>чистую сумму к выплате</strong> — то есть деньги, которые фактически придут на ваш счёт после вычета комиссии маркетплейса и стоимости доставки. Чтобы увидеть исходную цену, комиссию и логистику по отдельности, просто нажмите на нужную строку в списке.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Как узнать, какой именно сотрудник провёл продажу?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Нажмите на любую строку в отчёте (и в режиме <strong>«Товары»</strong>, и в режиме <strong>«Чеки»</strong>) — строка раскроется вниз и покажет, кто оформил операцию: имя сотрудника кассы (для продаж в торговой точке) или идентификатор магазина в Kaspi (для заказов с маркетплейса). В режиме <strong>«Чеки»</strong> имя сотрудника видно сразу под датой и временем.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Почему продавец не может выбрать вчерашний день или другой период?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Таковы правила разграничения прав доступа: под PIN-кодом <strong>продавца (кассира)</strong> доступен только отчёт за сегодняшнюю смену и только по своим чекам. Просматривать отчёты за прошлые дни, выбирать произвольный период и видеть сводку по всему магазину может только <strong>менеджер (владелец)</strong>.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Попадёт ли чек, пробитый без интернета, в отчёт за сегодня?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Да, попадёт сразу же. Даже если интернета ещё нет, касса автоматически добавляет чеки из локальной очереди в <strong>«Отчёт за сегодня»</strong> (с пометкой <code>⏳</code>) и учитывает их во всех итоговых суммах. После подключения сети они без дублей сохранятся в общей базе.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Что делать, если менеджер только что поменял цены или принял товар, а на кассе ещё старые цифры?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Нажмите на кнопку обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в верхней панели главного экрана кассы. Через пару секунд актуальные цены, новые товары и обновлённые остатки появятся на экране — при этом вы можете не прерывать работу с покупателями.
+                    </div>
+                </details>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

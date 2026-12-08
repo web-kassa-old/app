@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212">
+    <title>Есептер және синхрондау — Trade Control анықтамасы</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script src="./help-theme.js"></script>
+    <link rel="stylesheet" href="./help-theme.css">
+</head>
+<body>
+    <main class="container">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Анықтама (KZ)</div>
+                <nav class="lang-switch" aria-label="Тілді таңдау">
+                    <a class="lang-link" href="./reports-ru.html">RU</a>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <span class="lang-active" aria-current="page">KZ</span>
+                </nav>
+            </div>
+            <h1>📊 Есептер және синхрондау</h1>
+            <p>Сатылым мен қайтарым қорытындыларын қарау, ауысым соңында кассаны жылдам тексеру, бағалар мен қалдықтарды жаңарту және интернет уақытша болмаған кезде қауіпсіз жұмыс істеу нұсқаулығы.</p>
+            <div class="lead-note">
+                <strong>Есептерге қолжетімділік айырмашылығы:</strong><br>
+                • <strong>Сатушы (кассир)</strong> есепті <strong>тек ағымдағы ауысым (бүгінгі күн) бойынша</strong> және тек өз операцияларын көреді.<br>
+                • <strong>Менеджер (иесі)</strong> <strong>бүкіл дүкен бойынша жалпы қорытындыларды</strong> көреді және кез келген күнді немесе кезеңді таңдай алады.
+            </div>
+        </header>
+
+        <nav class="toc-card" aria-label="Бөлім мазмұны">
+            <div class="toc-title">Жылдам өту</div>
+            <ul class="toc-list">
+                <li><a class="toc-link" href="#block-open"><span class="toc-num">1</span><span>Есепті ашу және кезеңді таңдау</span></a></li>
+                <li><a class="toc-link" href="#block-screen"><span class="toc-num">2</span><span>Есеп экраны қалай құрылған</span></a></li>
+                <li><a class="toc-link" href="#block-reconcile"><span class="toc-num">3</span><span>Ауысым соңында кассаны тексеру</span></a></li>
+                <li><a class="toc-link" href="#block-sync"><span class="toc-num">4</span><span>Синхрондау (деректерді жаңарту)</span></a></li>
+                <li><a class="toc-link" href="#block-offline"><span class="toc-num">5</span><span>Интернетсіз жұмыс және чектер кезегі</span></a></li>
+                <li><a class="toc-link" href="#block-faq"><span class="toc-num">6</span><span>Жиі қойылатын сұрақтар</span></a></li>
+            </ul>
+        </nav>
+
+        <section id="block-open" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">1</span>
+                <h2>Есепті ашу және кезеңді таңдау</h2>
+            </div>
+            <p>Толық қорытындыларды көру үшін кассаның негізгі экранындағы жоғарғы оң жақта орналасқан <strong>параметрлер белгішесін</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) басып, <strong>«Есептер»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span>) тармағын таңдаңыз.</p>
+
+            <div class="callout-tip">
+                💡 <strong>Ауысым бойынша жылдам көру:</strong> әр төлем тәсілі бойынша бүгінгі ағымдағы сомалар кассаның негізгі экранының төменгі жағындағы түрлі-түсті төлем түймелерінде бірден көрініп тұрады — жылдам тексеру үшін есепке кірмей-ақ қарауға болады.
+            </div>
+
+            <h3>Күнді және кезеңді таңдау</h3>
+            <ul>
+                <li><strong>Менеджер (иесі) үшін:</strong> <strong>«Кезеңдік есеп»</strong> тақырыбының астында екі күн өрісі бар — <strong>бастапқы</strong> және <strong>соңғы</strong> күн. Өрісті басқанда күнтізбе ашылады, содан қажетті күндерді таңдаңыз. Тек бір күннің есебін (мысалы, кешегі күнді) көру үшін екі өрісте де сол бір күнді таңдаңыз.</li>
+                <li><strong>Сатушы (кассир) үшін:</strong> күнтізбе жасырылған — бірден ағымдағы ауысымның операциялары бар <strong>«Бүгінгі есеп»</strong> экраны ашылады.</li>
+            </ul>
+        </section>
+
+        <section id="block-screen" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">2</span>
+                <h2>Есеп экраны қалай құрылған</h2>
+            </div>
+            <p>Есеп экраны бірнеше секунд ішінде бүкіл дүкен бойынша жалпы жағдайды да, әрбір сатылым не қайтарымның егжей-тегжейін де көруге ыңғайлы етіп жасалған.</p>
+
+            <h3>Төлем тәсілдерінің лентасы (7 карточка)</h3>
+            <p>Экранның жоғарғы бөлігінде жеті карточкадан тұратын көлденең лента орналасқан — оны солға және оңға сырғытуға болады. Кез келген карточканы басқанда төмендегі операциялар тізімі бірден сүзіледі:</p>
+            <ul>
+                <li><strong>«Барлығы»</strong> — барлық арналар бойынша жалпы таза сома.</li>
+                <li><strong>«Маркеттер»</strong> — маркетплейстерден (Kaspi Дүкен) түскен тапсырыстар. Бұл карточкада алаң комиссиясы мен жеткізу құны шегерілгеннен кейінгі <strong>төлеуге жататын таза сома</strong> бірден көрсетіледі.</li>
+                <li><strong>«Қолма-қол»</strong>, <strong>«Kaspi QR»</strong>, <strong>«Терминал»</strong>, <strong>«Бөліп төлеу»</strong> және <strong>«Аударым»</strong> — сауда нүктесіндегі әрбір төлем тәсілі бойынша қорытындылар.</li>
+            </ul>
+
+            <h3>«Сатылымдар / Қайтарымдар» және «Тауарлар / Чектер» ауыстырғыштары</h3>
+            <p>Карточкалар лентасының астында екі ыңғайлы ауыстырғыш бар:</p>
+            <ul>
+                <li><strong>«Сатылымдар» / «Қайтарымдар»</strong> — жүргізілген сатылымдарды немесе рәсімделген қайтарымдарды бөлек қарауға мүмкіндік береді (қайтарым сомалары қызыл түспен белгіленеді).</li>
+                <li><strong>«Тауарлар» / «Чектер»</strong> — <strong>«Тауарлар»</strong> режимінде бірдей тауарлар жалпы саны мен сомасымен біріктіріліп көрсетіледі; <strong>«Чектер»</strong> режимінде әрбір операция күні мен уақыты бойынша ретімен тізіледі.</li>
+            </ul>
+
+            <div class="platform-block">
+                <h3>Операцияның толық таратылымы</h3>
+                <p>Есепте сатушылар бойынша бөлек сұрыптау жоқ, бірақ <strong>кез келген жолды басқанда</strong> ол төмен қарай ашылып, барлық мәліметті көрсетеді:</p>
+                <ul>
+                    <li><strong>Операцияны кім жүргізді:</strong> касса қызметкерінің аты (залдағы сатылымдар үшін) немесе Kaspi-дегі сатушының / дүкеннің идентификаторы (маркетплейс тапсырыстары үшін).</li>
+                    <li><strong>Орташа баға:</strong> әр позицияның нақты орташа сату бағасы.</li>
+                    <li><strong>Маркетплейстер бойынша егжей-тегжейлі есеп:</strong> тапсырыстың <strong>бастапқы сомасы</strong>, ұсталған <strong>маркет комиссиясы</strong>, <strong>логистика (жеткізу)</strong> шығыны және қорытынды <strong>төлеуге жататын таза сома</strong>.</li>
+                </ul>
+            </div>
+
+            <h3>Іздеу жолы және төменгі бекітілген қорытынды</h3>
+            <ul>
+                <li><strong>«Іздеу…» жолы:</strong> қажетті тауарды атауы бойынша («Тауарлар» режимінде) немесе нақты операцияны күні мен уақыты бойынша («Чектер» режимінде) жылдам табады. Іздеуді оң жақтағы крестикпен тазалауға болады.</li>
+                <li><strong>Экранның төменгі жағындағы бекітілген қорытынды:</strong> тізімді айналдырғанда үнемі көрініп тұрады және таңдалған төлем карточкасы бойынша үш негізгі көрсеткішті шығарады — <strong>Сатылымдар</strong> (саны мен сомасы), <strong>Қайтарымдар</strong> (қызыл түспен) және <strong>Таза табыс</strong>.</li>
+            </ul>
+        </section>
+
+        <section id="block-reconcile" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">3</span>
+                <h2>Ауысым соңында кассаны тексеру</h2>
+            </div>
+            <p>Жұмыс күнін ешбір алшақтықсыз, сенімді жабу үшін төрт қарапайым қадамнан тұратын тексеру тізімінен өтіңіз:</p>
+            <ol>
+                <li><strong>Бүгінгі есепті ашыңыз:</strong> <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Есептер»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span>) бөліміне кіріңіз. Менеджер құқығымен кірсеңіз, екі күн өрісінде де бүгінгі күн тұрғанын тексеріңіз.</li>
+                <li><strong>«Қолма-қол» соманы салыстырыңыз:</strong> <strong>«Қолма-қол»</strong> карточкасын басып, касса жәшігіндегі ақшаны санаңыз. Экрандағы сома нақты түсіммен (таңертеңгі ұсақ ақшаны есептемегенде) сәйкес келуі тиіс.</li>
+                <li><strong>Қолма-қолсыз төлемдерді тексеріңіз:</strong> <strong>«Kaspi QR»</strong>, <strong>«Терминал»</strong>, <strong>«Бөліп төлеу»</strong> және <strong>«Аударым»</strong> карточкаларын кезекпен ашып, сомаларды Kaspi Pay қосымшасымен, банк терминалымен және картаға түскен аударымдармен салыстырыңыз.</li>
+                <li><strong>«Қайтарымдар» қойындысын қараңыз:</strong> ауыстырғышты <strong>«Қайтарымдар»</strong> күйіне қойып, күн ішіндегі барлық қайтарымдар дұрыс төлем тәсілімен (қолма-қол не аударым) жүргізілгеніне және тауардың сөреге қайтарылғанына көз жеткізіңіз.</li>
+            </ol>
+        </section>
+
+        <section id="block-sync" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">4</span>
+                <h2>Синхрондау (деректерді жаңарту)</h2>
+            </div>
+            <p>Касса дүкендегі бағалар мен қалдықтардың өзектілігін өзі қадағалайды — барлық жаңарту сатушының жұмысына кедергі келтірмей орындалады.</p>
+            <ul>
+                <li><strong>Фондық автожаңарту:</strong> кассаға кіргенде және күн бойы жүйелі түрде қосымша базада өзгерістер болғанын (мысалы, менеджер жаңа тауар қабылдаса, бағаларды ауыстырса немесе Kaspi тапсырысы өтсе) өзі тексеріп, жаңарған деректерді тыныш жүктейді.</li>
+                <li><strong>Қолмен жаңарту:</strong> егер менеджер дәл қазір бағаны өзгертсе немесе жаңа тауар кіргізсе, ал өзгерістерді бірден көргіңіз келсе, кассаның негізгі экранының жоғарғы панеліндегі жаңарту белгішесін (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) басыңыз.</li>
+            </ul>
+            <div class="callout-tip">
+                💡 <strong>Саудаға кедергі келтірмейді:</strong> жаңарту белгішесі (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) айналып тұрған кезде деректер фонда жүктеледі — касса бұғатталмайды, сатып алушыларға қызмет көрсетуді тоқтатпай жалғастыра бересіз.
+            </div>
+        </section>
+
+        <section id="block-offline" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">5</span>
+                <h2>Интернетсіз жұмыс және чектер кезегі</h2>
+            </div>
+            <p>Дүкенде Wi-Fi немесе мобильді интернет уақытша өшіп қалса, касса тоқтамайды — бүкіл тауар каталогы мен бағалар құрылғы жадында сақтаулы тұр.</p>
+            <ul>
+                <li><strong>Желісіз чек өткізу:</strong> сатылым мен қайтарымды әдеттегідей рәсімдеңіз. Экрандағы қалдықтар бірден азаяды, ал әр чек құрылғыдағы ішкі кезекке сенімді түрде сақталады.</li>
+                <li><strong>Кезек есептегіші:</strong> кезекте жіберілмеген чектер пайда болғанда, параметрлер белгішесі (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) қызыл түспен жанып, жанында жіберілуді күтіп тұрған <strong>чектер санының есептегіші</strong> шығады.</li>
+                <li><strong>Есепте көрінуі:</strong> интернетсіз өткізілген барлық чектер <strong>«Бүгінгі есепте» бірден көрінеді</strong> (мұндай чектің уақыты жанында <code>⏳</code> күту белгісі тұрады), сондықтан ауысым сомалары әрдайым дұрыс сәйкеседі.</li>
+                <li><strong>Автоматты жіберу:</strong> интернет қосылысымен касса жиналған чектерді базаға өзі жібереді де, қызыл есептегіш жоғалады. Қаласаңыз, жіберуді қолмен де іске қосуға болады — <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Чектерді жіберу»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📡</span>).</li>
+            </ul>
+
+            <div class="callout-danger">
+                <div class="callout-danger-title">🚨 Маңызды: жіберілмеген чектер есептегіші жанып тұрғанда</div>
+                <p>Экранда қызыл кезек есептегіші көрініп тұрған кезде, бұл чектер тек сіздің құрылғыңызда сақтаулы және ортақ базаға әлі жетпеген. Осы уақытта <strong>браузер тарихы мен деректерін тазаламаңыз, кассаны бастапқы күйге түсірмеңіз («C» түймесін ұстап тұру немесе «Кэшті жаңарту» арқылы), қосымшаны телефон экранынан өшірмеңіз және құрылғыны қайта жүктемеңіз</strong> — алдымен интернетті қосып, есептегіш толық жоғалғанша күтіңіз.</p>
+            </div>
+        </section>
+
+        <section id="block-faq" class="step-card">
+            <div class="step-header">
+                <span class="step-badge">6</span>
+                <h2>Жиі қойылатын сұрақтар</h2>
+            </div>
+
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Неге «Маркеттер» карточкасындағы сома Kaspi-дегі сату бағасынан аз?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        <strong>«Маркеттер»</strong> карточкасы әдейі <strong>төлеуге жататын таза соманы</strong> — яғни маркетплейс комиссиясы мен жеткізу шығыны шегерілгеннен кейін шотыңызға нақты түсетін ақшаны көрсетеді. Бастапқы бағаны, комиссияны және логистиканы бөлек көру үшін тізімдегі қажетті жолды басыңыз.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Сатылымды нақты қай қызметкер жүргізгенін қалай білуге болады?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Есептегі кез келген жолды басыңыз (<strong>«Тауарлар»</strong> режимінде де, <strong>«Чектер»</strong> режимінде де) — жол төмен қарай ашылып, операцияны кім жүргізгенін көрсетеді: касса қызметкерінің аты (дүкендегі сатылымдар үшін) немесе Kaspi-дегі дүкен идентификаторы (маркетплейс тапсырыстары үшін). <strong>«Чектер»</strong> режимінде қызметкердің аты күні мен уақытының астында бірден көрінеді.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Неге сатушы кешегі күнді немесе басқа кезеңді таңдай алмайды?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Бұл қолжетімділік құқықтарын бөлу ережесі: <strong>сатушы (кассир)</strong> PIN-кодымен тек бүгінгі ауысым есебі және тек өз чектері ғана ашылады. Өткен күндердің есебін қарау, кез келген кезеңді таңдау және бүкіл дүкен бойынша қорытындыны көру тек <strong>менеджерге (иесіне)</strong> қолжетімді.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Интернетсіз өткізілген чек бүгінгі есепке түсе ме?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Иә, бірден түседі. Интернет әлі қосылмаса да, касса жергілікті кезектегі чектерді <strong>«Бүгінгі есепке»</strong> (<code>⏳</code> белгісімен) автоматты түрде қосып, барлық қорытынды сомаларда ескереді. Желі қосылған соң олар ешбір қайталанусыз ортақ базаға сақталады.
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span class="faq-q">Менеджер дәл қазір бағаны өзгертсе немесе тауар қабылдаса, ал кассада әлі ескі сандар тұрса не істеу керек?</span>
+                        <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                    </summary>
+                    <div class="faq-body">
+                        Кассаның негізгі экранының жоғарғы панеліндегі жаңарту белгішесін (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) басыңыз. Бірнеше секундтан кейін жаңа бағалар, жаңа тауарлар мен жаңарған қалдықтар экранда пайда болады — бұл кезде сатып алушылармен жұмысты үзудің қажеті жоқ.
+                    </div>
+                </details>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
