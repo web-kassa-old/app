@@ -213,6 +213,38 @@
         } catch (e) {}
     }
 
+    function findAnchorTarget(rawHref) {
+        if (!rawHref || rawHref.charAt(0) !== "#" || rawHref.length < 2) return null;
+        var rawId = rawHref.slice(1);
+        var target = document.getElementById(rawId);
+        if (target) return target;
+        try {
+            var decoded = decodeURIComponent(rawId);
+            if (decoded && decoded !== rawId) {
+                target = document.getElementById(decoded);
+                if (target) return target;
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function notifyParentAnchor(hash) {
+        if (!window.parent || window.parent === window) return;
+        var pageFile = detectPageFile();
+        if (!pageFile) return;
+        try {
+            window.parent.postMessage(
+                {
+                    type: "tc-help-anchor",
+                    file: pageFile,
+                    fromScrollY: getCurrentScrollY(),
+                    hash: hash || ""
+                },
+                "*"
+            );
+        } catch (e) {}
+    }
+
     // 1. Синхронное определение и применение темы ДО отрисовки <body>
     var urlTheme = readUrlTheme();
     var activeTheme = urlTheme || readStoredTheme() || THEME_DARK;
@@ -234,7 +266,25 @@
         } else if (e.data.type === "tc-help-restore-scroll") {
             var scrollY = Number(e.data.scrollY);
             if (isFinite(scrollY) && scrollY >= 0) {
-                restoreScrollPosition(scrollY);
+                if (e.data.samePage) {
+                    pendingRestoreScrollY = null;
+                    try {
+                        if (
+                            window.location.hash &&
+                            window.history &&
+                            typeof window.history.replaceState === "function"
+                        ) {
+                            window.history.replaceState(
+                                null,
+                                "",
+                                window.location.pathname + window.location.search
+                            );
+                        }
+                    } catch (err) {}
+                    applyInstantScroll(scrollY);
+                } else {
+                    restoreScrollPosition(scrollY);
+                }
             }
         }
     });
@@ -275,8 +325,19 @@
         "click",
         function (e) {
             if (!e || !e.target || typeof e.target.closest !== "function") return;
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+                return;
+            }
             var a = e.target.closest("a[href]");
-            if (a && isInternalHelpLink(a)) {
+            if (!a) return;
+            var rawHref = (a.getAttribute("href") || "").trim();
+            if (rawHref.charAt(0) === "#") {
+                if (findAnchorTarget(rawHref)) {
+                    notifyParentAnchor(rawHref);
+                }
+                return;
+            }
+            if (isInternalHelpLink(a)) {
                 notifyParentLeave();
             }
         },
