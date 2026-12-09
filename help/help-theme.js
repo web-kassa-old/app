@@ -317,31 +317,258 @@
         return null;
     }
 
+    var activeAnchorSession = null;
+
+    function cancelActiveAnchorScroll() {
+        if (!activeAnchorSession) return;
+        var session = activeAnchorSession;
+        activeAnchorSession = null;
+        session.cancelled = true;
+        if (session.rafId && typeof window.cancelAnimationFrame === "function") {
+            window.cancelAnimationFrame(session.rafId);
+        }
+        if (session.rafId2 && typeof window.cancelAnimationFrame === "function") {
+            window.cancelAnimationFrame(session.rafId2);
+        }
+        if (session.imgRafId && typeof window.cancelAnimationFrame === "function") {
+            window.cancelAnimationFrame(session.imgRafId);
+        }
+        if (session.timeoutId) {
+            clearTimeout(session.timeoutId);
+        }
+        if (session.onUserScroll) {
+            window.removeEventListener("wheel", session.onUserScroll, true);
+            window.removeEventListener("touchstart", session.onUserScroll, true);
+            window.removeEventListener("touchmove", session.onUserScroll, true);
+            window.removeEventListener("keydown", session.onUserKeyDown, true);
+        }
+        if (session.imgCleanups) {
+            for (var i = 0; i < session.imgCleanups.length; i++) {
+                try {
+                    session.imgCleanups[i]();
+                } catch (e) {}
+            }
+        }
+    }
+
+    function isInsideClosedDetails(el) {
+        var cur = el ? el.parentElement : null;
+        while (cur && cur.nodeType === 1) {
+            if (cur.tagName === "DETAILS" && !cur.open) {
+                return true;
+            }
+            cur = cur.parentElement;
+        }
+        return false;
+    }
+
+    function scrollElementToStart(target) {
+        if (!target || typeof target.scrollIntoView !== "function") return;
+        var root = document.documentElement;
+        var prevBehavior = root ? root.style.scrollBehavior : "";
+        if (root) {
+            root.style.scrollBehavior = "auto";
+        }
+        try {
+            target.scrollIntoView({ behavior: "auto", block: "start" });
+        } catch (err) {
+            target.scrollIntoView(true);
+        }
+        if (root) {
+            root.style.scrollBehavior = prevBehavior;
+        }
+    }
+
     function openAncestorDetails(target) {
-        var openedAny = false;
+        var ancestorList = [];
         var el = target;
         while (el && el.nodeType === 1) {
-            if (el.tagName === "DETAILS" && !el.open) {
-                el.open = true;
-                openedAny = true;
+            if (el.tagName === "DETAILS") {
+                if (!el.open) {
+                    el.open = true;
+                }
+                ancestorList.push(el);
             }
             el = el.parentElement;
         }
-        return openedAny;
+        return ancestorList;
     }
 
-    function openHashTargetDetails() {
-        var hash = window.location.hash || "";
-        if (!hash || hash.charAt(0) !== "#") return;
-        var target = findAnchorTarget(hash);
-        if (!target) return;
-        if (openAncestorDetails(target) && typeof target.scrollIntoView === "function") {
+    function collectImagesToWatchForAnchor(target, ancestorDetails) {
+        var result = [];
+        if (!document || typeof document.querySelectorAll !== "function") return result;
+        var allImgs = document.querySelectorAll("img");
+        for (var i = 0; i < allImgs.length; i++) {
+            var img = allImgs[i];
+            if (!img || isInsideClosedDetails(img)) continue;
+
+            var isBeforeTarget = false;
             try {
-                target.scrollIntoView({ behavior: "auto", block: "start" });
-            } catch (err) {
-                target.scrollIntoView(true);
+                isBeforeTarget = Boolean(img.compareDocumentPosition(target) & 4);
+            } catch (e) {}
+
+            var isInOpenedDetails = false;
+            if (ancestorDetails && ancestorDetails.length > 0) {
+                for (var j = 0; j < ancestorDetails.length; j++) {
+                    if (ancestorDetails[j].contains(img)) {
+                        isInOpenedDetails = true;
+                        break;
+                    }
+                }
+            }
+
+            var isInTarget =
+                typeof target.contains === "function" && target.contains(img);
+
+            if (!isBeforeTarget && !isInOpenedDetails && !isInTarget) {
+                continue;
+            }
+
+            var isLazy =
+                img.loading === "lazy" ||
+                (img.getAttribute("loading") || "").toLowerCase() === "lazy";
+
+            if (isLazy && !img.complete) {
+                try {
+                    img.loading = "eager";
+                    img.setAttribute("loading", "eager");
+                } catch (e) {}
+            }
+
+            if (!img.complete) {
+                result.push(img);
             }
         }
+        return result;
+    }
+
+    function scrollToAnchor(hash) {
+        if (!hash || typeof hash !== "string") return false;
+        var normalized = hash.charAt(0) === "#" ? hash : "#" + hash;
+        var target = findAnchorTarget(normalized);
+        if (!target) return false;
+
+        cancelActiveAnchorScroll();
+
+        var ancestorDetails = openAncestorDetails(target);
+        var pendingImgs = collectImagesToWatchForAnchor(target, ancestorDetails);
+
+        var session = {
+            target: target,
+            cancelled: false,
+            remainingImgs: pendingImgs.length,
+            rafId: 0,
+            rafId2: 0,
+            imgRafId: 0,
+            timeoutId: 0,
+            imgCleanups: [],
+            onUserScroll: null,
+            onUserKeyDown: null
+        };
+        activeAnchorSession = session;
+
+        var scrollNow = function () {
+            if (session.cancelled || activeAnchorSession !== session) return;
+            scrollElementToStart(session.target);
+        };
+
+        var scheduleImageRecorrect = function () {
+            if (session.cancelled || activeAnchorSession !== session) return;
+            if (typeof window.requestAnimationFrame === "function") {
+                if (session.imgRafId) {
+                    window.cancelAnimationFrame(session.imgRafId);
+                }
+                session.imgRafId = window.requestAnimationFrame(function () {
+                    session.imgRafId = 0;
+                    scrollNow();
+                    if (session.remainingImgs <= 0 && pageLoaded && fontsReady) {
+                        cancelActiveAnchorScroll();
+                    }
+                });
+            } else {
+                scrollNow();
+                if (session.remainingImgs <= 0 && pageLoaded && fontsReady) {
+                    cancelActiveAnchorScroll();
+                }
+            }
+        };
+
+        session.onUserScroll = function () {
+            cancelActiveAnchorScroll();
+        };
+        session.onUserKeyDown = function (ev) {
+            if (!ev) return;
+            var k = ev.key;
+            if (
+                k === "ArrowDown" ||
+                k === "ArrowUp" ||
+                k === "PageDown" ||
+                k === "PageUp" ||
+                k === "Home" ||
+                k === "End" ||
+                k === " "
+            ) {
+                cancelActiveAnchorScroll();
+            }
+        };
+
+        window.addEventListener("wheel", session.onUserScroll, {
+            passive: true,
+            capture: true
+        });
+        window.addEventListener("touchstart", session.onUserScroll, {
+            passive: true,
+            capture: true
+        });
+        window.addEventListener("touchmove", session.onUserScroll, {
+            passive: true,
+            capture: true
+        });
+        window.addEventListener("keydown", session.onUserKeyDown, true);
+
+        for (var i = 0; i < pendingImgs.length; i++) {
+            (function (imgEl) {
+                var done = false;
+                var onSettled = function () {
+                    if (done) return;
+                    done = true;
+                    imgEl.removeEventListener("load", onSettled);
+                    imgEl.removeEventListener("error", onSettled);
+                    session.remainingImgs = Math.max(0, session.remainingImgs - 1);
+                    scheduleImageRecorrect();
+                };
+                imgEl.addEventListener("load", onSettled);
+                imgEl.addEventListener("error", onSettled);
+                session.imgCleanups.push(function () {
+                    imgEl.removeEventListener("load", onSettled);
+                    imgEl.removeEventListener("error", onSettled);
+                });
+            })(pendingImgs[i]);
+        }
+
+        if (typeof window.requestAnimationFrame === "function") {
+            session.rafId = window.requestAnimationFrame(function () {
+                session.rafId = 0;
+                scrollNow();
+                session.rafId2 = window.requestAnimationFrame(function () {
+                    session.rafId2 = 0;
+                    scrollNow();
+                    if (session.remainingImgs <= 0 && pageLoaded && fontsReady) {
+                        cancelActiveAnchorScroll();
+                    }
+                });
+            });
+        } else {
+            scrollNow();
+        }
+
+        session.timeoutId = setTimeout(function () {
+            if (activeAnchorSession === session) {
+                cancelActiveAnchorScroll();
+            }
+        }, 5000);
+
+        return true;
     }
 
     function notifyParentAnchor(hash) {
@@ -381,6 +608,7 @@
                 syncInternalLinks(activeTheme);
             }
         } else if (e.data.type === "tc-help-restore-scroll") {
+            cancelActiveAnchorScroll();
             var scrollY = Number(e.data.scrollY);
             if (isFinite(scrollY) && scrollY >= 0) {
                 if (e.data.samePage) {
@@ -416,7 +644,9 @@
         applyTheme(activeTheme);
         syncInternalLinks(activeTheme);
         applyPendingRestore();
-        openHashTargetDetails();
+        if (pendingRestoreScrollY === null && window.location.hash) {
+            scrollToAnchor(window.location.hash);
+        }
     }
 
     if (document.readyState === "loading") {
@@ -427,6 +657,12 @@
 
     window.addEventListener("load", function () {
         pageLoaded = true;
+        if (activeAnchorSession && !activeAnchorSession.cancelled) {
+            scrollElementToStart(activeAnchorSession.target);
+            if (activeAnchorSession.remainingImgs <= 0 && fontsReady) {
+                cancelActiveAnchorScroll();
+            }
+        }
         if (!userInteractedScroll && pendingRestoreScrollY !== null) {
             applyPendingRestore();
             if (fontsReady) {
@@ -444,6 +680,12 @@
     if (!fontsReady && document.fonts && document.fonts.ready) {
         document.fonts.ready.then(function () {
             fontsReady = true;
+            if (activeAnchorSession && !activeAnchorSession.cancelled) {
+                scrollElementToStart(activeAnchorSession.target);
+                if (activeAnchorSession.remainingImgs <= 0 && pageLoaded) {
+                    cancelActiveAnchorScroll();
+                }
+            }
             if (!userInteractedScroll && pendingRestoreScrollY !== null) {
                 applyPendingRestore();
                 if (pageLoaded) {
@@ -480,8 +722,27 @@
             if (rawHref.charAt(0) === "#") {
                 var anchorTarget = findAnchorTarget(rawHref);
                 if (anchorTarget) {
+                    e.preventDefault();
                     notifyParentAnchor(rawHref);
-                    openAncestorDetails(anchorTarget);
+                    try {
+                        if (
+                            window.history &&
+                            typeof window.history.pushState === "function"
+                        ) {
+                            if (window.location.hash !== rawHref) {
+                                window.history.pushState(
+                                    null,
+                                    "",
+                                    window.location.pathname +
+                                        window.location.search +
+                                        rawHref
+                                );
+                            }
+                        } else {
+                            window.location.hash = rawHref;
+                        }
+                    } catch (err) {}
+                    scrollToAnchor(rawHref);
                 }
                 return;
             }
@@ -504,7 +765,17 @@
         }
     });
 
-    window.addEventListener("hashchange", openHashTargetDetails);
+    window.addEventListener("hashchange", function () {
+        if (window.location.hash) {
+            scrollToAnchor(window.location.hash);
+        }
+    });
+
+    window.addEventListener("popstate", function () {
+        if (window.location.hash) {
+            scrollToAnchor(window.location.hash);
+        }
+    });
 
     // 4. Живая синхронизация, если тема изменилась в основном приложении
     window.addEventListener("storage", function (e) {

@@ -1325,6 +1325,7 @@ a.hub-card:focus-visible .hub-card-arrow {
     padding-top: 18px;
     margin-top: 18px;
     border-top: 1px solid var(--border-card);
+    scroll-margin-top: 14px;
 }
 
 .help-spoiler-section:first-child {
