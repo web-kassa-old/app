@@ -81,6 +81,7 @@
                     <li><strong>Управление категориями:</strong> долгое нажатие (1 сек) на категорию открывает <strong>массовую наценку</strong> и <strong>переименование / объединение</strong> категорий (<a class="inline-link" href="./pos-ru.html#block-categories">подробнее</a>).</li>
                     <li><strong>Приёмка и Kaspi:</strong> оприходование накладных Excel (<a class="inline-link" href="./income-ru.html">Приёмка товара</a>), подключение кабинетов, загрузка шаблонов и выгрузка прайса (<a class="inline-link" href="./kaspi-ru.html">Kaspi Магазин</a>).</li>
                     <li><strong>Доступ к базе на Google Диске:</strong> в разделе <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«База»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) открываются рабочие таблицы, папки фото/накладных и восстановление из резервных копий (<a class="inline-link" href="./database-ru.html">Google Таблицы и база</a>).</li>
+                    <li><strong>Доступ для сотрудников:</strong> в разделе <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Доступ для сотрудников»</strong> менеджер получает постоянную <strong>Ссылку магазина</strong>, может скопировать её для отправки продавцам и при необходимости <strong>перевыпустить</strong> — старая ссылка сразу перестанет работать (<a class="inline-link" href="#step-staff-link">как подключить телефон сотрудника</a>).</li>
                 </ul>
             </div>
 
@@ -151,28 +152,41 @@
                     </div>
                 </div>
 
-                <div class="help-spoiler-section">
+                <div id="step-staff-link" class="help-spoiler-section">
                     <div class="step-header">
                         <span class="step-badge">2</span>
                         <h2>Подключение телефонов сотрудников (без Google-аккаунта)</h2>
                     </div>
-                    <p>Чтобы подключить телефон или планшет продавца, вводить Google-аккаунт владельца на устройстве сотрудника <strong>не нужно</strong> — достаточно отправить постоянную <strong>Ссылку магазина</strong>:</p>
-                    <ol>
-                        <li>Менеджер (или владелец) открывает в кассе <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Доступ для сотрудников»</strong>, нажимает <strong>«Копировать ссылку»</strong> и отправляет полученную постоянную <strong>Ссылку магазина</strong> (вида <code>https://tc-hub.cc/?k=...</code>) продавцу.</li>
-                        <li>Продавец открывает эту ссылку в официальном браузере — <strong>Safari</strong> (на iPhone/iPad) или <strong>Google Chrome</strong> (на Android) — и выводит ярлык кассы на главный экран (см. <strong>Шаг 3</strong> ниже).</li>
-                        <li>Устройство автоматически привязывается к магазину и сразу открывает экран ввода <strong>PIN-кода</strong> — продавец входит в кассу по своему личному PIN-коду.</li>
-                    </ol>
+                    <p>Чтобы подключить телефон или планшет продавца, вводить Google-аккаунт владельца на устройстве сотрудника <strong>не нужно</strong> — достаточно один раз передать постоянную <strong>Ссылку магазина</strong> (вида <code>https://tc-hub.cc/?k=...</code>).</p>
+
+                    <div class="platform-block">
+                        <h3>Что делает менеджер</h3>
+                        <ul>
+                            <li>Открывает в кассе <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Доступ для сотрудников»</strong>, нажимает <strong>«Копировать ссылку»</strong> и отправляет её продавцу (например, в WhatsApp или Telegram).</li>
+                            <li><strong>При утечке ссылки</strong> нажимает <strong>«Перевыпустить ссылку»</strong> — старая ссылка сразу перестанет работать (уже подключённые телефоны продолжат работу, а новым сотрудникам нужно отправить обновлённую ссылку).</li>
+                        </ul>
+                    </div>
+
+                    <div class="platform-block">
+                        <h3>Что делает сотрудник</h3>
+                        <ol>
+                            <li><strong>Как открыть ссылку (важно):</strong> не оставайтесь во встроенном браузере мессенджера (WhatsApp / Telegram) — обязательно откройте полученную ссылку в официальном браузере:
+                                <ul>
+                                    <li><strong>iPhone / iPad (Safari):</strong> нажмите <strong>значок компаса</strong> в правом нижнем углу экрана или скопируйте ссылку и вставьте её в адресную строку <strong>Safari</strong>.</li>
+                                    <li><strong>Android (Google Chrome):</strong> откройте ссылку в <strong>Google Chrome</strong>; если появится чёрный экран <em>Continue to external site</em>, нажмите <strong>click here</strong>.</li>
+                                </ul>
+                            </li>
+                            <li><strong>Создание иконки на экране устройства:</strong> прямо со страницы, открывшейся по ссылке в Safari или Chrome (когда уже появился экран ввода <strong>PIN-кода</strong>), выведите ярлык кассы на главный экран по инструкции из <a class="inline-link" href="#step-homescreen"><strong>Шага 3</strong></a>.</li>
+                            <li><strong>Вход по личному PIN-коду:</strong> после этого при нажатии на иконку касса будет сразу открываться на экране ввода личного <strong>PIN-кода</strong> — без входа в Google и без повторного перехода по ссылке.</li>
+                        </ol>
+                    </div>
 
                     <div class="callout-tip">
-                        🔒 <strong>Безопасность и управление ссылкой:</strong>
-                        <ul>
-                            <li><strong>Без доступа к Google Диску:</strong> продавец работает только с кассой в пределах прав своей роли — доступа к вашему Google Диску и таблице настроек <code>POS Config</code> у него нет.</li>
-                            <li><strong>Перевыпуск ссылки:</strong> если ссылка попала к посторонним или нужно закрыть подключения по старому адресу, менеджер может в любой момент нажать <strong>«Перевыпустить ссылку»</strong> в разделе <strong>Настройки → Доступ для сотрудников</strong>. Старая ссылка сразу перестанет работать (уже подключённые телефоны продолжат работу, а новым сотрудникам нужно отправить новую ссылку).</li>
-                        </ul>
+                        🔒 <strong>Безопасность данных:</strong> продавец работает только в интерфейсе кассы в пределах прав своей роли — доступа к вашему Google Диску и таблице настроек <code>POS Config</code> у него нет.
                     </div>
                 </div>
 
-                <div class="help-spoiler-section">
+                <div id="step-homescreen" class="help-spoiler-section">
                     <div class="step-header">
                         <span class="step-badge">3</span>
                         <h2>Вывод ярлыка кассы на главный экран (телефон, планшет, ПК)</h2>

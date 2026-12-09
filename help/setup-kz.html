@@ -81,6 +81,7 @@
                     <li><strong>Санаттарды басқару:</strong> санат атауын 1 секунд басып ұстау <strong>жаппай үстеме баға</strong> қоюды және санаттарды <strong>қайта атау / біріктіру</strong> мәзірін ашады (<a class="inline-link" href="./pos-kz.html#block-categories">толығырақ</a>).</li>
                     <li><strong>Қабылдау және Kaspi:</strong> Excel жүкқұжаттарын кіріске алу (<a class="inline-link" href="./income-kz.html">Тауар қабылдау</a>), кабинеттерді қосу, Kaspi шаблондарын жүктеу және прайс-лист шығару (<a class="inline-link" href="./kaspi-kz.html">Kaspi Дүкен</a>).</li>
                     <li><strong>Google Дискідегі базаға кіру:</strong> <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Дерекқор»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) бөлімінен жұмыс кестелері, фото/жүкқұжат бумалары және резервтік көшірмеден қалпына келтіру ашылады (<a class="inline-link" href="./database-kz.html">Google Кестелер және база</a>).</li>
+                    <li><strong>Қызметкерлерге қолжетімділік:</strong> <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Қызметкерлерге қолжетімділік»</strong> бөлімінде менеджер тұрақты <strong>Дүкен сілтемесін</strong> алады, оны сатушыларға жіберу үшін көшіре алады және қажет болса <strong>жаңарта алады</strong> — ескі сілтеме бірден жұмыс істемей қалады (<a class="inline-link" href="#step-staff-link">қызметкер телефонын қалай қосуға болады</a>).</li>
                 </ul>
             </div>
 
@@ -151,28 +152,41 @@
                     </div>
                 </div>
 
-                <div class="help-spoiler-section">
+                <div id="step-staff-link" class="help-spoiler-section">
                     <div class="step-header">
                         <span class="step-badge">2</span>
                         <h2>Қызметкерлердің телефондарын қосу (Google аккаунтынсыз)</h2>
                     </div>
-                    <p>Сатушының телефонын немесе планшетін қосу үшін оның құрылғысында иесінің Google аккаунтын енгізу <strong>қажет емес</strong> — тұрақты <strong>Дүкен сілтемесін</strong> жіберу жеткілікті:</p>
-                    <ol>
-                        <li>Менеджер (немесе иесі) кассада <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Қызметкерлерге қолжетімділік»</strong> бөлімін ашып, <strong>«Сілтемені көшіру»</strong> түймесін басады және тұрақты <strong>Дүкен сілтемесін</strong> (<code>https://tc-hub.cc/?k=...</code> форматында) сатушыға жібереді.</li>
-                        <li>Сатушы алынған сілтемені ресми браузерде — <strong>Safari</strong> (iPhone/iPad үшін) немесе <strong>Google Chrome</strong> (Android үшін) арқылы ашып, касса белгішесін басты экранға шығарады (төмендегі <strong>3-қадамды</strong> қараңыз).</li>
-                        <li>Құрылғы дүкенге автоматты түрде байланып, бірден <strong>PIN-код</strong> енгізу экраны ашылады — сатушы өз жеке PIN-кодымен кассаға кіреді.</li>
-                    </ol>
+                    <p>Сатушының телефонын немесе планшетін қосу үшін оның құрылғысында иесінің Google аккаунтын енгізу <strong>қажет емес</strong> — тұрақты <strong>Дүкен сілтемесін</strong> (<code>https://tc-hub.cc/?k=...</code> форматында) бір рет жіберу жеткілікті.</p>
+
+                    <div class="platform-block">
+                        <h3>Менеджер не істейді</h3>
+                        <ul>
+                            <li>Кассада <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Қызметкерлерге қолжетімділік»</strong> бөлімін ашып, <strong>«Сілтемені көшіру»</strong> түймесін басады және оны сатушыға жібереді (мысалы, WhatsApp немесе Telegram арқылы).</li>
+                            <li><strong>Сілтеме бөгде адамдарға түсіп кетсе</strong>, <strong>«Сілтемені жаңарту»</strong> түймесін басады — ескі сілтеме бірден жұмыс істемей қалады (бұрын қосылған телефондар жұмысын жалғастырады, ал жаңа қызметкерлерге жаңартылған сілтемені жіберу қажет).</li>
+                        </ul>
+                    </div>
+
+                    <div class="platform-block">
+                        <h3>Қызметкер не істейді</h3>
+                        <ol>
+                            <li><strong>Сілтемені қалай ашу керек (маңызды):</strong> мессенджердің кіріктірілген браузерінде (WhatsApp / Telegram) қалмаңыз — алынған сілтемені міндетті түрде ресми браузерде ашыңыз:
+                                <ul>
+                                    <li><strong>iPhone / iPad (Safari):</strong> экранның төменгі оң жақ бұрышындағы <strong>компас белгішесін</strong> басыңыз немесе сілтемені көшіріп алып, <strong>Safari</strong> мекенжай жолағына қойыңыз.</li>
+                                    <li><strong>Android (Google Chrome):</strong> сілтемені <strong>Google Chrome</strong> браузерінде ашыңыз; егер <em>Continue to external site</em> деген қара экран шықса, <strong>click here</strong> дегенді басыңыз.</li>
+                                </ul>
+                            </li>
+                            <li><strong>Құрылғы экранына белгіше шығару:</strong> Safari немесе Chrome браузерінде сілтеме арқылы ашылған дәл сол беттен (<strong>PIN-код</strong> енгізу экраны шыққан кезде) <a class="inline-link" href="#step-homescreen"><strong>3-қадамдағы</strong></a> нұсқаулық бойынша касса белгішесін басты экранға шығарыңыз.</li>
+                            <li><strong>Жеке PIN-кодпен кіру:</strong> осыдан кейін белгішені басқан сайын касса бірден жеке <strong>PIN-код</strong> енгізу экранынан ашылады — Google-ға кірусіз және сілтемеге қайта өтусіз.</li>
+                        </ol>
+                    </div>
 
                     <div class="callout-tip">
-                        🔒 <strong>Қауіпсіздік және сілтемені басқару:</strong>
-                        <ul>
-                            <li><strong>Google Дискіге қолжетімділік жоқ:</strong> сатушы тек өз рөлінің құқықтары шегінде кассамен ғана жұмыс істейді — оның сіздің Google Дискіңізге және <code>POS Config</code> баптаулар кестесіне қолжетімділігі болмайды.</li>
-                            <li><strong>Сілтемені жаңарту (қайта шығару):</strong> егер сілтеме бөгде адамдарға түсіп кетсе немесе ескі мекенжай бойынша жаңа қосылуларды жабу қажет болса, менеджер кез келген уақытта <strong>Параметрлер → Қызметкерлерге қолжетімділік</strong> бөлімінде <strong>«Сілтемені жаңарту»</strong> түймесін баса алады. Ескі сілтеме бірден жұмыс істемей қалады (бұрын қосылған телефондар жұмысын жалғастырады, ал жаңа қызметкерлерге жаңа сілтемені жіберу қажет).</li>
-                        </ul>
+                        🔒 <strong>Деректер қауіпсіздігі:</strong> сатушы тек өз рөлінің құқықтары шегінде касса интерфейсінде ғана жұмыс істейді — оның сіздің Google Дискіңізге және <code>POS Config</code> баптаулар кестесіне қолжетімділігі болмайды.
                     </div>
                 </div>
 
-                <div class="help-spoiler-section">
+                <div id="step-homescreen" class="help-spoiler-section">
                     <div class="step-header">
                         <span class="step-badge">3</span>
                         <h2>Касса белгішесін басты экранға шығару (телефон, планшет, ПК)</h2>
