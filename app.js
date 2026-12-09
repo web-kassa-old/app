@@ -7811,6 +7811,169 @@ window.processKaspiTemplate = async function () {
   }
 };
 
+const RECOVERING_FOLDERS_STORAGE_KEY = "recoveringFolders";
+const RECOVERING_FOLDER_TTL_MS = 5 * 60 * 1000;
+window.recoveringFolders = window.recoveringFolders || {};
+
+function loadRecoveringFolders() {
+  const now = Date.now();
+  const merged = Object.assign({}, window.recoveringFolders || {});
+  try {
+    const raw = sessionStorage.getItem(RECOVERING_FOLDERS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        Object.keys(parsed).forEach((k) => {
+          const ts = Number(parsed[k]) || 0;
+          if (ts > (Number(merged[k]) || 0)) merged[k] = ts;
+        });
+      }
+    }
+  } catch (e) {}
+
+  const active = {};
+  Object.keys(merged).forEach((k) => {
+    const ts = Number(merged[k]) || 0;
+    if (ts > 0 && now - ts < RECOVERING_FOLDER_TTL_MS) {
+      active[k] = ts;
+    }
+  });
+  window.recoveringFolders = active;
+  try {
+    sessionStorage.setItem(RECOVERING_FOLDERS_STORAGE_KEY, JSON.stringify(active));
+  } catch (e) {}
+  return active;
+}
+
+function isFolderRecovering(folderType) {
+  const map = loadRecoveringFolders();
+  return Boolean(map[folderType]);
+}
+
+function markFolderRecovering(folderType) {
+  const map = loadRecoveringFolders();
+  map[folderType] = Date.now();
+  window.recoveringFolders = map;
+  try {
+    sessionStorage.setItem(RECOVERING_FOLDERS_STORAGE_KEY, JSON.stringify(map));
+  } catch (e) {}
+}
+
+function clearFolderRecovering(folderType) {
+  const map = loadRecoveringFolders();
+  if (map[folderType]) {
+    delete map[folderType];
+    window.recoveringFolders = map;
+    try {
+      sessionStorage.setItem(RECOVERING_FOLDERS_STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+}
+
+function closeFolderRecoverModal() {
+  const modal = document.getElementById("folder-recover-modal");
+  if (modal) modal.style.display = "none";
+  if (window._folderRecoverEscHandler) {
+    document.removeEventListener("keydown", window._folderRecoverEscHandler);
+    window._folderRecoverEscHandler = null;
+  }
+}
+
+function showFolderRecoverModal(mode, folderId = "") {
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const modal = document.getElementById("folder-recover-modal");
+  if (!modal) {
+    const fallbackText =
+      mode === "ready"
+        ? dict.folder_recover_ready_body || "Папка восстановлена."
+        : dict.folder_recover_modal_body || dict.folder_recover_queued || "";
+    if (fallbackText) alert(fallbackText);
+    return;
+  }
+
+  const iconEl = document.getElementById("folderRecoverIcon");
+  const titleEl = document.getElementById("folderRecoverTitle");
+  const bodyEl = document.getElementById("folderRecoverBody");
+  const openBtn = document.getElementById("folderRecoverOpenBtn");
+  const closeBtn = document.getElementById("folderRecoverCloseBtn");
+  const closeLabel = document.getElementById("folderRecoverCloseLabel");
+
+  if (mode === "ready" && folderId) {
+    const safeUrl = `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
+    if (iconEl) {
+      iconEl.textContent = "✅";
+      iconEl.classList.add("is-ready");
+    }
+    if (titleEl) {
+      titleEl.setAttribute("data-i18n", "folder_recover_ready_title");
+      titleEl.textContent =
+        dict.folder_recover_ready_title || "Папка восстановлена";
+    }
+    if (bodyEl) {
+      bodyEl.setAttribute("data-i18n", "folder_recover_ready_body");
+      bodyEl.textContent =
+        dict.folder_recover_ready_body ||
+        "Папка снова доступна на вашем Google Диске. Нажмите кнопку ниже, чтобы открыть её.";
+    }
+    if (openBtn) {
+      openBtn.href = safeUrl;
+      openBtn.className = "folder-recover-btn folder-recover-btn--success";
+      openBtn.style.display = "inline-flex";
+      const openSpan = openBtn.querySelector('[data-i18n="folder_recover_btn_open"]');
+      if (openSpan) {
+        openSpan.textContent = dict.folder_recover_btn_open || "Открыть папку";
+      }
+    }
+    if (closeBtn) {
+      closeBtn.className = "folder-recover-btn folder-recover-btn--secondary";
+    }
+    if (closeLabel) {
+      closeLabel.setAttribute("data-i18n", "folder_recover_btn_close");
+      closeLabel.textContent = dict.folder_recover_btn_close || "Закрыть";
+    }
+  } else {
+    if (iconEl) {
+      iconEl.textContent = "⏳";
+      iconEl.classList.remove("is-ready");
+    }
+    if (titleEl) {
+      titleEl.setAttribute("data-i18n", "folder_recover_modal_title");
+      titleEl.textContent =
+        dict.folder_recover_modal_title || "Восстановление папки";
+    }
+    if (bodyEl) {
+      bodyEl.setAttribute("data-i18n", "folder_recover_modal_body");
+      bodyEl.textContent =
+        dict.folder_recover_modal_body ||
+        dict.folder_recover_queued ||
+        "Папка восстанавливается (до 5 минут). Вы можете закрыть это окно и продолжать работу в кассе.";
+    }
+    if (openBtn) {
+      openBtn.href = "#";
+      openBtn.style.display = "none";
+    }
+    if (closeBtn) {
+      closeBtn.className = "folder-recover-btn folder-recover-btn--primary";
+    }
+    if (closeLabel) {
+      closeLabel.setAttribute("data-i18n", "folder_recover_btn_ok");
+      closeLabel.textContent = dict.folder_recover_btn_ok || "Понятно";
+    }
+  }
+
+  modal.style.display = "flex";
+  if (window._folderRecoverEscHandler) {
+    document.removeEventListener("keydown", window._folderRecoverEscHandler);
+  }
+  window._folderRecoverEscHandler = (ev) => {
+    if (ev.key === "Escape") closeFolderRecoverModal();
+  };
+  document.addEventListener("keydown", window._folderRecoverEscHandler);
+}
+
 async function handleDriveClick(btnElement, dataKey, expectedName) {
   let driveData = JSON.parse(localStorage.getItem("DRIVE_DATA") || "{}");
   let targetId = driveData[dataKey];
@@ -7831,10 +7994,12 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     return;
   }
 
-  // Если нет интернета, но ID папки есть в кэше — пробуем открыть напрямую
+  const alreadyRecovering = isFolderRecovering(dataKey);
+
+  // Если нет интернета: для восстанавливающейся папки показываем модалку, иначе сообщаем об офлайне
   if (!navigator.onLine) {
-    if (targetId) {
-      window.open(`https://drive.google.com/drive/folders/${targetId}`, "_blank");
+    if (alreadyRecovering) {
+      showFolderRecoverModal("queued");
     } else {
       alert(
         (translations[currentLang] &&
@@ -7857,12 +8022,14 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     return;
   }
 
-  // Открываем пустую вкладку синхронно в момент клика, чтобы iOS Safari не заблокировал её после await
+  // Если папка уже помечена как восстанавливающаяся — НЕ открываем пустую вкладку вообще
   let popupWin = null;
-  try {
-    popupWin = window.open("", "_blank");
-  } catch (e) {
-    popupWin = null;
+  if (!alreadyRecovering) {
+    try {
+      popupWin = window.open("", "_blank");
+    } catch (e) {
+      popupWin = null;
+    }
   }
   const closePopupSafely = () => {
     if (popupWin && !popupWin.closed) {
@@ -7870,6 +8037,7 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
         popupWin.close();
       } catch (e) {}
     }
+    popupWin = null;
   };
 
   const originalHtml = btnElement.innerHTML;
@@ -7902,24 +8070,34 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
       return;
     }
 
-    const resolvedId = (res && (res.folderId || res.newId)) || "";
-    if (res && res.success && resolvedId && (res.status === "ok" || res.newId)) {
-      if (driveData[dataKey] !== resolvedId) {
-        driveData[dataKey] = resolvedId;
+    // Строгая проверка: открываем Google Диск ТОЛЬКО при res.success && res.status === 'ok' && res.folderId
+    if (res && res.success === true && res.status === "ok" && res.folderId) {
+      const liveFolderId = String(res.folderId).trim();
+      if (driveData[dataKey] !== liveFolderId) {
+        driveData[dataKey] = liveFolderId;
         localStorage.setItem("DRIVE_DATA", JSON.stringify(driveData));
       }
-      const url = `https://drive.google.com/drive/folders/${resolvedId}`;
-      if (popupWin && !popupWin.closed) {
-        try {
-          popupWin.opener = null;
-        } catch (e) {}
-        popupWin.location.replace(url);
+      clearFolderRecovering(dataKey);
+
+      if (alreadyRecovering) {
+        // Повторный клик без пустой вкладки: показываем модалку с кнопкой синхронного открытия
+        showFolderRecoverModal("ready", liveFolderId);
       } else {
-        window.open(url, "_blank");
+        const url = `https://drive.google.com/drive/folders/${encodeURIComponent(liveFolderId)}`;
+        if (popupWin && !popupWin.closed) {
+          try {
+            popupWin.opener = null;
+          } catch (e) {}
+          popupWin.location.replace(url);
+        } else {
+          // Если браузер заблокировал синхронное окно, даём кнопку открытия в модалке (безопасно для iOS Safari)
+          showFolderRecoverModal("ready", liveFolderId);
+        }
       }
-    } else if (res && res.success && res.queued) {
+    } else if (res && res.success === true && res.queued) {
       closePopupSafely();
-      showPhotoNotice("info", "folder_recover_queued");
+      markFolderRecovering(dataKey);
+      showFolderRecoverModal("queued");
     } else {
       closePopupSafely();
       alert(

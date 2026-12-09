@@ -3313,6 +3313,53 @@
       </div>
     </div>
 
+    <!-- МОДАЛКА СТАТУСА ВОССТАНОВЛЕНИЯ ПАПКИ DRIVE -->
+    <div
+      id="folder-recover-modal"
+      class="folder-recover-overlay"
+      style="display: none"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="folderRecoverTitle"
+      onclick="closeFolderRecoverModal()"
+    >
+      <div class="folder-recover-card" onclick="event.stopPropagation()">
+        <div
+          id="folderRecoverIcon"
+          class="folder-recover-icon"
+          aria-hidden="true"
+        >
+          ⏳
+        </div>
+        <h3 id="folderRecoverTitle" class="folder-recover-title"></h3>
+        <p id="folderRecoverBody" class="folder-recover-body"></p>
+        <div class="folder-recover-actions">
+          <a
+            id="folderRecoverOpenBtn"
+            class="folder-recover-btn folder-recover-btn--primary"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="display: none"
+            onclick="closeFolderRecoverModal()"
+          >
+            <span>📂</span>
+            <span data-i18n="folder_recover_btn_open">Открыть папку</span>
+          </a>
+          <button
+            type="button"
+            id="folderRecoverCloseBtn"
+            class="folder-recover-btn folder-recover-btn--primary"
+            onclick="closeFolderRecoverModal()"
+          >
+            <span id="folderRecoverCloseLabel" data-i18n="folder_recover_btn_ok"
+              >Понятно</span
+            >
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ========================================= -->
     <!-- ОКНО БЫСТРОГО РЕДАКТИРОВАНИЯ (QUICK EDIT) -->
     <!-- ========================================= -->
