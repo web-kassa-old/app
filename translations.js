@@ -836,6 +836,13 @@ const translations = {
     staff_inst_chrome_install_btn: "Установить иконку кассы",
     staff_inst_chrome_manual_desc:
       "Нажмите три точки (⋮) в правом верхнем углу → «Добавить на главный экран» → «Установить»",
+    staff_inst_ios_step1_tag: "Если открыли из Telegram / WhatsApp",
+    staff_inst_ios_step1:
+      "Если в правом нижнем углу есть значок компаса — сначала нажмите на него",
+    staff_inst_android_step1:
+      "Нажмите три точки (⋮) в правом верхнем углу. Если там есть «Открыть в Chrome» — сначала нажмите туда",
+    staff_inst_android_step2:
+      "В Chrome нажмите три точки (⋮) → «Добавить на главный экран» → «Установить»",
     staff_inst_skip_btn: "Пропустить и ввести PIN сейчас",
   },
   kz: {
@@ -1676,6 +1683,13 @@ const translations = {
     staff_inst_chrome_install_btn: "Касса белгішесін орнату",
     staff_inst_chrome_manual_desc:
       "Жоғарғы оң жақ бұрыштағы үш нүктені (⋮) басыңыз → «Басты экранға қосу» → «Орнату»",
+    staff_inst_ios_step1_tag: "Егер Telegram / WhatsApp-тан ашсаңыз",
+    staff_inst_ios_step1:
+      "Егер төменгі оң жақ бұрышта компас белгішесі болса — алдымен соны басыңыз",
+    staff_inst_android_step1:
+      "Жоғарғы оң жақ бұрыштағы үш нүктені (⋮) басыңыз. Егер онда «Chrome-да ашу» («Открыть в Chrome») болса — алдымен соны басыңыз",
+    staff_inst_android_step2:
+      "Chrome ішінде үш нүктені (⋮) басыңыз → «Басты экранға қосу» → «Орнату»",
     staff_inst_skip_btn: "Өткізіп, қазір PIN енгізу",
   },
 };

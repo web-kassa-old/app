@@ -6165,6 +6165,18 @@ html.is-joining #join-screen {
     box-sizing: border-box;
 }
 
+.staff-install-step-tag {
+    align-self: flex-start;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-focus);
+    color: var(--accent-yellow);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
 .staff-install-step-head {
     display: flex;
     align-items: flex-start;

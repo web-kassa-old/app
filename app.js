@@ -4544,38 +4544,25 @@ window._staffInstallState = {
 
 function detectStaffInstallEnv() {
   const ua = navigator.userAgent || navigator.vendor || window.opera || "";
+  const maxTouch = Number(navigator.maxTouchPoints) || 0;
   const isIOS =
     /iPhone|iPad|iPod/i.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isAndroid = /Android/i.test(ua);
-  const isMobile = isIOS || isAndroid;
+    (maxTouch > 1 && /Macintosh/i.test(ua));
+  const isAndroid =
+    /Android/i.test(ua) ||
+    (!isIOS && maxTouch > 1 && /Linux/i.test(ua));
+  const isMobile =
+    /Android|iPhone|iPad|iPod/i.test(ua) ||
+    (maxTouch > 1 && /Macintosh|Linux/i.test(ua));
 
   const isStandalone =
     (window.matchMedia &&
       window.matchMedia("(display-mode: standalone)").matches) ||
     window.navigator.standalone === true;
 
-  const hasInAppMarker =
-    /Telegram|TgWeb|WhatsApp|Instagram|FBAN|FBAV|FB_IAB|FBIOS|Line\/|Viber|VKClient|BytedanceWebview|musical_ly|TikTok|MicroMessenger|Snapchat|Twitter|LinkedInApp/i.test(
-      ua,
-    );
-  const isAndroidWebView =
-    isAndroid && (/; wv\)/i.test(ua) || /\bVersion\/[\d.]+/i.test(ua));
-  const isIOSWebView =
-    isIOS &&
-    !/Safari\//i.test(ua) &&
-    !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
-  const isInApp = hasInAppMarker || isAndroidWebView || isIOSWebView;
-
   let scenario = "none";
   if (isMobile && !isStandalone) {
-    if (isInApp) {
-      scenario = isIOS ? "inapp_ios" : "inapp_android";
-    } else if (isIOS) {
-      scenario = "safari_ios";
-    } else if (isAndroid) {
-      scenario = "chrome_android";
-    }
+    scenario = isIOS ? "ios" : "android";
   }
 
   return {
@@ -4583,7 +4570,6 @@ function detectStaffInstallEnv() {
     isAndroid,
     isMobile,
     isStandalone,
-    isInApp,
     scenario,
   };
 }
@@ -4612,9 +4598,16 @@ function syncStaffInstallLangButtons() {
   if (kzBtn) kzBtn.classList.toggle("active", lang === "kz");
 }
 
-function createStaffInstallStepEl(numText, descText, imgSrc, isPortrait) {
+function createStaffInstallStepEl(numText, descText, imgSrc, isPortrait, tagText) {
   const stepEl = document.createElement("div");
   stepEl.className = "staff-install-step";
+
+  if (tagText) {
+    const tagEl = document.createElement("div");
+    tagEl.className = "staff-install-step-tag";
+    tagEl.textContent = tagText;
+    stepEl.appendChild(tagEl);
+  }
 
   const headEl = document.createElement("div");
   headEl.className = "staff-install-step-head";
@@ -4701,47 +4694,29 @@ function renderStaffInstallScreen() {
   bodyEl.textContent = "";
 
   const scenario = state.scenario || "none";
-  const isInAppScenario =
-    scenario === "inapp_ios" || scenario === "inapp_android";
 
   if (badgeEl) {
     badgeEl.style.display = "inline-block";
-    badgeEl.classList.toggle("staff-install-badge--warn", isInAppScenario);
-    badgeEl.textContent = isInAppScenario
-      ? dict.staff_inst_badge_inapp || "Встроенный браузер"
-      : dict.staff_inst_badge_ready || "Магазин подключён";
+    badgeEl.classList.remove("staff-install-badge--warn");
+    badgeEl.textContent = dict.staff_inst_badge_ready || "Магазин подключён";
   }
 
-  if (scenario === "inapp_ios") {
-    titleEl.textContent =
-      dict.staff_inst_inapp_ios_title || "Откройте ссылку в Safari";
-    bodyEl.appendChild(
-      createStaffInstallStepEl(
-        "",
-        dict.staff_inst_inapp_ios_desc ||
-          "Нажмите на значок компаса в правом нижнем углу экрана",
-        "./help/img/setup/step5_ios_compass.png",
-        true,
-      ),
-    );
-  } else if (scenario === "inapp_android") {
-    titleEl.textContent =
-      dict.staff_inst_inapp_and_title || "Откройте ссылку в Chrome";
-    bodyEl.appendChild(
-      createStaffInstallStepEl(
-        "",
-        dict.staff_inst_inapp_and_desc ||
-          "Нажмите три точки в правом верхнем углу → «Открыть в Chrome». Если появится чёрный экран — нажмите click here",
-        "./help/img/setup/step5_android_external.png",
-        false,
-      ),
-    );
-  } else if (scenario === "safari_ios") {
+  if (scenario === "ios") {
     titleEl.textContent =
       dict.staff_inst_safari_title || "Выведите иконку кассы на экран";
     bodyEl.appendChild(
       createStaffInstallStepEl(
         "1",
+        dict.staff_inst_ios_step1 ||
+          "Если в правом нижнем углу есть значок компаса — сначала нажмите на него",
+        "./help/img/setup/step5_ios_compass.png",
+        true,
+        dict.staff_inst_ios_step1_tag || "Если открыли из Telegram / WhatsApp",
+      ),
+    );
+    bodyEl.appendChild(
+      createStaffInstallStepEl(
+        "2",
         dict.staff_inst_safari_step1 ||
           "Нажмите кнопку «Поделиться» внизу экрана",
         "./help/img/setup/step4_ios_share.png",
@@ -4750,7 +4725,7 @@ function renderStaffInstallScreen() {
     );
     bodyEl.appendChild(
       createStaffInstallStepEl(
-        "2",
+        "3",
         dict.staff_inst_safari_step2 ||
           'Выберите «На экран "Домой"» и нажмите «Добавить»',
         "./help/img/setup/step4_ios_homescreen.png",
@@ -4763,7 +4738,7 @@ function renderStaffInstallScreen() {
       dict.staff_inst_safari_note ||
       "После этого открывайте кассу через иконку на рабочем столе";
     bodyEl.appendChild(noteEl);
-  } else if (scenario === "chrome_android") {
+  } else if (scenario === "android") {
     titleEl.textContent =
       dict.staff_inst_chrome_title || "Выведите иконку кассы на экран";
 
@@ -4787,9 +4762,18 @@ function renderStaffInstallScreen() {
     } else {
       bodyEl.appendChild(
         createStaffInstallStepEl(
+          "1",
+          dict.staff_inst_android_step1 ||
+            "Нажмите три точки (⋮) в правом верхнем углу. Если там есть «Открыть в Chrome» — сначала нажмите туда",
           "",
-          dict.staff_inst_chrome_manual_desc ||
-            "Нажмите три точки (⋮) в правом верхнем углу → «Добавить на главный экран» → «Установить»",
+          false,
+        ),
+      );
+      bodyEl.appendChild(
+        createStaffInstallStepEl(
+          "2",
+          dict.staff_inst_android_step2 ||
+            "В Chrome нажмите три точки (⋮) → «Добавить на главный экран» → «Установить»",
           "",
           false,
         ),
@@ -4862,7 +4846,7 @@ window.onStaffInstallPromptReady = function () {
   if (
     window._staffInstallState &&
     window._staffInstallState.active &&
-    window._staffInstallState.scenario === "chrome_android"
+    window._staffInstallState.scenario === "android"
   ) {
     renderStaffInstallScreen();
   }
