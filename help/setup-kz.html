@@ -33,7 +33,7 @@
             <ul class="toc-list">
                 <li><a class="toc-link" href="#block-pin"><span class="toc-num">1</span><span>PIN-кодпен кіру және қызметкерді ауыстыру</span></a></li>
                 <li><a class="toc-link" href="#block-roles"><span class="toc-num">2</span><span>Пайдаланушы рөлдері: Кассир және Менеджер</span></a></li>
-                <li><a class="toc-link" href="#block-install"><span class="toc-num">3</span><span>Жаңа телефонға немесе ПК-ге орнату</span></a></li>
+                <li><a class="toc-link" href="#block-install"><span class="toc-num">3</span><span>Жаңа аккаунтты қосу және кассаны орнату</span></a></li>
             </ul>
         </nav>
 
@@ -42,12 +42,12 @@
                 <span class="step-badge">1</span>
                 <h2>PIN-кодпен кіру және қызметкерді ауыстыру</h2>
             </div>
-            <p>Құрылғы Google аккаунтыңызға алғаш рет байланғаннан кейін касса бірден <strong>4 таңбалы PIN-код</strong> енгізу экранынан ашылады.</p>
+            <p>Құрылғы дүкенге алғаш рет байланғаннан кейін (иесінің Google аккаунты немесе Дүкен сілтемесі арқылы) касса бірден <strong>4 таңбалы PIN-код</strong> енгізу экранынан ашылады.</p>
             <ul>
                 <li><strong>Жылдам кіру:</strong> жеке PIN-кодыңыздың 4 цифрын енгізіңіз — касса қосымша растаусыз автоматты түрде ашылады. Алғашқы орнатудан кейін бастапқы <code>1111</code> PIN-коды қойылады (оны <code>POS Config</code> баптаулар кестесінде өзгерту ұсынылады — <a class="inline-link" href="./database-kz.html#faq">қызметкер қосу және PIN ауыстыру</a>).</li>
                 <li><strong>Кассирді ауыстыру:</strong> ауысымды аяқтап, терминалды басқа қызметкерге беру үшін жоғарғы оң жақ бұрыштағы <strong>қызыл шығу түймесін</strong> (<span class="btn-ico btn-ico-exit" aria-hidden="true">✕</span>) басыңыз — PIN-код енгізу экраны ашылады.</li>
                 <li><strong>Интернет үзілгенде кіру:</strong> байланыс уақытша болмаса да, соңғы кірген қызметкер өз PIN-кодымен кассаны ашып (егер құрылғы қайта жүктелмеген болса), интернетсіз чек соға алады — толығырақ <a class="inline-link" href="./reports-kz.html#block-offline">Интернетсіз жұмыс және чектер кезегі</a> бөлімінде.</li>
-                <li><strong>Қате енгізуден қорғаныс:</strong> қатарынан <strong>3 рет қате PIN</strong> енгізілсе, кіру экраны кері санақпен <strong>5 минутқа</strong> автоматты түрде бұғатталады.</li>
+                <li><strong>Қате енгізуден қорғаныс:</strong> қатарынан <strong>5 рет қате PIN</strong> енгізілсе, кіру сервер деңгейінде кері санақпен <strong>5 минутқа</strong> бұғатталады (шектеу бүкіл дүкенге әсер етеді және браузерді ауыстырумен не инкогнито режимімен айналып өтуге болмайды).</li>
             </ul>
 
             <div class="callout-warn">
@@ -103,7 +103,7 @@
             <summary>
                 <span class="help-spoiler-title">
                     <span aria-hidden="true">📱</span>
-                    <span>Қосымшаны жаңа телефонға немесе ПК-ге қалай орнатуға болады</span>
+                    <span>Жаңа аккаунтты қосу және кассаны орнату</span>
                 </span>
                 <span class="help-spoiler-chevron" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -111,47 +111,16 @@
             </summary>
 
             <div class="help-spoiler-body">
-                <div class="help-spoiler-section">
-                    <div class="step-header">
-                        <span class="step-badge">1</span>
-                        <h2>Кассаны браузерде ашыңыз (сілтеме арқылы өту)</h2>
-                    </div>
-
-                    <div class="callout-tip">
-                        💡 <strong>Уайымдамаңыз:</strong> <em>Төмендегі сілтемені басқан кезде касса жаңа терезеде ашылады. Бұл нұсқаулық ешқайда жоғалып кетпейді — қойындылар арасында еркін ауыса аласыз.</em>
-                    </div>
-
-                    <div class="callout-warn">
-                        <div class="callout-warn-title">⚠️ Сілтемені ашу кезіндегі маңызды нюанстар:</div>
-                        <ul>
-                            <li><strong>Қай браузерде ашу керек:</strong> орнату <strong>тек</strong> ресми браузерлерде — <strong>Google Chrome</strong> (Android үшін) немесе <strong>Safari</strong> (iPhone/iPad үшін) арқылы сәтті өтеді. Егер нұсқаулықты мессенджер ішінде (WhatsApp, Telegram) немесе кіріктірілген браузерде ашсаңыз, <strong>төмендегі сілтемені көшіріп алып, Chrome немесе Safari мекенжай жолағына қолмен қойыңыз</strong>.</li>
-                            <li>
-                                <strong>Android үшін (Планшеттер мен Телефондар):</strong> сілтемені басқаннан кейін ескертуі бар қара экран (<em>Continue to external site</em>) шықса, <strong>click here</strong> дегенді басыңыз:
-                                <div class="img-wrap">
-                                    <img src="./img/setup/step5_android_external.png" alt="Continue to external site қара экраны: click here басыңыз" loading="lazy">
-                                </div>
-                            </li>
-                            <li>
-                                <strong>iPhone/iPad үшін (⚠️ Өте маңызды):</strong> экранның төменгі оң жақ бұрышында <strong>компас белгішесі</strong> тұрса, оны міндетті түрде басыңыз — бұл кассаны толыққанды Safari браузерінде ашады, әйтпесе Google арқылы кіру жұмыс істемейді.
-                                <div class="img-wrap">
-                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="iPhone экраны: төменгі оң жақ бұрыштағы компас белгішесін басыңыз" loading="lazy">
-                                </div>
-                            </li>
-                        </ul>
-                    </div>
-
-                    <div class="cta-card">
-                        <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Trade Control орнатуға өту</a>
-                        <p class="cta-url">Chrome / Safari браузеріне көшіруге арналған сілтеме:<br><a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
-                    </div>
+                <div class="callout-tip">
+                    💡 <strong><code>tc-hub.cc</code> сілтемесі қалай жұмыс істейді:</strong> егер дүкен аккаунты бұл құрылғыға бұрыннан байланған болса — ашқан кезде бірден <strong>PIN-код</strong> терезесі ашылады; егер кіру алғаш рет жасалса — <strong>Google</strong> авторизациясы ашылады.
                 </div>
 
                 <div class="help-spoiler-section">
                     <div class="step-header">
-                        <span class="step-badge">2</span>
-                        <h2>Google арқылы алғашқы кіру және жүйені іске қосу</h2>
+                        <span class="step-badge">1</span>
+                        <h2>Жаңа аккаунтты тіркеу және дүкенді іске қосу (иесі / менеджер үшін)</h2>
                     </div>
-                    <p>Сілтеме арқылы өткен соң Google жүйесі Trade Control қосымшасына аккаунтыңызға қолжетімділік беруді растауды сұрайды (бұрыннан бар дүкен үшін база бірден қосылып, PIN-код экраны ашылады; жаңа дүкен үшін іске қосу экраны шығады).</p>
+                    <p><code>https://tc-hub.cc/</code> сілтемесі арқылы өткен соң Google жүйесі Trade Control қосымшасына аккаунтыңызға қолжетімділік беруді растауды сұрайды (бұрыннан бар дүкен үшін база бірден қосылып, PIN-код экраны ашылады; жаңа дүкен үшін іске қосу экраны шығады).</p>
                     <p>Терминал жеке орнатылатындықтан және жаппай пайдалануға жарияланбайтындықтан, Google қосымшаның тексерілмегені туралы қосымша растау экранын көрсетуі мүмкін. Кіруді аяқтау үшін экрандағы нұсқауларды орындаңыз (<strong>Қосымша параметрлер</strong> / <code>Advanced</code> → қосымшаға өту → <strong>Барлығын таңдау</strong> / <code>Select all</code> → <strong>Жалғастыру</strong> / <code>Continue</code>).</p>
 
                     <div class="screen-label">👉 Google растау экраны</div>
@@ -184,10 +153,31 @@
 
                 <div class="help-spoiler-section">
                     <div class="step-header">
+                        <span class="step-badge">2</span>
+                        <h2>Қызметкерлердің телефондарын қосу (Google аккаунтынсыз)</h2>
+                    </div>
+                    <p>Сатушының телефонын немесе планшетін қосу үшін оның құрылғысында иесінің Google аккаунтын енгізу <strong>қажет емес</strong> — тұрақты <strong>Дүкен сілтемесін</strong> жіберу жеткілікті:</p>
+                    <ol>
+                        <li>Менеджер (немесе иесі) кассада <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Қызметкерлерге қолжетімділік»</strong> бөлімін ашып, <strong>«Сілтемені көшіру»</strong> түймесін басады және тұрақты <strong>Дүкен сілтемесін</strong> (<code>https://tc-hub.cc/?k=...</code> форматында) сатушыға жібереді.</li>
+                        <li>Сатушы алынған сілтемені ресми браузерде — <strong>Safari</strong> (iPhone/iPad үшін) немесе <strong>Google Chrome</strong> (Android үшін) арқылы ашып, касса белгішесін басты экранға шығарады (төмендегі <strong>3-қадамды</strong> қараңыз).</li>
+                        <li>Құрылғы дүкенге автоматты түрде байланып, бірден <strong>PIN-код</strong> енгізу экраны ашылады — сатушы өз жеке PIN-кодымен кассаға кіреді.</li>
+                    </ol>
+
+                    <div class="callout-tip">
+                        🔒 <strong>Қауіпсіздік және сілтемені басқару:</strong>
+                        <ul>
+                            <li><strong>Google Дискіге қолжетімділік жоқ:</strong> сатушы тек өз рөлінің құқықтары шегінде кассамен ғана жұмыс істейді — оның сіздің Google Дискіңізге және <code>POS Config</code> баптаулар кестесіне қолжетімділігі болмайды.</li>
+                            <li><strong>Сілтемені жаңарту (қайта шығару):</strong> егер сілтеме бөгде адамдарға түсіп кетсе немесе ескі мекенжай бойынша жаңа қосылуларды жабу қажет болса, менеджер кез келген уақытта <strong>Параметрлер → Қызметкерлерге қолжетімділік</strong> бөлімінде <strong>«Сілтемені жаңарту»</strong> түймесін баса алады. Ескі сілтеме бірден жұмыс істемей қалады (бұрын қосылған телефондар жұмысын жалғастырады, ал жаңа қызметкерлерге жаңа сілтемені жіберу қажет).</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="help-spoiler-section">
+                    <div class="step-header">
                         <span class="step-badge">3</span>
                         <h2>Касса белгішесін басты экранға шығару (телефон, планшет, ПК)</h2>
                     </div>
-                    <p>Браузерде кассаны ашып, дүкенге кіргеннен кейін белгішені құрылғыңыздың басты экранына шығарып алыңыз — терминал бөлек толық экранды қосымша сияқты іске қосылады.</p>
+                    <p>Браузерде кассаны ашқаннан кейін (иесінің аккаунтымен немесе Дүкен сілтемесі арқылы) белгішені құрылғыңыздың басты экранына шығарып алыңыз — терминал бөлек толық экранды қосымша сияқты іске қосылады.</p>
 
                     <div class="platform-block">
                         <h3>Егер сізде iPhone немесе iPad болса (Safari):</h3>
@@ -224,6 +214,41 @@
                             <li><em>Балама жол:</em> браузердің жоғарғы оң жақ бұрышындағы <strong>үш нүктені</strong> басыңыз → <strong>«Сақтау және бөлісу»</strong> (немесе <strong>«Қосымшалар»</strong>) → <strong>«Бетті қосымша ретінде орнату»</strong>.</li>
                             <li>Компьютердің жұмыс үстелінде касса белгішесі пайда болады.</li>
                         </ol>
+                    </div>
+                </div>
+
+                <div class="help-spoiler-section">
+                    <div class="step-header">
+                        <span class="step-badge">4</span>
+                        <h2>Іске қосар алдындағы маңызды нюанстар және орнату сілтемесі</h2>
+                    </div>
+
+                    <div class="callout-tip">
+                        💡 <strong>Уайымдамаңыз:</strong> <em>Төмендегі сілтемені басқан кезде касса жаңа терезеде ашылады. Бұл нұсқаулық ешқайда жоғалып кетпейді — қойындылар арасында еркін ауыса аласыз.</em>
+                    </div>
+
+                    <div class="callout-warn">
+                        <div class="callout-warn-title">⚠️ Сілтемені ашу кезіндегі маңызды нюанстар:</div>
+                        <ul>
+                            <li><strong>Қай браузерде ашу керек:</strong> орнату <strong>тек</strong> ресми браузерлерде — <strong>Google Chrome</strong> (Android үшін) немесе <strong>Safari</strong> (iPhone/iPad үшін) арқылы сәтті өтеді. Егер нұсқаулықты мессенджер ішінде (WhatsApp, Telegram) немесе кіріктірілген браузерде ашсаңыз, <strong>төмендегі сілтемені көшіріп алып, Chrome немесе Safari мекенжай жолағына қолмен қойыңыз</strong>.</li>
+                            <li>
+                                <strong>Android үшін (Планшеттер мен Телефондар):</strong> сілтемені басқаннан кейін ескертуі бар қара экран (<em>Continue to external site</em>) шықса, <strong>click here</strong> дегенді басыңыз:
+                                <div class="img-wrap">
+                                    <img src="./img/setup/step5_android_external.png" alt="Continue to external site қара экраны: click here басыңыз" loading="lazy">
+                                </div>
+                            </li>
+                            <li>
+                                <strong>iPhone/iPad үшін (⚠️ Өте маңызды):</strong> экранның төменгі оң жақ бұрышында <strong>компас белгішесі</strong> тұрса, оны міндетті түрде басыңыз — бұл кассаны толыққанды Safari браузерінде ашады, әйтпесе Google арқылы кіру және белгішені орнату жұмыс істемейді.
+                                <div class="img-wrap">
+                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="iPhone экраны: төменгі оң жақ бұрыштағы компас белгішесін басыңыз" loading="lazy">
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="cta-card">
+                        <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Trade Control орнатуға өту</a>
+                        <p class="cta-url">Chrome / Safari браузеріне көшіруге арналған сілтеме:<br><a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
                     </div>
                 </div>
             </div>

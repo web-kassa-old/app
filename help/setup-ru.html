@@ -33,7 +33,7 @@
             <ul class="toc-list">
                 <li><a class="toc-link" href="#block-pin"><span class="toc-num">1</span><span>Вход по PIN-коду и смена сотрудника</span></a></li>
                 <li><a class="toc-link" href="#block-roles"><span class="toc-num">2</span><span>Роли пользователей: Кассир и Менеджер</span></a></li>
-                <li><a class="toc-link" href="#block-install"><span class="toc-num">3</span><span>Установка на новый телефон или ПК</span></a></li>
+                <li><a class="toc-link" href="#block-install"><span class="toc-num">3</span><span>Подключение нового аккаунта и установка кассы</span></a></li>
             </ul>
         </nav>
 
@@ -42,12 +42,12 @@
                 <span class="step-badge">1</span>
                 <h2>Вход по PIN-коду и смена сотрудника</h2>
             </div>
-            <p>После первичной привязки устройства к вашему Google-аккаунту касса открывается сразу на экране ввода <strong>4-значного PIN-кода</strong>.</p>
+            <p>После первичной привязки устройства к магазину (через Google-аккаунт владельца или по Ссылке магазина) касса открывается сразу на экране ввода <strong>4-значного PIN-кода</strong>.</p>
             <ul>
                 <li><strong>Быстрый вход:</strong> введите 4 цифры вашего личного PIN-кода — касса войдёт автоматически, без дополнительных подтверждений. После первой установки действует стартовый PIN <code>1111</code> (рекомендуется сменить его в таблице настроек <code>POS Config</code> — <a class="inline-link" href="./database-ru.html#faq">как добавить сотрудника и сменить PIN</a>).</li>
                 <li><strong>Смена кассира:</strong> чтобы завершить смену и передать терминал другому сотруднику, нажмите <strong>красную кнопку выхода</strong> (<span class="btn-ico btn-ico-exit" aria-hidden="true">✕</span>) в правом верхнем углу — откроется экран ввода PIN-кода.</li>
                 <li><strong>Работа при пропадании интернета:</strong> если связь временно пропала, последний входивший сотрудник всё равно сможет открыть кассу по своему PIN-коду (если устройство не было перезагружено) и пробивать чеки без интернета — подробнее в разделе <a class="inline-link" href="./reports-ru.html#block-offline">Работа без интернета и очередь чеков</a>.</li>
-                <li><strong>Защита от подбора:</strong> после <strong>3 неверных попыток</strong> подряд экран входа автоматически блокируется на <strong>5 минут</strong> с обратным отсчётом.</li>
+                <li><strong>Защита от подбора:</strong> после <strong>5 неверных попыток</strong> подряд вход блокируется на <strong>5 минут</strong> на уровне сервера с обратным отсчётом (ограничение действует на весь магазин и не обходится сменой браузера или режимом инкогнито).</li>
             </ul>
 
             <div class="callout-warn">
@@ -103,7 +103,7 @@
             <summary>
                 <span class="help-spoiler-title">
                     <span aria-hidden="true">📱</span>
-                    <span>Как установить приложение на новый телефон или ПК</span>
+                    <span>Подключение нового аккаунта и установка кассы</span>
                 </span>
                 <span class="help-spoiler-chevron" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -111,47 +111,16 @@
             </summary>
 
             <div class="help-spoiler-body">
-                <div class="help-spoiler-section">
-                    <div class="step-header">
-                        <span class="step-badge">1</span>
-                        <h2>Откройте кассу в браузере (переход по ссылке)</h2>
-                    </div>
-
-                    <div class="callout-tip">
-                        💡 <strong>Не переживайте:</strong> <em>Когда вы нажмёте на ссылку ниже, касса откроется в новом окне. Эта инструкция никуда не исчезнет — вы сможете спокойно переключаться между вкладками.</em>
-                    </div>
-
-                    <div class="callout-warn">
-                        <div class="callout-warn-title">⚠️ Важные нюансы при открытии ссылки:</div>
-                        <ul>
-                            <li><strong>В каком браузере открывать:</strong> установка пройдёт успешно <strong>только</strong> в официальных браузерах — <strong>Google Chrome</strong> (для Android) или <strong>Safari</strong> (для iPhone/iPad). Если вы открыли инструкцию внутри мессенджера (WhatsApp, Telegram) или во встроенном браузере, <strong>скопируйте ссылку ниже и вставьте её вручную в адресную строку Chrome или Safari</strong>.</li>
-                            <li>
-                                <strong>Для Android (Планшеты и Телефоны):</strong> если после нажатия на ссылку появится чёрный экран с предупреждением (<em>Continue to external site</em>), нажмите <strong>click here</strong>:
-                                <div class="img-wrap">
-                                    <img src="./img/setup/step5_android_external.png" alt="Чёрный экран Continue to external site: нажмите click here" loading="lazy">
-                                </div>
-                            </li>
-                            <li>
-                                <strong>Для iPhone/iPad (⚠️ Критически важно):</strong> если в правом нижнем углу экрана есть <strong>значок компаса</strong>, обязательно нажмите на него — это откроет кассу в полноценном браузере Safari, иначе вход через Google не сработает.
-                                <div class="img-wrap">
-                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="Экран iPhone: нажмите на значок компаса в правом нижнем углу" loading="lazy">
-                                </div>
-                            </li>
-                        </ul>
-                    </div>
-
-                    <div class="cta-card">
-                        <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Перейти к установке Trade Control</a>
-                        <p class="cta-url">Ссылка для копирования в Chrome / Safari:<br><a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
-                    </div>
+                <div class="callout-tip">
+                    💡 <strong>Как работает ссылка <code>tc-hub.cc</code>:</strong> если аккаунт магазина уже привязан к этому устройству — при открытии сразу появится окно ввода <strong>PIN-кода</strong>; если вход выполняется впервые — откроется авторизация <strong>Google</strong>.
                 </div>
 
                 <div class="help-spoiler-section">
                     <div class="step-header">
-                        <span class="step-badge">2</span>
-                        <h2>Первичный вход через Google и активация системы</h2>
+                        <span class="step-badge">1</span>
+                        <h2>Регистрация нового аккаунта и активация магазина (для владельца / менеджера)</h2>
                     </div>
-                    <p>После перехода по ссылке Google попросит подтвердить доступ Trade Control к вашему аккаунту (для существующего магазина система сразу подключит вашу базу и откроет экран PIN-кода; для нового — откроет экран активации).</p>
+                    <p>После перехода по ссылке <code>https://tc-hub.cc/</code> Google попросит подтвердить доступ Trade Control к вашему аккаунту (для существующего магазина система сразу подключит вашу базу и откроет экран PIN-кода; для нового — откроет экран активации).</p>
                     <p>Поскольку терминал устанавливается индивидуально и не публикуется для массового использования, Google может показать экран предупреждения о том, что приложение не проверено. Следуйте подсказкам на экране (<strong>Дополнительные настройки</strong> / <code>Advanced</code> → переход к приложению → <strong>Выбрать всё</strong> / <code>Select all</code> → <strong>Продолжить</strong> / <code>Continue</code>), чтобы завершить вход.</p>
 
                     <div class="screen-label">👉 Экран подтверждения Google</div>
@@ -184,10 +153,31 @@
 
                 <div class="help-spoiler-section">
                     <div class="step-header">
+                        <span class="step-badge">2</span>
+                        <h2>Подключение телефонов сотрудников (без Google-аккаунта)</h2>
+                    </div>
+                    <p>Чтобы подключить телефон или планшет продавца, вводить Google-аккаунт владельца на устройстве сотрудника <strong>не нужно</strong> — достаточно отправить постоянную <strong>Ссылку магазина</strong>:</p>
+                    <ol>
+                        <li>Менеджер (или владелец) открывает в кассе <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Доступ для сотрудников»</strong>, нажимает <strong>«Копировать ссылку»</strong> и отправляет полученную постоянную <strong>Ссылку магазина</strong> (вида <code>https://tc-hub.cc/?k=...</code>) продавцу.</li>
+                        <li>Продавец открывает эту ссылку в официальном браузере — <strong>Safari</strong> (на iPhone/iPad) или <strong>Google Chrome</strong> (на Android) — и выводит ярлык кассы на главный экран (см. <strong>Шаг 3</strong> ниже).</li>
+                        <li>Устройство автоматически привязывается к магазину и сразу открывает экран ввода <strong>PIN-кода</strong> — продавец входит в кассу по своему личному PIN-коду.</li>
+                    </ol>
+
+                    <div class="callout-tip">
+                        🔒 <strong>Безопасность и управление ссылкой:</strong>
+                        <ul>
+                            <li><strong>Без доступа к Google Диску:</strong> продавец работает только с кассой в пределах прав своей роли — доступа к вашему Google Диску и таблице настроек <code>POS Config</code> у него нет.</li>
+                            <li><strong>Перевыпуск ссылки:</strong> если ссылка попала к посторонним или нужно закрыть подключения по старому адресу, менеджер может в любой момент нажать <strong>«Перевыпустить ссылку»</strong> в разделе <strong>Настройки → Доступ для сотрудников</strong>. Старая ссылка сразу перестанет работать (уже подключённые телефоны продолжат работу, а новым сотрудникам нужно отправить новую ссылку).</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="help-spoiler-section">
+                    <div class="step-header">
                         <span class="step-badge">3</span>
                         <h2>Вывод ярлыка кассы на главный экран (телефон, планшет, ПК)</h2>
                     </div>
-                    <p>После того как вы открыли кассу в браузере и вошли в магазин, выведите ярлык на главный экран устройства — терминал будет запускаться как отдельное приложение на весь экран.</p>
+                    <p>После того как вы открыли кассу в браузере (под аккаунтом владельца или по Ссылке магазина), выведите ярлык на главный экран устройства — терминал будет запускаться как отдельное приложение на весь экран.</p>
 
                     <div class="platform-block">
                         <h3>Если у вас iPhone или iPad (Safari):</h3>
@@ -224,6 +214,41 @@
                             <li><em>Альтернативный путь:</em> нажмите на <strong>три точки</strong> в правом верхнем углу браузера → <strong>«Сохранить и поделиться»</strong> (или <strong>«Приложения»</strong>) → <strong>«Установить страницу как приложение»</strong>.</li>
                             <li>На рабочем столе компьютера появится иконка кассы.</li>
                         </ol>
+                    </div>
+                </div>
+
+                <div class="help-spoiler-section">
+                    <div class="step-header">
+                        <span class="step-badge">4</span>
+                        <h2>Важные нюансы перед запуском и ссылка на установку</h2>
+                    </div>
+
+                    <div class="callout-tip">
+                        💡 <strong>Не переживайте:</strong> <em>Когда вы нажмёте на ссылку ниже, касса откроется в новом окне. Эта инструкция никуда не исчезнет — вы сможете спокойно переключаться между вкладками.</em>
+                    </div>
+
+                    <div class="callout-warn">
+                        <div class="callout-warn-title">⚠️ Важные нюансы при открытии ссылки:</div>
+                        <ul>
+                            <li><strong>В каком браузере открывать:</strong> установка пройдёт успешно <strong>только</strong> в официальных браузерах — <strong>Google Chrome</strong> (для Android) или <strong>Safari</strong> (для iPhone/iPad). Если вы открыли инструкцию внутри мессенджера (WhatsApp, Telegram) или во встроенном браузере, <strong>скопируйте ссылку ниже и вставьте её вручную в адресную строку Chrome или Safari</strong>.</li>
+                            <li>
+                                <strong>Для Android (Планшеты и Телефоны):</strong> если после нажатия на ссылку появится чёрный экран с предупреждением (<em>Continue to external site</em>), нажмите <strong>click here</strong>:
+                                <div class="img-wrap">
+                                    <img src="./img/setup/step5_android_external.png" alt="Чёрный экран Continue to external site: нажмите click here" loading="lazy">
+                                </div>
+                            </li>
+                            <li>
+                                <strong>Для iPhone/iPad (⚠️ Критически важно):</strong> если в правом нижнем углу экрана есть <strong>значок компаса</strong>, обязательно нажмите на него — это откроет кассу в полноценном браузере Safari, иначе вход через Google и установка ярлыка не сработают.
+                                <div class="img-wrap">
+                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="Экран iPhone: нажмите на значок компаса в правом нижнем углу" loading="lazy">
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="cta-card">
+                        <a class="cta-btn" href="https://tc-hub.cc/" target="_blank" rel="noopener">Перейти к установке Trade Control</a>
+                        <p class="cta-url">Ссылка для копирования в Chrome / Safari:<br><a href="https://tc-hub.cc/" target="_blank" rel="noopener">https://tc-hub.cc/</a></p>
                     </div>
                 </div>
             </div>
