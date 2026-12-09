@@ -10,11 +10,64 @@
 
     <script src="config.js?v=6.0.0"></script>
 
-    <link rel="manifest" href="manifest.json" />
+    <link id="app-manifest" rel="manifest" href="manifest.json" />
+    <script>
+      (function setupDynamicManifestForJoinLink() {
+        try {
+          var isStandalone =
+            (window.matchMedia &&
+              window.matchMedia("(display-mode: standalone)").matches) ||
+            window.navigator.standalone === true;
+          window._isStandaloneMode = isStandalone;
+
+          var params = new URLSearchParams(window.location.search);
+          var rawKey = params.get("k");
+          if (rawKey && rawKey.trim() && !isStandalone) {
+            var manifestObj = {
+              name: "Касса POS",
+              short_name: "Касса",
+              start_url: window.location.href,
+              scope: new URL("./", window.location.href).href,
+              display: "standalone",
+              background_color: "#121212",
+              theme_color: "#121212",
+              icons: [
+                {
+                  src: new URL("./icon-512.png", window.location.href).href,
+                  sizes: "512x512",
+                  type: "image/png",
+                },
+              ],
+            };
+            var manifestJson = JSON.stringify(manifestObj);
+            var manifestHref = "";
+            if (
+              typeof Blob !== "undefined" &&
+              window.URL &&
+              URL.createObjectURL
+            ) {
+              var blob = new Blob([manifestJson], {
+                type: "application/manifest+json",
+              });
+              manifestHref = URL.createObjectURL(blob);
+            } else {
+              manifestHref =
+                "data:application/manifest+json;charset=utf-8," +
+                encodeURIComponent(manifestJson);
+            }
+            var linkEl = document.getElementById("app-manifest");
+            if (linkEl && manifestHref) {
+              linkEl.setAttribute("href", manifestHref);
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/png" href="icon-512.png" />
     <link rel="apple-touch-icon" href="icon.png" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Касса" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
 
     <meta
@@ -77,9 +130,17 @@
     </script>
 
     <script>
-      // 2. Мгновенный перехват постоянной ссылки магазина (?k=...) и очистка адресной строки
+      // 2. Мгновенный перехват постоянной ссылки магазина (?k=...):
+      //    в установленном ярлыке (standalone) очищаем адресную строку;
+      //    в обычном браузере оставляем ?k=..., чтобы «На экран Домой» сохранил ссылку с ключом.
       (function captureJoinLinkParam() {
         try {
+          const isStandalone =
+            (window.matchMedia &&
+              window.matchMedia("(display-mode: standalone)").matches) ||
+            window.navigator.standalone === true;
+          window._isStandaloneMode = isStandalone;
+
           const params = new URLSearchParams(window.location.search);
           const lang = params.get("lang");
           if (lang === "kz" || lang === "ru") {
@@ -87,13 +148,30 @@
           }
           const rawKey = params.get("k");
           if (rawKey && rawKey.trim()) {
-            window._pendingJoinKey = rawKey.trim();
-            document.documentElement.classList.add("is-joining");
-            window.history.replaceState(
-              {},
-              document.title,
-              window.location.pathname,
-            );
+            const cleanKey = rawKey.trim();
+            let existingApiKey = "";
+            try {
+              existingApiKey = String(
+                localStorage.getItem("CLIENT_API_KEY") || "",
+              ).trim();
+            } catch (storageErr) {}
+
+            if (isStandalone) {
+              window.history.replaceState(
+                {},
+                document.title,
+                window.location.pathname,
+              );
+              // При повторном запуске установленного ярлыка ключ магазина уже в localStorage —
+              // сразу открываем PIN-экран без повторного запроса resolveJoinKey
+              if (!existingApiKey) {
+                window._pendingJoinKey = cleanKey;
+                document.documentElement.classList.add("is-joining");
+              }
+            } else {
+              window._pendingJoinKey = cleanKey;
+              document.documentElement.classList.add("is-joining");
+            }
           }
         } catch (e) {}
       })();

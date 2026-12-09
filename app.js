@@ -308,15 +308,37 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-// 1. Читаем адресную строку
+// 1. Читаем адресную строку и режим запуска (обычный браузер vs установленный ярлык)
+const isStandaloneApp =
+  (window.matchMedia &&
+    window.matchMedia("(display-mode: standalone)").matches) ||
+  window.navigator.standalone === true;
+window._isStandaloneMode = isStandaloneApp;
+
 const urlParams = new URLSearchParams(window.location.search);
 const langParam = urlParams.get("lang") || window._pendingLangParam || null;
-const joinKeyParam = window._pendingJoinKey || urlParams.get("k") || null;
+const rawUrlJoinKey = urlParams.get("k");
+const existingStoredApiKey = String(
+  localStorage.getItem("CLIENT_API_KEY") || "",
+).trim();
 
-if (joinKeyParam && String(joinKeyParam).trim()) {
-  window._pendingJoinKey = String(joinKeyParam).trim();
-  if (document.documentElement) {
+// Если приложение открыто как установленный ярлык и ключ магазина уже в localStorage,
+// повторный resolveJoinKey не нужен — достаточно очистить адресную строку
+if (window._pendingJoinKey) {
+  if (isStandaloneApp && existingStoredApiKey) {
+    window._pendingJoinKey = "";
+    if (document.documentElement) {
+      document.documentElement.classList.remove("is-joining");
+    }
+  } else if (document.documentElement) {
     document.documentElement.classList.add("is-joining");
+  }
+} else if (rawUrlJoinKey && String(rawUrlJoinKey).trim()) {
+  if (!isStandaloneApp || !existingStoredApiKey) {
+    window._pendingJoinKey = String(rawUrlJoinKey).trim();
+    if (document.documentElement) {
+      document.documentElement.classList.add("is-joining");
+    }
   }
 }
 
@@ -332,8 +354,15 @@ if (langParam === "kz" || langParam === "ru") {
   currentLang = localStorage.getItem("pos_lang") || "ru";
 }
 
-// Стираем ?k=... и/или ?lang=... из адресной строки, чтобы ключ не светился на экране
-if (urlParams.has("k") || langParam === "kz" || langParam === "ru") {
+// В установленном ярлыке (standalone) стираем ?k=... из адресной строки;
+// в обычном браузере оставляем ?k=..., чтобы «На экран "Домой"» сохранил полную ссылку магазина
+if (urlParams.has("k")) {
+  if (isStandaloneApp) {
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (e) {}
+  }
+} else if (langParam === "kz" || langParam === "ru") {
   try {
     window.history.replaceState({}, document.title, window.location.pathname);
   } catch (e) {}
@@ -4685,6 +4714,22 @@ async function handleJoinLinkOnStartup(joinKey) {
       localStorage.setItem("CLIENT_API_KEY", nextApiKey);
       CLIENT_API_KEY = nextApiKey;
       window._pendingJoinKey = "";
+
+      // Очищаем адресную строку только в установленном ярлыке (standalone),
+      // а в обычном браузере оставляем ?k=... для корректного «На экран "Домой"»
+      const isStandaloneNow =
+        (window.matchMedia &&
+          window.matchMedia("(display-mode: standalone)").matches) ||
+        window.navigator.standalone === true;
+      if (isStandaloneNow && window.location.search) {
+        try {
+          window.history.replaceState(
+            {},
+            document.title,
+            window.location.pathname,
+          );
+        } catch (e) {}
+      }
 
       if (document.documentElement) {
         document.documentElement.classList.remove("is-joining");
