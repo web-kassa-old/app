@@ -4671,7 +4671,6 @@ function renderStaffInstallScreen() {
   const badgeEl = document.getElementById("staff-install-badge");
   const titleEl = document.getElementById("staff-install-title");
   const bodyEl = document.getElementById("staff-install-body");
-  const skipBtn = document.getElementById("staff-install-skip-btn");
 
   syncStaffInstallLangButtons();
 
@@ -4691,16 +4690,6 @@ function renderStaffInstallScreen() {
 
   if (cardEl) {
     cardEl.classList.toggle("staff-install-card--success", isInstalledScenario);
-  }
-
-  if (skipBtn) {
-    if (isInstalledScenario) {
-      skipBtn.style.display = "none";
-    } else {
-      skipBtn.style.display = "";
-      skipBtn.textContent =
-        dict.staff_inst_skip_btn || "Пропустить и ввести PIN сейчас";
-    }
   }
 
   if (!bodyEl || !titleEl) return;
@@ -4724,8 +4713,15 @@ function renderStaffInstallScreen() {
       dict.staff_inst_done_desc ||
       "Закройте это окно и откройте Trade Control с главного экрана устройства.";
 
+    const waitEl = document.createElement("p");
+    waitEl.className = "staff-install-success-note";
+    waitEl.textContent =
+      dict.staff_inst_done_wait ||
+      "Иконка появится на главном экране в течение 5–10 секунд.";
+
     bodyEl.appendChild(iconEl);
     bodyEl.appendChild(descEl);
+    bodyEl.appendChild(waitEl);
     return;
   }
 
@@ -4783,6 +4779,13 @@ function renderStaffInstallScreen() {
         dict.staff_inst_chrome_prompt_desc ||
         "Нажмите кнопку ниже, чтобы добавить иконку кассы на главный экран в один тап";
       bodyEl.appendChild(hintEl);
+
+      const closeHintEl = document.createElement("p");
+      closeHintEl.className = "staff-install-warn-hint";
+      closeHintEl.textContent =
+        dict.staff_inst_android_close_hint ||
+        "Если вверху слева есть крестик (✕) — сначала нажмите три точки (⋮) → «Открыть в Chrome», и уже там нажмите «Установить».";
+      bodyEl.appendChild(closeHintEl);
 
       const installBtn = document.createElement("button");
       installBtn.type = "button";
@@ -4860,20 +4863,6 @@ window.setStaffInstallLang = function (lang) {
   if (window._staffInstallState && window._staffInstallState.active) {
     renderStaffInstallScreen();
   }
-};
-
-window.skipStaffInstallScreen = function () {
-  if (window._staffInstallState) {
-    window._staffInstallState.active = false;
-  }
-  const installScreen = document.getElementById("staff-install-screen");
-  const googleScreen = document.getElementById("google-screen");
-  const pinScreen = document.getElementById("pin-screen");
-  if (installScreen) installScreen.style.display = "none";
-  if (googleScreen) googleScreen.style.display = "none";
-  if (pinScreen) pinScreen.style.display = "flex";
-  checkBlockTimer();
-  displayAppVersion();
 };
 
 window.onStaffInstallPromptReady = function () {

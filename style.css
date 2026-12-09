@@ -6264,25 +6264,15 @@ html.is-joining #join-screen {
     cursor: not-allowed;
 }
 
-.staff-install-skip-btn {
-    width: 100%;
-    margin-top: auto;
-    padding: 12px 14px;
+.staff-install-warn-hint {
+    margin: 0;
+    padding: 10px 12px;
     border-radius: 8px;
     background: var(--bg-hover);
-    border: 1px solid var(--border-light);
-    color: var(--text-muted);
-    font-size: 13.5px;
-    font-weight: 700;
-    cursor: pointer;
-    text-align: center;
-    box-sizing: border-box;
-    -webkit-tap-highlight-color: transparent;
-    transition: opacity 0.15s ease, color 0.15s ease;
-}
-
-.staff-install-skip-btn:active {
-    opacity: 0.85;
+    border: 1px solid var(--border-focus);
+    border-left: 3px solid var(--accent-yellow);
+    font-size: 13px;
+    line-height: 1.45;
     color: var(--text-main);
 }
 
@@ -6325,4 +6315,12 @@ html.is-joining #join-screen {
     font-size: 15px;
     line-height: 1.5;
     color: var(--text-main);
+}
+
+.staff-install-success-note {
+    order: 4;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-muted);
 }
