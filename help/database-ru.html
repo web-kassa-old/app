@@ -58,8 +58,8 @@
                 </li>
                 <li><strong>Папки с файлами:</strong>
                     <ul>
-                        <li><strong>Фотографии</strong> — снимки товаров, загруженные через кассу.</li>
-                        <li><strong>Накладные</strong> — оригиналы загруженных Excel-накладных, разложенные по годам и номерам документов.</li>
+                        <li><strong>Фотографии</strong> — снимки товаров, загруженные через кассу (<a class="inline-link" href="./pos-ru.html#block-photos">как добавлять фото</a>).</li>
+                        <li><strong>Накладные</strong> — оригиналы загруженных Excel-накладных, разложенные по годам и номерам документов (<a class="inline-link" href="./income-ru.html">Приёмка товара</a>).</li>
                         <li><strong>Резервные копии</strong> (и отдельная папка <strong>Секретные копии</strong>) — автоматические ночные копии обеих рабочих таблиц.</li>
                     </ul>
                 </li>
@@ -72,8 +72,9 @@
                 <h2>Активация архивации</h2>
             </div>
             <p>Чтобы фото товаров, накладные и ночные резервные копии сохранялись на ваш Google Диск полностью автоматически, один раз активируйте архивацию <strong>с компьютера</strong> (в браузере):</p>
+            <p><em>Если под рукой нет компьютера, таблицу можно открыть в браузере телефона в режиме «Версия для ПК».</em></p>
             <ol>
-                <li>Откройте таблицу <strong><code>Trade Control</code></strong> (через <strong>Настройки → База → Таблица: Товары и чеки</strong> или прямо на Google Диске).</li>
+                <li>Откройте таблицу <strong><code>Trade Control</code></strong> (через <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«База»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) → <strong>«Таблица: Товары и чеки»</strong> или прямо на Google Диске).</li>
                 <li>В верхнем меню таблицы нажмите <strong><code>⚙️ Касса</code></strong> → <strong><code>🛡️ Активировать архивацию</code></strong>.</li>
                 <li>Откроется стандартное окно проверки безопасности Google. Подтвердите доступ в четыре клика (в скобках указаны названия кнопок, если интерфейс Google на английском):
                     <ol>
@@ -203,7 +204,7 @@
                         <ul class="sheet-cols-list">
                             <li><span class="status-badge status-badge--red">Авто 🔒</span> <strong>Верхний системный блок не трогать</strong> — там хранятся служебные привязки таблицы и папок.</li>
                             <li><span class="status-badge status-badge--green">Вручную</span> <strong>Исключения в верхнем блоке</strong>, которые можно менять: <strong>ставка НДС по умолчанию</strong>, <strong>электронная почта для уведомлений при проблемах с созданием резервных копий</strong> и <strong>количество хранимых резервных копий</strong> (по умолчанию <strong>30</strong>).</li>
-                            <li><span class="status-badge status-badge--green">Вручную</span> Блок <strong>«Сотрудники»</strong> (имена, роли и 4-значные PIN-коды) и блок <strong>«Тип логистики»</strong> (виды доставки и коэффициенты расчёта по весу кг / объёму CBM).</li>
+                            <li><span class="status-badge status-badge--green">Вручную</span> Блок <strong>«Сотрудники»</strong> (имена, роли и 4-значные PIN-коды) и блок <strong>«Тип логистики»</strong> (виды доставки и коэффициенты расчёта по весу кг / объёму в кубометрах <code>CBM</code>).</li>
                         </ul>
                     </div>
                 </details>
@@ -227,7 +228,7 @@
                     </summary>
                     <div class="faq-body">
                         <ul class="sheet-cols-list">
-                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Управляется только из приложения (<strong>Настройки → Шаблоны Kaspi</strong>) — вручную этот лист редактировать нельзя.</li>
+                            <li><span class="status-badge status-badge--red">Авто 🔒</span> Управляется только из приложения (<strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Шаблоны Kaspi»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">🛒</span>) — <a class="inline-link" href="./kaspi-ru.html#block-export">подробнее</a>) — вручную этот лист редактировать нельзя.</li>
                         </ul>
                     </div>
                 </details>
@@ -249,7 +250,7 @@
                 💡 <strong>Умный перерасчёт работает сам:</strong> <strong>при ручных правках в таблице сразу же автоматически выполняется перерасчёт во всех связанных ячейках</strong> — например, обновляется себестоимость товаров, итоги по поставке и актуальные остатки.
             </div>
 
-            <p>После того как вы внесли правки в Google Таблице, нажмите кнопку обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в верхней панели кассы — или просто подождите около минуты, и новые данные появятся на экране автоматически.</p>
+            <p>После того как вы внесли правки в Google Таблице, нажмите кнопку обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в верхней панели кассы — или просто подождите около минуты, и новые данные появятся на экране автоматически (<a class="inline-link" href="./reports-ru.html#block-sync">подробнее о синхронизации</a>).</p>
         </section>
 
         <section id="backups" class="step-card">
@@ -257,7 +258,7 @@
                 <span class="step-badge">5</span>
                 <h2>Резервные копии, очистка и восстановление</h2>
             </div>
-            <p>Внизу окна <strong>Настройки → База</strong> находится блок <strong>«Оперативные действия»</strong> — он помогает спокойно навести порядок в данных или вернуть случайно удалённую информацию.</p>
+            <p>Внизу окна <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«База»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) находится блок <strong>«Оперативные действия»</strong> — он помогает спокойно навести порядок в данных или вернуть случайно удалённую информацию.</p>
 
             <h3>Очистка базы и быстрый откат</h3>
             <p><strong>Жизненный пример:</strong> после установки кассы вы сначала потренировались — пробили несколько тестовых продаж, добавили пробные товары и проверили отчёты, а перед стартом реальной работы хотите удалить тренировочные записи и начать с чистого листа.</p>
@@ -293,7 +294,7 @@
                         <span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
                     </summary>
                     <div class="faq-body">
-                        Добавлять сотрудников и менять PIN-коды может <strong>только менеджер</strong>. Откройте <strong>Настройки → База → «Таблица: Настройки (Config)»</strong>, лист <strong><code>System</code></strong>, блок <strong>«Сотрудники»</strong>. Впишите нового сотрудника (имя, роль — продавец или менеджер — и 4-значный PIN-код) либо поменяйте PIN у существующего. Новый PIN-код заработает <strong>автоматически в течение минуты</strong>, либо вы можете обновить кассу сразу вручную кнопкой обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в верхней панели.
+                        Добавлять сотрудников и менять PIN-коды может <strong>только менеджер</strong> (<a class="inline-link" href="./setup-ru.html#block-roles">подробнее о ролях</a>). Откройте <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«База»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) → <strong>«Таблица: Настройки (Config)»</strong>, лист <strong><code>System</code></strong>, блок <strong>«Сотрудники»</strong>. Впишите нового сотрудника (имя, роль — продавец или менеджер — и 4-значный PIN-код) либо поменяйте PIN у существующего. Новый PIN-код заработает <strong>автоматически в течение минуты</strong>, либо вы можете обновить кассу сразу вручную кнопкой обновления (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) в верхней панели.
                     </div>
                 </details>
 
@@ -325,7 +326,7 @@
                     </summary>
                     <div class="faq-body">
                         Ничего страшного — система <strong>сама проверяет папки каждую ночь</strong> и автоматически достаёт случайно удалённые из Корзины Google Диска обратно на место вместе со всеми фотографиями, накладными и резервными копиями.<br><br>
-                        Если нужно вернуть папку срочно днём, не дожидаясь ночи — просто откройте в кассе <strong>Настройки → База</strong> и нажмите на кнопку нужной папки. Система сама запустит восстановление, и <strong>в течение 5 минут</strong> папка снова появится на Google Диске.
+                        Если нужно вернуть папку срочно днём, не дожидаясь ночи — просто откройте в кассе <strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«База»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) и нажмите на кнопку нужной папки. Система сама запустит восстановление, и <strong>в течение 5 минут</strong> папка снова появится на Google Диске.
                         <div class="callout-warn">
                             <div class="callout-warn-title">⚠️ Важно</div>
                             <p>Если папка была удалена <strong>окончательно</strong> (Корзина Google Диска уже очищена), система автоматически создаст <strong>новую пустую папку</strong> — старые фотографии товаров и накладные в неё не вернутся, и фото товаров придётся делать заново.</p>

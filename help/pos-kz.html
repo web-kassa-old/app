@@ -24,7 +24,7 @@
             <h1>🛒 Кассаның негізгі экраны: сату және қайтару</h1>
             <p>Күнделікті сату мен қайтаруды рәсімдеуге, Kaspi резервін тексеруге, тауар фотоларымен жұмыс істеуге және бағаларды жылдам түзетуге арналған Trade Control жүйесінің басты жұмыс экраны.</p>
             <div class="lead-note">
-                Касса интернет уақытша үзіліп қалса да жұмыс істей береді: чектер құрылғыдағы кезекте сақталады да, байланыс қалпына келген бойда базаға автоматты түрде жіберіледі.
+                Касса интернет уақытша үзіліп қалса да жұмыс істей береді: чектер құрылғыдағы кезекте сақталады да, байланыс қалпына келген бойда базаға автоматты түрде жіберіледі (<a class="inline-link" href="./reports-kz.html#block-offline">интернетсіз жұмыс туралы толығырақ</a>).
             </div>
         </header>
 
@@ -34,7 +34,7 @@
                 <li><a class="toc-link" href="#block-nav"><span class="toc-num">1</span><span>Жоғарғы панель және навигация</span></a></li>
                 <li><a class="toc-link" href="#block-sale"><span class="toc-num">2</span><span>Сату және қайтаруды рәсімдеу</span></a></li>
                 <li><a class="toc-link" href="#block-kaspi"><span class="toc-num">3</span><span>Себетте Kaspi резервін тексеру</span></a></li>
-                <li><a class="toc-link" href="#block-photos"><span class="toc-num">4</span><span>Тауар фотосуреттері (📷)</span></a></li>
+                <li><a class="toc-link" href="#block-photos"><span class="toc-num">4</span><span>Тауар фотосуреттері (<span class="btn-ico btn-ico-panel" aria-hidden="true">📷</span>)</span></a></li>
                 <li><a class="toc-link" href="#block-quick-edit"><span class="toc-num">5</span><span>Жылдам өңдеу және қолмен кіріс</span></a></li>
                 <li><a class="toc-link" href="#block-categories"><span class="toc-num">6</span><span>Санаттарды басқару (менеджер үшін)</span></a></li>
             </ul>
@@ -50,7 +50,7 @@
             <h3>Жұмыс режимі және кассирді ауыстыру</h3>
             <ul>
                 <li><strong>«Сату» / «Қайтару» ауыстырғышы:</strong> әдепкіде касса <strong>«Сату»</strong> режимінде ашылады. Сатып алушыға қайтару рәсімдеу үшін <strong>«Қайтару»</strong> режиміне ауысыңыз — режимдерді шатастырып алмау үшін экран фоны қою қызыл түске өзгереді.</li>
-                <li><strong>Қызыл шығу түймесі</strong> (<span class="btn-ico btn-ico-exit" aria-hidden="true">✕</span>) ауыстырғыштың оң жағында: ағымдағы қызметкердің ауысымын аяқтап, басқа кассир кіруі үшін PIN-код экранына қайтарады.</li>
+                <li><strong>Қызыл шығу түймесі</strong> (<span class="btn-ico btn-ico-exit" aria-hidden="true">✕</span>) ауыстырғыштың оң жағында: ағымдағы қызметкердің ауысымын аяқтап, басқа кассир кіруі үшін PIN-код экранына қайтарады (<a class="inline-link" href="./setup-kz.html#block-pin">PIN-кодпен кіру</a>).</li>
             </ul>
 
             <h3>Іздеу және штрихкод сканері</h3>
@@ -58,10 +58,10 @@
 
             <h3>Жоғарғы панель түймелері</h3>
             <ul>
-                <li><strong>Қалдықтарды жаңарту</strong> (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) — Google Кестеден өзекті қалдықтар мен бағаларды мәжбүрлеп жаңартады.</li>
+                <li><strong>Қалдықтарды жаңарту</strong> (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) — база кестесінен өзекті қалдықтар мен бағаларды бірден жүктейді (<a class="inline-link" href="./reports-kz.html#block-sync">синхрондау туралы толығырақ</a>).</li>
                 <li><strong>Тауар қабылдау</strong> (<span class="btn-ico btn-ico-income" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>) — Excel-ден жаңа жеткізілімдерді кіріске алу және жаңа тауар қосу. Толығырақ — <a class="inline-link" href="./income-kz.html">Тауар қабылдау</a> бөлімінде.</li>
                 <li><strong>Kaspi-ге жүктеу</strong> (<span class="btn-ico btn-ico-export" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>) — тауарларды Kaspi Дүкеніне жүктеуге арналған Excel файлдарын дайындап жүктеп алу және прайс-листті импорттау. Толығырақ — <a class="inline-link" href="./kaspi-kz.html">Kaspi Дүкен</a> бөлімінде.</li>
-                <li><strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) — осы жерден тілді ауыстыру (<code>RU</code> / <code>KZ</code>), чек кезегін жіберу және <a class="inline-link" href="./kaspi-kz.html#block-export">Kaspi шаблондары</a>, кэшті жаңарту және Google Дискідегі базаға кіру (менеджер үшін), <strong>«Есептер»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span>), жарық/қараңғы тақырыпты ауыстыру және пайдаланушы нұсқаулығы ашылады.</li>
+                <li><strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) — осы жерден тілді ауыстыру (<code>RU</code> / <code>KZ</code>), <a class="inline-link" href="./reports-kz.html#block-offline">чек кезегін жіберу</a>, <a class="inline-link" href="./kaspi-kz.html#block-export">Kaspi шаблондары</a>, <strong>«Кэшті жаңарту»</strong> түймесі (деректерді толық қайта жүктеу), <a class="inline-link" href="./database-kz.html">Google Дискідегі базаға кіру</a> (менеджер үшін), <strong>«Есептер»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span> — <a class="inline-link" href="./reports-kz.html">толығырақ</a>), жарық/қараңғы тақырыпты ауыстыру және пайдаланушы нұсқаулығы ашылады.</li>
             </ul>
 
             <h3>Мәртебе жолы</h3>
@@ -86,7 +86,7 @@
             <h3>Төменгі төлем панелі және чекті растау</h3>
             <p><strong>«Барлығы»</strong> жолының астында бес төлем тәсілінің түймесі орналасқан: <strong>«Қолма қол»</strong>, <strong>«QR»</strong>, <strong>«Бөліп төлеу»</strong>, <strong>«Терминал»</strong> және <strong>«Аударым»</strong>.</p>
             <div class="callout-tip">
-                💡 <strong>Түймелердегі күндік түсім:</strong> әрбір төлем тәсілі атауының астындағы сомалар дәл осы төлем арнасы бойынша <strong>ағымдағы күннің жиналған түсімін</strong> көрсетеді — кассир есептерге өтпей-ақ касса сомасын бірден көріп отырады.
+                💡 <strong>Түймелердегі күндік түсім:</strong> әрбір төлем тәсілі атауының астындағы сомалар дәл осы төлем арнасы бойынша <strong>ағымдағы күннің жиналған түсімін</strong> көрсетеді — кассир есептерге өтпей-ақ касса сомасын бірден көріп отырады. Чектер тарихын және кез келген күннің толық түсімін <a class="inline-link" href="./reports-kz.html">Есептер және синхрондау</a> бөлімінен қараңыз.
             </div>
             <p>Қажетті төлем тәсілін басқан соң барлық тауар тізімі, таңдалған төлем түрі және қорытынды сомасы бар <strong>чекті растау терезесі</strong> ашылады. Чекті тексеріп, <strong>«Растау»</strong> (немесе түзету қажет болса <strong>«Бас тарту»</strong>) түймесін басыңыз.</p>
 
@@ -107,17 +107,17 @@
                 <h2>Себетте Kaspi резервін тексеру</h2>
             </div>
             <p>Дүкен сауда нүктесінде де, Kaspi Дүкенінде де қатар сауда жасаса, касса маркетплейсте тапсырыс беріліп қойған соңғы дана тауарды байқаусызда сатып жібермеуге көмектеседі.</p>
-            <p><strong>«Сату»</strong> режимінде себеттегі санды шегергеннен кейін қалдық минималды шекке (<code>min_stock</code> немесе одан төмен) жақындағанда, себеттегі тауар жолы <strong>қызылмен ерекшеленіп</strong>, оның ішінде <strong>«Kaspi резервін тексеру»</strong> түймесі пайда болады.</p>
+            <p><strong>«Сату»</strong> режимінде себеттегі санды шегергеннен кейін қалдық белгіленген <strong>минималды қалдыққа</strong> немесе одан төмен жеткенде, себеттегі тауар жолы <strong>қызылмен ерекшеленіп</strong>, оның ішінде <strong>«🔍 Kaspi резервін тексеру»</strong> түймесі пайда болады.</p>
 
             <div class="platform-block">
                 <h3>Тексеру нәтижелері нені білдіреді</h3>
                 <ul>
                     <li><span class="status-badge status-badge--red">Қызыл</span> — <strong>тауар Kaspi резервінде тұр немесе бұл сақтандыру қалдығы.</strong> Түймеде қанша дана резервте екені және залда сатуға <strong>нақты қанша дана қолжетімді</strong> екені бірден көрсетіледі.</li>
                     <li><span class="status-badge status-badge--green">Жасыл</span> — <strong>резерв таза, сатуға болады.</strong> Сонымен бірге нақты қолжетімді саны да көрінеді.</li>
-                    <li><span class="status-badge status-badge--gray">Сұр</span> — жүйе параметрлерінде <strong>Kaspi токені қосылмаған</strong>, сондықтан Kaspi тапсырыстарын онлайн тексеру қолжетімсіз.</li>
+                    <li><span class="status-badge status-badge--gray">Сұр</span> — жүйе параметрлерінде <strong>Kaspi кіру кілті (токен) қосылмаған</strong>, сондықтан Kaspi тапсырыстарын онлайн тексеру қолжетімсіз (<a class="inline-link" href="./kaspi-kz.html#block-cabinets">кабинетті қалай қосуға болады</a>).</li>
                 </ul>
             </div>
-            <p>Тапсырыстарды фондық синхрондау, <code>KRES</code> резервтері және қалдықтарды автоматты есептен шығару қалай жұмыс істейтінін <a class="inline-link" href="./kaspi-kz.html#block-sync">Тапсырыстар мен қалдықтарды синхрондау</a> бөлімінен оқыңыз.</p>
+            <p>Тапсырыстарды фондық синхрондау, уақытша резервтер және қалдықтарды автоматты есептен шығару қалай жұмыс істейтінін <a class="inline-link" href="./kaspi-kz.html#block-sync">Тапсырыстар мен қалдықтарды синхрондау</a> бөлімінен оқыңыз.</p>
 
             <!-- SCREENSHOT: pos_kaspi_reserve.png -->
         </section>
@@ -125,13 +125,13 @@
         <section id="block-photos" class="step-card">
             <div class="step-header">
                 <span class="step-badge">4</span>
-                <h2>Тауар фотосуреттері (📷)</h2>
+                <h2>Тауар фотосуреттері (<span class="btn-ico btn-ico-panel" aria-hidden="true">📷</span>)</h2>
             </div>
-            <p>Каталогтағы әрбір позиция атауының сол жағында камера белгішесі <strong>(📷)</strong> орналасқан: тауардың фотосы жүктелген болса белгіше сары түсті, ал фотосы әлі жоқ болса сұр түсті болады.</p>
+            <p>Каталогтағы әрбір позиция атауының сол жағында камера белгішесі (<span class="btn-ico btn-ico-panel" aria-hidden="true">📷</span>) орналасқан: тауардың фотосы жүктелген болса белгіше сары түсті, ал фотосы әлі жоқ болса сұр түсті болады.</p>
             <ul>
-                <li><strong>Фото мәзірін ашу:</strong> қажетті тауардың жанындағы <strong>(📷)</strong> белгішесін басыңыз.</li>
+                <li><strong>Фото мәзірін ашу:</strong> қажетті тауардың жанындағы (<span class="btn-ico btn-ico-panel" aria-hidden="true">📷</span>) белгішесін басыңыз.</li>
                 <li><strong>Толық экранда қарау:</strong> ашылған терезедегі фотоның өзін басыңыз — сурет бүкіл экранға ашылады. Оны телефонда <strong>саусақпен</strong> немесе компьютерде <strong>тінтуір дөңгелегімен</strong> үлкейтіп-жылжытуға болады.</li>
-                <li><strong>Жүктеу және ауыстыру:</strong> <strong>«Камера»</strong> (бірден суретке түсіру) немесе <strong>«Галерея»</strong> (дайын суретті таңдау) түймесін басып, <strong>«Базаға сақтау»</strong> арқылы сақтаңыз. Ескі фотоны да дәл осылай жаңасына ауыстыруға болады.</li>
+                <li><strong>Жүктеу және ауыстыру:</strong> <strong>«Камера»</strong> (бірден суретке түсіру) немесе <strong>«Галерея»</strong> (дайын суретті таңдау) түймесін басып, <strong>«Базаға сақтау»</strong> арқылы сақтаңыз. Ескі фотоны да дәл осылай жаңасына ауыстыруға болады. Барлық суреттер <a class="inline-link" href="./database-kz.html#where">Google Дискідегі «Фотосуреттер» бумасында</a> сақталады.</li>
                 <li><strong>Жою:</strong> <strong>«Суретті жою»</strong> түймесі растаудан кейін фотосуретті тауар карточкасынан өшіреді.</li>
             </ul>
         </section>
@@ -146,9 +146,9 @@
             <div class="platform-block">
                 <h3>Жылдам өңдеу терезесінде не істеуге болады</h3>
                 <ul>
-                    <li><strong>Негізгі өрістерді өзгерту:</strong> атауын түзету, тауарды басқа санатқа ауыстыру (немесе дәл осы жерде жаңа санат ашу), бөлшек бағасын және <strong>минималды қалдығын</strong> (<code>min_stock</code>) жаңарту.</li>
-                    <li><strong>Штрихкод байлау:</strong> кодты қолмен енгізіңіз, кіріктірілген бейнесканерді ашу үшін сканер батырмасын (<span class="btn-ico btn-ico-scan" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="8" x2="7" y2="16"/><line x1="11" y1="8" x2="11" y2="16"/><line x1="14" y1="8" x2="14" y2="16"/><line x1="17" y1="8" x2="17" y2="16"/></svg></span>) басыңыз немесе сыртқы Bluetooth/USB сканермен сканерлеңіз.</li>
-                    <li><strong>Жылдам қолмен кіріс жасау:</strong> <strong>«+ Жаңа топтама»</strong> түймесін басып, жеткізушіні таңдаңыз (немесе жаңасын қосыңыз), саны мен сатып алу бағасын көрсетіп, <strong>«Кірісті енгізу»</strong> түймесін басыңыз — қалдық бірден жаңарады.</li>
+                    <li><strong>Негізгі өрістерді өзгерту:</strong> атауын түзету, тауарды басқа санатқа ауыстыру (немесе дәл осы жерде жаңа санат ашу), бөлшек бағасын және <strong>минималды қалдығын</strong> жаңарту.</li>
+                    <li><strong>Штрихкод байлау:</strong> кодты қолмен енгізіңіз, телефон камерасымен оқу үшін сканер батырмасын (<span class="btn-ico btn-ico-scan" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="8" x2="7" y2="16"/><line x1="11" y1="8" x2="11" y2="16"/><line x1="14" y1="8" x2="14" y2="16"/><line x1="17" y1="8" x2="17" y2="16"/></svg></span>) басыңыз немесе сыртқы Bluetooth/USB сканермен сканерлеңіз.</li>
+                    <li><strong>Жылдам қолмен кіріс жасау:</strong> <strong>«+ Жаңа топтама»</strong> түймесін басып, жеткізушіні таңдаңыз (немесе жаңасын қосыңыз), саны мен сатып алу бағасын көрсетіп, <strong>«Кірісті енгізу»</strong> түймесін басыңыз — қалдық бірден жаңарады. Жаңа тауарларды қосу немесе үлкен Excel жүкқұжатын жүктеу үшін <a class="inline-link" href="./income-kz.html">Тауар қабылдау</a> бөлімін пайдаланыңыз.</li>
                 </ul>
             </div>
         </section>
