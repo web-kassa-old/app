@@ -588,6 +588,9 @@ const translations = {
     folder_recover_ready_title: "Папка восстановлена",
     folder_recover_ready_body:
       "Папка снова доступна на вашем Google Диске. Нажмите кнопку ниже, чтобы открыть её.",
+    folder_open_ready_title: "Папка готова",
+    folder_open_ready_body:
+      "Нажмите кнопку ниже, чтобы открыть папку на вашем Google Диске.",
     folder_recover_btn_open: "Открыть папку",
     folder_recover_btn_close: "Закрыть",
     sheet_preview_title: "Предпросмотр листа",
@@ -1374,6 +1377,9 @@ const translations = {
     folder_recover_ready_title: "Бума қалпына келтірілді",
     folder_recover_ready_body:
       "Бума Google Дискіңізде қайта қолжетімді. Оны ашу үшін төмендегі түймені басыңыз.",
+    folder_open_ready_title: "Бума дайын",
+    folder_open_ready_body:
+      "Google Дискіңіздегі буманы ашу үшін төмендегі түймені басыңыз.",
     folder_recover_btn_open: "Буманы ашу",
     folder_recover_btn_close: "Жабу",
     sheet_preview_title: "Парақты алдын ала қарау",

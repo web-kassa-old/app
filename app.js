@@ -7901,22 +7901,30 @@ function showFolderRecoverModal(mode, folderId = "") {
   const closeBtn = document.getElementById("folderRecoverCloseBtn");
   const closeLabel = document.getElementById("folderRecoverCloseLabel");
 
-  if (mode === "ready" && folderId) {
+  if ((mode === "ready" || mode === "open") && folderId) {
+    const isRecovered = mode === "ready";
+    const titleKey = isRecovered
+      ? "folder_recover_ready_title"
+      : "folder_open_ready_title";
+    const bodyKey = isRecovered
+      ? "folder_recover_ready_body"
+      : "folder_open_ready_body";
+    const fallbackTitle = isRecovered ? "Папка восстановлена" : "Папка готова";
+    const fallbackBody = isRecovered
+      ? "Папка снова доступна на вашем Google Диске. Нажмите кнопку ниже, чтобы открыть её."
+      : "Нажмите кнопку ниже, чтобы открыть папку на вашем Google Диске.";
     const safeUrl = `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
     if (iconEl) {
-      iconEl.textContent = "✅";
+      iconEl.textContent = isRecovered ? "✅" : "📂";
       iconEl.classList.add("is-ready");
     }
     if (titleEl) {
-      titleEl.setAttribute("data-i18n", "folder_recover_ready_title");
-      titleEl.textContent =
-        dict.folder_recover_ready_title || "Папка восстановлена";
+      titleEl.setAttribute("data-i18n", titleKey);
+      titleEl.textContent = dict[titleKey] || fallbackTitle;
     }
     if (bodyEl) {
-      bodyEl.setAttribute("data-i18n", "folder_recover_ready_body");
-      bodyEl.textContent =
-        dict.folder_recover_ready_body ||
-        "Папка снова доступна на вашем Google Диске. Нажмите кнопку ниже, чтобы открыть её.";
+      bodyEl.setAttribute("data-i18n", bodyKey);
+      bodyEl.textContent = dict[bodyKey] || fallbackBody;
     }
     if (openBtn) {
       openBtn.href = safeUrl;
@@ -7959,8 +7967,8 @@ function showFolderRecoverModal(mode, folderId = "") {
       closeBtn.className = "folder-recover-btn folder-recover-btn--primary";
     }
     if (closeLabel) {
-      closeLabel.setAttribute("data-i18n", "folder_recover_btn_ok");
-      closeLabel.textContent = dict.folder_recover_btn_ok || "Понятно";
+      closeLabel.setAttribute("data-i18n", "folder_recover_btn_close");
+      closeLabel.textContent = dict.folder_recover_btn_close || "Закрыть";
     }
   }
 
@@ -8022,24 +8030,7 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     return;
   }
 
-  // Если папка уже помечена как восстанавливающаяся — НЕ открываем пустую вкладку вообще
-  let popupWin = null;
-  if (!alreadyRecovering) {
-    try {
-      popupWin = window.open("", "_blank");
-    } catch (e) {
-      popupWin = null;
-    }
-  }
-  const closePopupSafely = () => {
-    if (popupWin && !popupWin.closed) {
-      try {
-        popupWin.close();
-      } catch (e) {}
-    }
-    popupWin = null;
-  };
-
+  // Не открываем пустую вкладку заранее — сразу показываем статус «Подождите...»
   const originalHtml = btnElement.innerHTML;
   const waitLabel =
     (translations[currentLang] && translations[currentLang].loading_wait) ||
@@ -8065,7 +8056,6 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     const res = JSON.parse(text);
 
     if (res && res.error === "AUTH_EXPIRED") {
-      closePopupSafely();
       window.handleAuthExpired(res.message);
       return;
     }
@@ -8080,26 +8070,24 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
       clearFolderRecovering(dataKey);
 
       if (alreadyRecovering) {
-        // Повторный клик без пустой вкладки: показываем модалку с кнопкой синхронного открытия
         showFolderRecoverModal("ready", liveFolderId);
       } else {
         const url = `https://drive.google.com/drive/folders/${encodeURIComponent(liveFolderId)}`;
-        if (popupWin && !popupWin.closed) {
-          try {
-            popupWin.opener = null;
-          } catch (e) {}
-          popupWin.location.replace(url);
-        } else {
-          // Если браузер заблокировал синхронное окно, даём кнопку открытия в модалке (безопасно для iOS Safari)
-          showFolderRecoverModal("ready", liveFolderId);
+        let win = null;
+        try {
+          win = window.open(url, "_blank");
+        } catch (e) {
+          win = null;
+        }
+        // Если браузер (например, iOS Safari после await) заблокировал открытие — показываем модалку с кнопкой
+        if (!win || win.closed) {
+          showFolderRecoverModal("open", liveFolderId);
         }
       }
     } else if (res && res.success === true && res.queued) {
-      closePopupSafely();
       markFolderRecovering(dataKey);
       showFolderRecoverModal("queued");
     } else {
-      closePopupSafely();
       alert(
         ((translations[currentLang] && translations[currentLang].msg_server_err) ||
           "Ошибка сервера: ") +
@@ -8108,7 +8096,6 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     }
   } catch (error) {
     console.error(error);
-    closePopupSafely();
     alert(
       ((translations[currentLang] && translations[currentLang].msg_conn_err) ||
         "Ошибка связи с сервером: ") +
