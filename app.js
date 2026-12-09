@@ -392,6 +392,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "syncKaspiPriceListBackend",
     "emergency_relink",
     "createTenant",
+    "recoverFolder",
   ]);
 
   const normalizedCacheKey =
@@ -2451,7 +2452,7 @@ function showSyncNotice(icon, textKey, detailText = "") {
       icon: icon,
       title: message,
       showConfirmButton: false,
-      timer: icon === "error" ? 4500 : 3500,
+      timer: icon === "error" || icon === "info" ? 5000 : 3500,
       timerProgressBar: true,
       background: "var(--bg-modal)",
       color: "var(--text-main)",
@@ -4215,7 +4216,7 @@ function showPhotoNotice(icon, textKey, detailText = "") {
       icon: icon,
       title: message,
       showConfirmButton: false,
-      timer: icon === "error" ? 4500 : 3500,
+      timer: icon === "error" || icon === "info" ? 5000 : 3500,
       timerProgressBar: true,
       background: "var(--bg-modal)",
       color: "var(--text-main)",
@@ -7814,61 +7815,127 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
   let driveData = JSON.parse(localStorage.getItem("DRIVE_DATA") || "{}");
   let targetId = driveData[dataKey];
 
-  // ВАРИАНТ А: Папка есть. Открываем мгновенно.
-  if (targetId) {
-    let url =
-      expectedName === "file"
-        ? `https://docs.google.com/spreadsheets/d/${targetId}/edit`
-        : `https://drive.google.com/drive/folders/${targetId}`;
-    window.open(url, "_blank");
+  // Таблицы (Trade Control / POS Config) открываем напрямую без проверки папок
+  if (expectedName === "file") {
+    if (targetId) {
+      window.open(
+        `https://docs.google.com/spreadsheets/d/${targetId}/edit`,
+        "_blank",
+      );
+    } else {
+      alert(
+        (translations[currentLang] && translations[currentLang].msg_no_data) ||
+          "Данные базы не найдены. Перезайдите в кассу.",
+      );
+    }
     return;
   }
 
-  // ВАРИАНТ Б: Папки нет. Запускаем "Тихое создание".
+  // Если нет интернета, но ID папки есть в кэше — пробуем открыть напрямую
+  if (!navigator.onLine) {
+    if (targetId) {
+      window.open(`https://drive.google.com/drive/folders/${targetId}`, "_blank");
+    } else {
+      alert(
+        (translations[currentLang] &&
+          translations[currentLang].msg_no_internet) ||
+          "НЕТ ИНТЕРНЕТА",
+      );
+    }
+    return;
+  }
+
+  const token =
+    localStorage.getItem("CLIENT_API_KEY") ||
+    (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "");
+  const sessTok =
+    typeof window.getSessionToken === "function" ? window.getSessionToken() : "";
+  if (!sessTok) {
+    if (typeof window.handleAuthExpired === "function") {
+      window.handleAuthExpired();
+    }
+    return;
+  }
+
+  // Открываем пустую вкладку синхронно в момент клика, чтобы iOS Safari не заблокировал её после await
+  let popupWin = null;
+  try {
+    popupWin = window.open("", "_blank");
+  } catch (e) {
+    popupWin = null;
+  }
+  const closePopupSafely = () => {
+    if (popupWin && !popupWin.closed) {
+      try {
+        popupWin.close();
+      } catch (e) {}
+    }
+  };
+
   const originalHtml = btnElement.innerHTML;
-  btnElement.innerHTML = '⏳ <span style="font-size: 11px;">СОЗДАНИЕ...</span>';
+  const waitLabel =
+    (translations[currentLang] && translations[currentLang].loading_wait) ||
+    "Подождите...";
+  btnElement.innerHTML = `⏳ <span style="font-size: 11px;">${window.escapeHtml(waitLabel)}</span>`;
   btnElement.style.pointerEvents = "none"; // Блокируем от двойного клика
 
   try {
-    const token = localStorage.getItem("CLIENT_API_KEY");
-    // Будущий запрос к вашему GAS-серверу для автосоздания
     const response = await fetch(GATEWAY_URL, {
       method: "POST",
       body: JSON.stringify({
         api_key: token,
-        session_token: window.getSessionToken(),
+        session_token: sessTok,
         action: "recoverFolder",
         folder_type: dataKey,
       }),
     });
 
-    const res = await response.json();
+    const text = await response.text();
+    if (text.trim().startsWith("<")) {
+      throw new Error("Сервер вернул некорректный ответ (HTML вместо JSON)");
+    }
+    const res = JSON.parse(text);
+
     if (res && res.error === "AUTH_EXPIRED") {
+      closePopupSafely();
       window.handleAuthExpired(res.message);
       return;
     }
 
-    if (res.success && res.newId) {
-      // Сохраняем новый ID в память и сразу открываем
-      driveData[dataKey] = res.newId;
-      localStorage.setItem("DRIVE_DATA", JSON.stringify(driveData));
-
-      let url =
-        expectedName === "file"
-          ? `https://docs.google.com/spreadsheets/d/${res.newId}/edit`
-          : `https://drive.google.com/drive/folders/${res.newId}`;
-      window.open(url, "_blank");
-    } else if (res.success && res.queued) {
+    const resolvedId = (res && (res.folderId || res.newId)) || "";
+    if (res && res.success && resolvedId && (res.status === "ok" || res.newId)) {
+      if (driveData[dataKey] !== resolvedId) {
+        driveData[dataKey] = resolvedId;
+        localStorage.setItem("DRIVE_DATA", JSON.stringify(driveData));
+      }
+      const url = `https://drive.google.com/drive/folders/${resolvedId}`;
+      if (popupWin && !popupWin.closed) {
+        try {
+          popupWin.opener = null;
+        } catch (e) {}
+        popupWin.location.replace(url);
+      } else {
+        window.open(url, "_blank");
+      }
+    } else if (res && res.success && res.queued) {
+      closePopupSafely();
       showPhotoNotice("info", "folder_recover_queued");
     } else {
+      closePopupSafely();
       alert(
-        "Ошибка при создании папки: " +
-          (res.error || "Неизвестная ошибка сервера"),
+        ((translations[currentLang] && translations[currentLang].msg_server_err) ||
+          "Ошибка сервера: ") +
+          ((res && (res.error || res.message)) || "Неизвестная ошибка сервера"),
       );
     }
   } catch (error) {
     console.error(error);
-    alert("Ошибка связи с сервером при восстановлении папки.");
+    closePopupSafely();
+    alert(
+      ((translations[currentLang] && translations[currentLang].msg_conn_err) ||
+        "Ошибка связи с сервером: ") +
+        (error && error.message ? error.message : ""),
+    );
   } finally {
     // Возвращаем кнопку в исходное состояние
     btnElement.innerHTML = originalHtml;
