@@ -76,6 +76,63 @@
       })();
     </script>
 
+    <script>
+      // 2. Мгновенный перехват постоянной ссылки магазина (?k=...) и очистка адресной строки
+      (function captureJoinLinkParam() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const lang = params.get("lang");
+          if (lang === "kz" || lang === "ru") {
+            window._pendingLangParam = lang;
+          }
+          const rawKey = params.get("k");
+          if (rawKey && rawKey.trim()) {
+            window._pendingJoinKey = rawKey.trim();
+            document.documentElement.classList.add("is-joining");
+            window.history.replaceState(
+              {},
+              document.title,
+              window.location.pathname,
+            );
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <div id="join-screen" class="join-screen" style="display: none">
+      <div class="join-brand">
+        <h1>TRADE CONTROL</h1>
+        <p data-i18n="app_subtitle">Система автоматизации торговли</p>
+      </div>
+      <div class="join-card">
+        <div id="join-loading-box" class="join-state-box">
+          <div class="join-spinner" aria-hidden="true"></div>
+          <h2
+            id="join-loading-title"
+            class="join-title"
+            data-i18n="join_connecting"
+          >
+            Подключение к магазину...
+          </h2>
+          <p
+            id="join-loading-hint"
+            class="join-desc"
+            data-i18n="join_connecting_hint"
+          >
+            Проверяем ссылку и привязываем устройство
+          </p>
+        </div>
+        <div id="join-error-box" class="join-state-box" style="display: none">
+          <div id="join-error-icon" class="join-error-icon" aria-hidden="true">
+            ⚠️
+          </div>
+          <h2 id="join-error-title" class="join-title"></h2>
+          <p id="join-error-desc" class="join-desc"></p>
+          <div id="join-error-actions" class="join-actions"></div>
+        </div>
+      </div>
+    </div>
+
     <div
       id="google-screen"
       style="
@@ -966,6 +1023,50 @@
             >
               <span data-i18n="btn_base">База</span>
               <span>📁</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          id="settings-staff-access-group"
+          class="s-group"
+          style="display: none"
+        >
+          <div class="s-title" data-i18n="settings_staff_access">
+            Доступ для сотрудников
+          </div>
+          <div class="staff-link-box">
+            <input
+              type="text"
+              id="staff-join-link-input"
+              class="staff-link-input"
+              readonly
+              value=""
+              data-i18n-placeholder="staff_link_loading"
+              placeholder="Загрузка ссылки..."
+              onclick="this.select()"
+            />
+          </div>
+          <div class="lang-row staff-link-actions">
+            <button
+              type="button"
+              id="btn-copy-join-link"
+              class="s-btn staff-link-btn-copy"
+              onclick="copyStaffJoinLink()"
+              style="flex: 1; margin: 0; padding: 12px 10px"
+            >
+              <span data-i18n="btn_copy_link">Копировать ссылку</span>
+              <span>📋</span>
+            </button>
+            <button
+              type="button"
+              id="btn-regen-join-link"
+              class="s-btn staff-link-btn-regen"
+              onclick="regenerateStaffJoinLink()"
+              style="flex: 1; margin: 0; padding: 12px 10px"
+            >
+              <span data-i18n="btn_regen_link">Перевыпустить ссылку</span>
+              <span>🔄</span>
             </button>
           </div>
         </div>

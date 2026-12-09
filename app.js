@@ -277,14 +277,16 @@ document.addEventListener("DOMContentLoaded", () => {
     domObserver.observe(document.body, { childList: true, subtree: true });
   }
 
-  // 2. Мгновенный перевод стартового окна
+  // 2. Мгновенный перевод стартового окна и экрана подключения по ссылке
   if (typeof translations !== "undefined" && translations[currentLang]) {
-    document.querySelectorAll("#google-screen [data-i18n]").forEach((el) => {
-      const key = el.getAttribute("data-i18n");
-      if (translations[currentLang][key]) {
-        el.innerHTML = translations[currentLang][key];
-      }
-    });
+    document
+      .querySelectorAll("#google-screen [data-i18n], #join-screen [data-i18n]")
+      .forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        if (translations[currentLang][key]) {
+          el.innerHTML = translations[currentLang][key];
+        }
+      });
   }
 
   // 3. Обработчик для отображения имени файла накладной
@@ -308,21 +310,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // 1. Читаем адресную строку
 const urlParams = new URLSearchParams(window.location.search);
-const langParam = urlParams.get("lang");
+const langParam = urlParams.get("lang") || window._pendingLangParam || null;
+const joinKeyParam = window._pendingJoinKey || urlParams.get("k") || null;
+
+if (joinKeyParam && String(joinKeyParam).trim()) {
+  window._pendingJoinKey = String(joinKeyParam).trim();
+  if (document.documentElement) {
+    document.documentElement.classList.add("is-joining");
+  }
+}
 
 // ОФИЦИАЛЬНО ОБЪЯВЛЯЕМ ПЕРЕМЕННУЮ РАНЬШЕ ВСЕХ
 let currentLang;
 
-// 2. Проверяем, пришел ли язык из Notion
+// 2. Проверяем, пришел ли язык из ссылки
 if (langParam === "kz" || langParam === "ru") {
   currentLang = langParam;
   localStorage.setItem("pos_lang", langParam); // Сохраняем в кэш
-
-  // Опционально: стираем "?lang=kz" из адресной строки
-  window.history.replaceState({}, document.title, window.location.pathname);
 } else {
   // Если кассир зашел по обычной ссылке без параметра, достаем язык из памяти
   currentLang = localStorage.getItem("pos_lang") || "ru";
+}
+
+// Стираем ?k=... и/или ?lang=... из адресной строки, чтобы ключ не светился на экране
+if (urlParams.has("k") || langParam === "kz" || langParam === "ru") {
+  try {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } catch (e) {}
 }
 
 // === ХЕЛПЕРЫ СЕССИИ (ВОЛНА 3А: HMAC session_token и мягкий возврат на ПИН без потери offlineQueue) ===
@@ -335,6 +349,11 @@ window.handleAuthExpired = function (serverMessage) {
   window._handlingAuthExpired = true;
   try {
     currentUser = null;
+    window._currentStaffJoinKey = "";
+    const staffGroupEl = document.getElementById("settings-staff-access-group");
+    if (staffGroupEl) staffGroupEl.style.display = "none";
+    const staffLinkInp = document.getElementById("staff-join-link-input");
+    if (staffLinkInp) staffLinkInp.value = "";
     localStorage.removeItem("session_token");
     localStorage.removeItem("user_role");
     localStorage.removeItem("user_uid");
@@ -370,6 +389,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "createTenant",
     "verifyPin",
     "emergency_relink",
+    "resolveJoinKey",
   ]);
   const NO_CACHE_ACTIONS = new Set([
     "database_clear",
@@ -393,6 +413,9 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "emergency_relink",
     "createTenant",
     "recoverFolder",
+    "resolveJoinKey",
+    "getJoinKey",
+    "regenerateJoinKey",
   ]);
 
   const normalizedCacheKey =
@@ -2009,34 +2032,55 @@ function setCategory(cat) {
 }
 
 function checkBlockTimer() {
+  if (window._pinBlockInterval) {
+    clearInterval(window._pinBlockInterval);
+    window._pinBlockInterval = null;
+  }
+
   if (blockUntil > Date.now()) {
     const err = document.getElementById("login-error");
     const field = document.getElementById("pin-field");
+    if (!err || !field) return true;
 
     field.style.color = "var(--accent-red)";
     err.style.color = "var(--accent-red)";
     err.style.visibility = "visible";
 
-    const interval = setInterval(() => {
+    const renderCountdown = () => {
       const remaining = Math.ceil((blockUntil - Date.now()) / 1000);
+      const dict =
+        (typeof translations !== "undefined" &&
+          (translations[currentLang] || translations.ru)) ||
+        {};
 
       if (remaining <= 0) {
-        clearInterval(interval);
+        if (window._pinBlockInterval) {
+          clearInterval(window._pinBlockInterval);
+          window._pinBlockInterval = null;
+        }
         failedAttempts = 0;
+        blockUntil = 0;
         localStorage.removeItem("pos_fails");
         localStorage.removeItem("pos_block");
+        localStorage.removeItem("pos_block_source");
 
         err.style.visibility = "hidden";
         field.style.color = "var(--accent-yellow)";
-        err.innerText = translations[currentLang].pin_wrong;
+        err.innerText = dict.pin_wrong || "НЕВЕРНЫЙ ПИН-КОД";
       } else {
         const mins = Math.floor(remaining / 60);
         const secs = remaining % 60;
-        err.innerText =
-          translations[currentLang].pin_block +
-          `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+        const isServerBlock =
+          localStorage.getItem("pos_block_source") === "server";
+        const prefix = isServerBlock
+          ? dict.pin_server_block || dict.pin_block || "БЛОКИРОВКА. ОЖИДАНИЕ: "
+          : dict.pin_block || "БЛОКИРОВКА. ОЖИДАНИЕ: ";
+        err.innerText = `${prefix}${mins}:${secs < 10 ? "0" : ""}${secs}`;
       }
-    }, 1000);
+    };
+
+    renderCountdown();
+    window._pinBlockInterval = setInterval(renderCountdown, 1000);
     return true;
   }
   return false;
@@ -2212,8 +2256,14 @@ async function handleAutoLogin(val) {
 
     if (res.success) {
       failedAttempts = 0;
+      blockUntil = 0;
+      if (window._pinBlockInterval) {
+        clearInterval(window._pinBlockInterval);
+        window._pinBlockInterval = null;
+      }
       localStorage.removeItem("pos_fails");
       localStorage.removeItem("pos_block");
+      localStorage.removeItem("pos_block_source");
 
       // Записываем session_token в localStorage ДО вызова login() / load()!
       if (res.session_token) {
@@ -2241,9 +2291,13 @@ async function handleAutoLogin(val) {
         err.innerText = translations[currentLang].pin_wrong;
       }, 400);
     } else {
-      if (res.error === "RATE_LIMITED") {
+      if (res.error === "RATE_LIMITED" || res.blocked === true) {
         const rateErr = new Error("RATE_LIMITED");
         rateErr.serverMessage = res.message;
+        rateErr.retryAfterSec = Math.max(
+          1,
+          Number(res.retry_after_sec) || 300,
+        );
         throw rateErr;
       }
       // Защита от битых ключей
@@ -2255,22 +2309,29 @@ async function handleAutoLogin(val) {
       ) {
         throw new Error("BAD_API_KEY");
       }
-      throw new Error("WRONG_PIN");
+      const wrongPinErr = new Error("WRONG_PIN");
+      if (typeof res.attempts_left === "number") {
+        wrongPinErr.attemptsLeft = Math.max(0, res.attempts_left);
+      }
+      if (typeof res.attempts_used === "number") {
+        wrongPinErr.attemptsUsed = res.attempts_used;
+      }
+      throw wrongPinErr;
     }
   } catch (error) {
     console.error("Ошибка авторизации:", error);
 
     if (error.message === "RATE_LIMITED") {
-      field.style.color = "var(--accent-red)";
+      const retrySec = Math.max(1, Number(error.retryAfterSec) || 300);
+      blockUntil = Date.now() + retrySec * 1000;
+      localStorage.setItem("pos_block", String(blockUntil));
+      localStorage.setItem("pos_block_source", "server");
       field.classList.add("error-shake");
-      err.innerText = error.serverMessage || "Слишком много попыток. Повторите позже.";
-      err.style.color = "var(--accent-red)";
-      err.style.visibility = "visible";
       setTimeout(() => {
         field.classList.remove("error-shake");
-        field.style.color = "var(--accent-yellow)";
         clearPin();
-      }, 1500);
+      }, 800);
+      checkBlockTimer();
       return;
     }
 
@@ -2285,28 +2346,39 @@ async function handleAutoLogin(val) {
     }
 
     let isWrongPin = error.message === "WRONG_PIN";
+    let attemptsLeft = 0;
 
     if (isWrongPin) {
-      failedAttempts++;
-      localStorage.setItem("pos_fails", failedAttempts);
+      if (typeof error.attemptsLeft === "number") {
+        attemptsLeft = error.attemptsLeft;
+        failedAttempts =
+          typeof error.attemptsUsed === "number"
+            ? error.attemptsUsed
+            : Math.max(0, 5 - attemptsLeft);
+        localStorage.setItem("pos_fails", failedAttempts);
+      } else {
+        failedAttempts++;
+        localStorage.setItem("pos_fails", failedAttempts);
 
-      if (failedAttempts >= 3) {
-        blockUntil = Date.now() + 5 * 60 * 1000;
-        localStorage.setItem("pos_block", blockUntil);
-        field.classList.add("error-shake");
-        setTimeout(() => {
-          field.classList.remove("error-shake");
-          clearPin();
-        }, 800);
-        checkBlockTimer();
-        return;
+        if (failedAttempts >= 5) {
+          blockUntil = Date.now() + 5 * 60 * 1000;
+          localStorage.setItem("pos_block", blockUntil);
+          localStorage.removeItem("pos_block_source");
+          field.classList.add("error-shake");
+          setTimeout(() => {
+            field.classList.remove("error-shake");
+            clearPin();
+          }, 800);
+          checkBlockTimer();
+          return;
+        }
+        attemptsLeft = Math.max(0, 5 - failedAttempts);
       }
     }
 
     field.style.color = "var(--accent-red)";
     field.classList.add("error-shake");
 
-    const attemptsLeft = Math.max(0, 3 - failedAttempts);
     err.innerText = isWrongPin
       ? `${translations[currentLang].pin_wrong_left}${attemptsLeft}`
       : translations[currentLang].pin_conn_error;
@@ -2417,6 +2489,11 @@ function logout() {
   window.kaspiTemplatesList = [];
   window.kaspiTemplatesLoaded = false;
   window.kaspiTemplateCache = {};
+  window._currentStaffJoinKey = "";
+  const staffGroupEl = document.getElementById("settings-staff-access-group");
+  if (staffGroupEl) staffGroupEl.style.display = "none";
+  const staffLinkInp = document.getElementById("staff-join-link-input");
+  if (staffLinkInp) staffLinkInp.value = "";
   Object.keys(localStorage).forEach((k) => {
     if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
       localStorage.removeItem(k);
@@ -3580,27 +3657,295 @@ function openHelpDocument() {
   window.open(link, "_blank"); // Внешние ссылки (например, Notion) открываем в новой вкладке
 }
 
+const STAFF_JOIN_BASE_URL = "https://tc-hub.cc/";
+window._currentStaffJoinKey = "";
+
+function isCurrentUserManager() {
+  if (typeof currentUser !== "undefined" && currentUser && currentUser.role) {
+    return String(currentUser.role).trim().toLowerCase() === "manager";
+  }
+  const savedRole = localStorage.getItem("user_role");
+  if (savedRole) {
+    return String(savedRole).trim().toLowerCase() === "manager";
+  }
+  try {
+    const userStr = localStorage.getItem("offline_user");
+    if (userStr) {
+      const user = JSON.parse(userStr);
+      if (user && user.role) {
+        return String(user.role).trim().toLowerCase() === "manager";
+      }
+      const userId = String((user && (user.uid || user.id)) || "").toUpperCase();
+      return /M\d+/.test(userId);
+    }
+  } catch (e) {}
+  return false;
+}
+
+function buildStaffJoinUrl(joinKey) {
+  const cleanKey = String(joinKey || "").trim();
+  if (!cleanKey) return "";
+  return STAFF_JOIN_BASE_URL + "?k=" + encodeURIComponent(cleanKey);
+}
+
+function showStaffLinkToast(icon, text) {
+  if (!text) return;
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon: icon,
+      title: text,
+      showConfirmButton: false,
+      timer: icon === "error" || icon === "warning" ? 3500 : 2000,
+      timerProgressBar: true,
+      background: "var(--bg-modal)",
+      color: "var(--text-main)",
+    });
+  } else {
+    alert(text);
+  }
+}
+
+function setStaffLinkControlsState(isBusy, hasValue) {
+  const copyBtn = document.getElementById("btn-copy-join-link");
+  const regenBtn = document.getElementById("btn-regen-join-link");
+  if (copyBtn) copyBtn.disabled = Boolean(isBusy || !hasValue);
+  if (regenBtn) regenBtn.disabled = Boolean(isBusy);
+}
+
+async function loadStaffJoinKey(forceReload = false) {
+  const groupEl = document.getElementById("settings-staff-access-group");
+  const inputEl = document.getElementById("staff-join-link-input");
+  if (!groupEl || !inputEl) return;
+
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+
+  if (!isCurrentUserManager()) {
+    groupEl.style.display = "none";
+    inputEl.value = "";
+    window._currentStaffJoinKey = "";
+    return;
+  }
+
+  if (window._currentStaffJoinKey && !forceReload) {
+    inputEl.value = buildStaffJoinUrl(window._currentStaffJoinKey);
+    setStaffLinkControlsState(false, true);
+    return;
+  }
+
+  if (!navigator.onLine) {
+    inputEl.value = "";
+    inputEl.placeholder = dict.msg_no_internet || "Нет интернета";
+    setStaffLinkControlsState(true, false);
+    return;
+  }
+
+  inputEl.value = "";
+  inputEl.placeholder = dict.staff_link_loading || "Загрузка ссылки...";
+  setStaffLinkControlsState(true, false);
+
+  try {
+    const res = await window.smartFetch(
+      APPS_SCRIPT_URL,
+      {
+        action: "getJoinKey",
+        api_key:
+          localStorage.getItem("CLIENT_API_KEY") ||
+          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+      },
+      null,
+      2,
+    );
+
+    if (res && res.error === "FORBIDDEN") {
+      groupEl.style.display = "none";
+      window._currentStaffJoinKey = "";
+      return;
+    }
+
+    const receivedKey = res && res.success ? res.join_key || res.k : "";
+    if (receivedKey) {
+      window._currentStaffJoinKey = String(receivedKey).trim();
+      inputEl.value = buildStaffJoinUrl(window._currentStaffJoinKey);
+      setStaffLinkControlsState(false, true);
+    } else {
+      inputEl.placeholder =
+        dict.staff_link_load_err || "Не удалось загрузить ссылку";
+      setStaffLinkControlsState(false, false);
+    }
+  } catch (err) {
+    console.error("Ошибка загрузки ссылки магазина:", err);
+    inputEl.placeholder =
+      dict.staff_link_load_err || "Не удалось загрузить ссылку";
+    setStaffLinkControlsState(false, false);
+  }
+}
+
+async function copyStaffJoinLink() {
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const inputEl = document.getElementById("staff-join-link-input");
+  const url =
+    buildStaffJoinUrl(window._currentStaffJoinKey) ||
+    (inputEl ? String(inputEl.value || "").trim() : "");
+  if (!url) return;
+
+  let copied = false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    }
+  } catch (e) {}
+
+  if (!copied) {
+    try {
+      const tmpArea = document.createElement("textarea");
+      tmpArea.value = url;
+      tmpArea.setAttribute("readonly", "");
+      tmpArea.style.position = "fixed";
+      tmpArea.style.top = "-9999px";
+      tmpArea.style.left = "-9999px";
+      document.body.appendChild(tmpArea);
+      tmpArea.focus();
+      tmpArea.select();
+      tmpArea.setSelectionRange(0, tmpArea.value.length);
+      copied = document.execCommand("copy");
+      document.body.removeChild(tmpArea);
+    } catch (e) {}
+  }
+
+  if (copied) {
+    showStaffLinkToast("success", dict.staff_link_copied || "Скопировано");
+  } else {
+    showStaffLinkToast(
+      "error",
+      dict.staff_link_copy_err || "Не удалось скопировать ссылку",
+    );
+  }
+}
+
+async function regenerateStaffJoinLink() {
+  if (!isCurrentUserManager()) return;
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+
+  if (!navigator.onLine) {
+    showStaffLinkToast("warning", dict.msg_no_internet || "Нет интернета");
+    return;
+  }
+
+  const confirmTitle =
+    dict.staff_link_regen_title || "Перевыпустить ссылку?";
+  const confirmText =
+    dict.staff_link_regen_confirm ||
+    "Старая ссылка магазина сразу перестанет работать. Уже подключённые устройства продолжат работать, а новым сотрудникам нужно будет отправить новую ссылку.";
+  const confirmBtnText = dict.staff_link_regen_btn || "Перевыпустить";
+  const cancelBtnText = dict.btn_cancel || "ОТМЕНА";
+
+  let confirmed = false;
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    const isLight = document.body.classList.contains("light-theme");
+    const modalRes = await Swal.fire({
+      title: confirmTitle,
+      text: confirmText,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: confirmBtnText,
+      cancelButtonText: cancelBtnText,
+      confirmButtonColor: "#e74c3c",
+      cancelButtonColor: isLight ? "#8e8e93" : "#444",
+      background: isLight ? "#ffffff" : "#1c1c1e",
+      color: isLight ? "#000000" : "#ffffff",
+    });
+    confirmed = Boolean(modalRes && modalRes.isConfirmed);
+  } else {
+    confirmed = window.confirm(confirmTitle + "\n\n" + confirmText);
+  }
+
+  if (!confirmed) return;
+
+  const inputEl = document.getElementById("staff-join-link-input");
+  const prevUrl = inputEl ? inputEl.value : "";
+  if (inputEl) {
+    inputEl.value = "";
+    inputEl.placeholder =
+      dict.staff_link_regenerating || "Перевыпуск ссылки...";
+  }
+  setStaffLinkControlsState(true, false);
+
+  try {
+    const res = await window.smartFetch(
+      APPS_SCRIPT_URL,
+      {
+        action: "regenerateJoinKey",
+        api_key:
+          localStorage.getItem("CLIENT_API_KEY") ||
+          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+      },
+      null,
+      1,
+    );
+
+    const nextKey = res && res.success ? res.join_key || res.k : "";
+    if (nextKey) {
+      window._currentStaffJoinKey = String(nextKey).trim();
+      if (inputEl) {
+        inputEl.value = buildStaffJoinUrl(window._currentStaffJoinKey);
+      }
+      setStaffLinkControlsState(false, true);
+      showStaffLinkToast(
+        "success",
+        dict.staff_link_regenerated || "Новая ссылка создана",
+      );
+    } else {
+      if (inputEl) inputEl.value = prevUrl;
+      setStaffLinkControlsState(false, Boolean(prevUrl));
+      showStaffLinkToast(
+        "error",
+        dict.staff_link_regen_err || "Не удалось перевыпустить ссылку",
+      );
+    }
+  } catch (err) {
+    console.error("Ошибка перевыпуска ссылки магазина:", err);
+    if (inputEl) inputEl.value = prevUrl;
+    setStaffLinkControlsState(false, Boolean(prevUrl));
+    showStaffLinkToast(
+      "error",
+      dict.staff_link_regen_err || "Не удалось перевыпустить ссылку",
+    );
+  }
+}
+
 function openSettings() {
   // 1. Открываем само окно настроек
   document.getElementById("settings-modal").style.display = "flex";
 
+  const isManager = isCurrentUserManager();
+
   // 2. Управляем видимостью кнопки "База"
   const driveBtn = document.getElementById("btn-settings-drive");
   if (driveBtn) {
-    const userStr = localStorage.getItem("offline_user");
-    let isManager = false;
-
-    if (userStr) {
-      const user = JSON.parse(userStr);
-      const userId = String(
-        user.uid || user.id || user.role || "",
-      ).toUpperCase();
-      // Ищем паттерн Mxx (например, M01, M02)
-      isManager = /M\d+/.test(userId);
-    }
-
-    // Если менеджер — кнопка видима (flex), если продавец — скрыта (none)
     driveBtn.style.display = isManager ? "flex" : "none";
+  }
+
+  // 3. Управляем видимостью блока "Доступ для сотрудников" (только Менеджер)
+  const staffGroup = document.getElementById("settings-staff-access-group");
+  if (staffGroup) {
+    if (isManager) {
+      staffGroup.style.display = "block";
+      loadStaffJoinKey(false);
+    } else {
+      staffGroup.style.display = "none";
+    }
   }
 }
 function closeSettings() {
@@ -4162,11 +4507,229 @@ if ("serviceWorker" in navigator) {
   document.getElementById("app-version").innerText = "v: 5.5.1";
 }
 
+function showJoinLoadingState() {
+  const joinScreen = document.getElementById("join-screen");
+  const loadingBox = document.getElementById("join-loading-box");
+  const errorBox = document.getElementById("join-error-box");
+  const googleScreen = document.getElementById("google-screen");
+  const pinScreen = document.getElementById("pin-screen");
+
+  if (googleScreen) googleScreen.style.display = "none";
+  if (pinScreen) pinScreen.style.display = "none";
+  if (joinScreen) joinScreen.style.display = "flex";
+  if (loadingBox) loadingBox.style.display = "flex";
+  if (errorBox) errorBox.style.display = "none";
+}
+
+function exitJoinScreenToFallback() {
+  window._pendingJoinKey = "";
+  if (document.documentElement) {
+    document.documentElement.classList.remove("is-joining");
+  }
+  const joinScreen = document.getElementById("join-screen");
+  const googleScreen = document.getElementById("google-screen");
+  const pinScreen = document.getElementById("pin-screen");
+  if (joinScreen) joinScreen.style.display = "none";
+
+  const savedKey =
+    localStorage.getItem("CLIENT_API_KEY") ||
+    (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "");
+  if (savedKey) {
+    if (googleScreen) googleScreen.style.display = "none";
+    if (pinScreen) pinScreen.style.display = "flex";
+    checkBlockTimer();
+  } else {
+    if (pinScreen) pinScreen.style.display = "none";
+    if (googleScreen) googleScreen.style.display = "flex";
+  }
+}
+
+function showJoinErrorState(titleKey, descKey, options = {}) {
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const joinScreen = document.getElementById("join-screen");
+  const loadingBox = document.getElementById("join-loading-box");
+  const errorBox = document.getElementById("join-error-box");
+  const iconEl = document.getElementById("join-error-icon");
+  const titleEl = document.getElementById("join-error-title");
+  const descEl = document.getElementById("join-error-desc");
+  const actionsEl = document.getElementById("join-error-actions");
+
+  if (joinScreen) joinScreen.style.display = "flex";
+  if (loadingBox) loadingBox.style.display = "none";
+  if (errorBox) errorBox.style.display = "flex";
+
+  if (iconEl) iconEl.textContent = options.icon || "⚠️";
+  if (titleEl) {
+    titleEl.setAttribute("data-i18n", titleKey);
+    titleEl.textContent = dict[titleKey] || "";
+  }
+  if (descEl) {
+    descEl.setAttribute("data-i18n", descKey);
+    descEl.textContent = dict[descKey] || "";
+  }
+
+  if (actionsEl) {
+    actionsEl.textContent = "";
+    if (options.retryKey) {
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "join-btn join-btn--primary";
+      retryBtn.setAttribute("data-i18n", "join_btn_retry");
+      retryBtn.textContent = dict.join_btn_retry || "Повторить";
+      retryBtn.addEventListener("click", () => {
+        handleJoinLinkOnStartup(options.retryKey);
+      });
+      actionsEl.appendChild(retryBtn);
+    }
+
+    const hasBoundStore = Boolean(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" && CLIENT_API_KEY),
+    );
+    const backBtnKey = hasBoundStore ? "join_btn_go_pin" : "join_btn_go_google";
+    const backBtn = document.createElement("button");
+    backBtn.type = "button";
+    backBtn.className = options.retryKey
+      ? "join-btn join-btn--secondary"
+      : "join-btn join-btn--primary";
+    backBtn.setAttribute("data-i18n", backBtnKey);
+    backBtn.textContent =
+      dict[backBtnKey] ||
+      (hasBoundStore
+        ? "Перейти ко входу по PIN"
+        : "Вход для владельца (Google)");
+    backBtn.addEventListener("click", exitJoinScreenToFallback);
+    actionsEl.appendChild(backBtn);
+  }
+}
+
+async function handleJoinLinkOnStartup(joinKey) {
+  const cleanKey = String(joinKey || "").trim();
+  if (!cleanKey) {
+    exitJoinScreenToFallback();
+    return;
+  }
+
+  showJoinLoadingState();
+
+  if (!navigator.onLine) {
+    showJoinErrorState("join_net_err_title", "join_net_err_desc", {
+      icon: "📡",
+      retryKey: cleanKey,
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "resolveJoinKey",
+        k: cleanKey,
+      }),
+      redirect: "follow",
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+    const text = await response.text();
+    if (text.trim().startsWith("<")) {
+      throw new Error("SERVER_HTML");
+    }
+
+    const data = JSON.parse(text);
+
+    if (data && data.success && data.api_key) {
+      const nextApiKey = String(data.api_key).trim();
+      const prevApiKey = String(
+        localStorage.getItem("CLIENT_API_KEY") ||
+          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+      ).trim();
+
+      if (prevApiKey && prevApiKey !== nextApiKey) {
+        const staleKeys = [
+          "session_token",
+          "DRIVE_DATA",
+          "offline_user",
+          "offline_pin",
+          "user_role",
+          "user_uid",
+          "db_cache",
+          "db_timestamp",
+          "db_catalog_sig",
+          "kaspiTemplatesCache",
+          "suppliersCache",
+          "suppliers_cache",
+          "staff_cache",
+          "pos_fails",
+          "pos_block",
+          "pos_block_source",
+        ];
+        staleKeys.forEach((k) => localStorage.removeItem(k));
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+            localStorage.removeItem(k);
+          }
+        });
+        failedAttempts = 0;
+        blockUntil = 0;
+      }
+
+      localStorage.setItem("CLIENT_API_KEY", nextApiKey);
+      CLIENT_API_KEY = nextApiKey;
+      window._pendingJoinKey = "";
+
+      if (document.documentElement) {
+        document.documentElement.classList.remove("is-joining");
+      }
+      const joinScreen = document.getElementById("join-screen");
+      const googleScreen = document.getElementById("google-screen");
+      const pinScreen = document.getElementById("pin-screen");
+      if (joinScreen) joinScreen.style.display = "none";
+      if (googleScreen) googleScreen.style.display = "none";
+      if (pinScreen) pinScreen.style.display = "flex";
+
+      checkBlockTimer();
+      displayAppVersion();
+      return;
+    }
+
+    if (data && data.error === "TENANT_BLOCKED") {
+      window._pendingJoinKey = "";
+      showJoinErrorState("join_blocked_title", "join_blocked_desc", {
+        icon: "🚫",
+      });
+      return;
+    }
+
+    window._pendingJoinKey = "";
+    showJoinErrorState("join_invalid_title", "join_invalid_desc", {
+      icon: "🔗",
+    });
+  } catch (err) {
+    clearTimeout(timeoutId);
+    console.error("Ошибка подключения по ссылке магазина:", err);
+    showJoinErrorState("join_net_err_title", "join_net_err_desc", {
+      icon: "📡",
+      retryKey: cleanKey,
+    });
+  }
+}
+
 window.addEventListener("load", () => {
   checkBlockTimer();
   applyLanguage(currentLang);
-  // === ИСТИННЫЙ SAAS: ПРОВЕРКА КЛЮЧА ===
-  if (CLIENT_API_KEY) {
+  // === ИСТИННЫЙ SAAS: ПРОВЕРКА ССЫЛКИ МАГАЗИНА ИЛИ КЛЮЧА ===
+  if (window._pendingJoinKey) {
+    handleJoinLinkOnStartup(window._pendingJoinKey);
+  } else if (CLIENT_API_KEY) {
     // Если ключ уже есть в памяти телефона, пропускаем Google и сразу показываем ПИН-код
     document.getElementById("google-screen").style.display = "none";
     document.getElementById("pin-screen").style.display = "flex";

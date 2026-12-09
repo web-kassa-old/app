@@ -5830,3 +5830,185 @@ body.light-theme #drive-base-modal .drive-btn:active {
     border: 1px solid var(--border-light);
     color: var(--text-main);
 }
+
+/* === ПОДКЛЮЧЕНИЕ СОТРУДНИКА ПО ССЫЛКЕ МАГАЗИНА (?k=...) === */
+html.is-joining #google-screen {
+    display: none !important;
+}
+html.is-joining #join-screen {
+    display: flex !important;
+}
+
+.join-screen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    z-index: 10005;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: var(--bg-body);
+    color: var(--text-main);
+    box-sizing: border-box;
+}
+
+.join-brand {
+    text-align: center;
+    margin-bottom: 24px;
+}
+
+.join-brand h1 {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    color: var(--text-main);
+}
+
+.join-brand p {
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+.join-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-main);
+    border-radius: 8px;
+    padding: 26px 22px;
+    width: 100%;
+    max-width: 360px;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.join-state-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.join-spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border-light);
+    border-top-color: var(--accent-green);
+    border-radius: 50%;
+    animation: spin-sync 0.9s linear infinite;
+}
+
+.join-error-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--bg-danger-dim);
+    border: 1px solid var(--accent-red);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    line-height: 1;
+}
+
+.join-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-main);
+    margin: 0;
+}
+
+.join-desc {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.join-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.join-btn {
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid var(--border-focus);
+    transition: opacity 0.15s ease;
+    box-sizing: border-box;
+}
+
+.join-btn:active {
+    opacity: 0.85;
+}
+
+.join-btn--primary {
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: #ffffff;
+}
+
+.join-btn--secondary {
+    background: var(--bg-hover);
+    border-color: var(--border-focus);
+    color: var(--text-main);
+}
+
+/* === НАСТРОЙКИ: БЛОК «ДОСТУП ДЛЯ СОТРУДНИКОВ» (ТОЛЬКО МЕНЕДЖЕР) === */
+.staff-link-box {
+    margin-bottom: 6px;
+}
+
+.staff-link-input {
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    border: 1px solid var(--border-light);
+    border-radius: 4px;
+    font-size: 12px;
+    font-family: monospace;
+    box-sizing: border-box;
+    outline: none;
+    text-overflow: ellipsis;
+}
+
+.staff-link-input:focus {
+    border-color: var(--accent-blue);
+}
+
+.staff-link-actions {
+    margin-top: 0;
+}
+
+#settings-modal .staff-link-actions .s-btn {
+    white-space: normal;
+    line-height: 1.15;
+}
+
+#settings-modal .staff-link-actions .s-btn > span:first-child {
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.staff-link-btn-copy:disabled,
+.staff-link-btn-regen:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.staff-link-btn-regen {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    background: var(--bg-danger-dim);
+}
