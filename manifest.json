@@ -1,6 +1,6 @@
 {
-  "name": "Касса POS",
-  "short_name": "Касса",
+  "name": "Trade Control",
+  "short_name": "Trade Control",
   "display": "standalone",
   "background_color": "#121212",
   "theme_color": "#121212",

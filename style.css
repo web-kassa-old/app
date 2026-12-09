@@ -6285,3 +6285,44 @@ html.is-joining #join-screen {
     opacity: 0.85;
     color: var(--text-main);
 }
+
+.staff-install-card--success {
+    margin-top: auto;
+    margin-bottom: auto;
+    align-items: center;
+    text-align: center;
+    padding: 28px 20px;
+}
+
+.staff-install-card--success .staff-install-title {
+    order: 2;
+    color: var(--accent-green);
+}
+
+.staff-install-card--success .staff-install-body {
+    display: contents;
+}
+
+.staff-install-success-icon {
+    order: 1;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--bg-success-dim);
+    border: 2px solid var(--accent-green);
+    color: var(--accent-green);
+    font-size: 32px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.staff-install-success-desc {
+    order: 3;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--text-main);
+}

@@ -4654,7 +4654,7 @@ async function triggerAndroidInstallPrompt(btnEl) {
     const choice = await deferredPrompt.userChoice;
     window._deferredInstallPrompt = null;
     if (choice && choice.outcome === "accepted") {
-      window.skipStaffInstallScreen();
+      showStaffInstalledSuccessScreen();
       return;
     }
   } catch (e) {
@@ -4685,15 +4685,49 @@ function renderStaffInstallScreen() {
     }
   }
 
+  const cardEl = document.querySelector("#staff-install-screen .staff-install-card");
+  const scenario = state.scenario || "none";
+  const isInstalledScenario = scenario === "installed";
+
+  if (cardEl) {
+    cardEl.classList.toggle("staff-install-card--success", isInstalledScenario);
+  }
+
   if (skipBtn) {
-    skipBtn.textContent =
-      dict.staff_inst_skip_btn || "Пропустить и ввести PIN сейчас";
+    if (isInstalledScenario) {
+      skipBtn.style.display = "none";
+    } else {
+      skipBtn.style.display = "";
+      skipBtn.textContent =
+        dict.staff_inst_skip_btn || "Пропустить и ввести PIN сейчас";
+    }
   }
 
   if (!bodyEl || !titleEl) return;
   bodyEl.textContent = "";
 
-  const scenario = state.scenario || "none";
+  if (isInstalledScenario) {
+    if (badgeEl) {
+      badgeEl.style.display = "none";
+    }
+    const iconEl = document.createElement("div");
+    iconEl.className = "staff-install-success-icon";
+    iconEl.setAttribute("aria-hidden", "true");
+    iconEl.textContent = "✓";
+
+    titleEl.textContent =
+      dict.staff_inst_done_title || "Иконка кассы установлена!";
+
+    const descEl = document.createElement("p");
+    descEl.className = "staff-install-success-desc";
+    descEl.textContent =
+      dict.staff_inst_done_desc ||
+      "Закройте это окно и откройте Trade Control с главного экрана устройства.";
+
+    bodyEl.appendChild(iconEl);
+    bodyEl.appendChild(descEl);
+    return;
+  }
 
   if (badgeEl) {
     badgeEl.style.display = "inline-block";
@@ -4852,9 +4886,15 @@ window.onStaffInstallPromptReady = function () {
   }
 };
 
+function showStaffInstalledSuccessScreen() {
+  const prevStoreName =
+    (window._staffInstallState && window._staffInstallState.storeName) || "";
+  showStaffInstallScreen("installed", prevStoreName);
+}
+
 window.onStaffAppInstalled = function () {
   if (window._staffInstallState && window._staffInstallState.active) {
-    window.skipStaffInstallScreen();
+    showStaffInstalledSuccessScreen();
   }
 };
 
