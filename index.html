@@ -14,6 +14,21 @@
     <script>
       (function setupDynamicManifestForJoinLink() {
         try {
+          window._deferredInstallPrompt = null;
+          window.addEventListener("beforeinstallprompt", function (ev) {
+            ev.preventDefault();
+            window._deferredInstallPrompt = ev;
+            if (typeof window.onStaffInstallPromptReady === "function") {
+              window.onStaffInstallPromptReady();
+            }
+          });
+          window.addEventListener("appinstalled", function () {
+            window._deferredInstallPrompt = null;
+            if (typeof window.onStaffAppInstalled === "function") {
+              window.onStaffAppInstalled();
+            }
+          });
+
           var isStandalone =
             (window.matchMedia &&
               window.matchMedia("(display-mode: standalone)").matches) ||
@@ -95,7 +110,15 @@
   <body>
     <script>
       // 1. Агрессивный детектор In-App браузеров СРАЗУ при запуске
+      //    (если открыта Ссылка магазина ?k=..., не обрываем загрузку — покажем #staff-install-screen)
       (function checkBadBrowser() {
+        var hasJoinKey = false;
+        try {
+          var p = new URLSearchParams(window.location.search);
+          hasJoinKey = Boolean((p.get("k") || "").trim());
+        } catch (e) {}
+        if (hasJoinKey) return;
+
         const ua = navigator.userAgent || navigator.vendor || window.opera;
         const isBad =
           ua.indexOf("Telegram") > -1 ||
@@ -208,6 +231,51 @@
           <p id="join-error-desc" class="join-desc"></p>
           <div id="join-error-actions" class="join-actions"></div>
         </div>
+      </div>
+    </div>
+
+    <div id="staff-install-screen" class="staff-install-screen" style="display: none">
+      <div class="staff-install-wrap">
+        <div class="staff-install-topbar">
+          <div class="staff-install-brand">
+            <span class="staff-install-brand-name">TRADE CONTROL</span>
+            <span id="staff-install-store" class="staff-install-store" style="display: none"></span>
+          </div>
+          <div class="staff-install-lang-switch" role="group" aria-label="Language">
+            <button
+              type="button"
+              id="staff-install-lang-ru"
+              class="staff-install-lang-btn active"
+              onclick="setStaffInstallLang('ru')"
+            >
+              RU
+            </button>
+            <button
+              type="button"
+              id="staff-install-lang-kz"
+              class="staff-install-lang-btn"
+              onclick="setStaffInstallLang('kz')"
+            >
+              KZ
+            </button>
+          </div>
+        </div>
+
+        <div class="staff-install-card">
+          <div id="staff-install-badge" class="staff-install-badge" style="display: none"></div>
+          <h2 id="staff-install-title" class="staff-install-title"></h2>
+          <div id="staff-install-body" class="staff-install-body"></div>
+        </div>
+
+        <button
+          type="button"
+          id="staff-install-skip-btn"
+          class="staff-install-skip-btn"
+          onclick="skipStaffInstallScreen()"
+          data-i18n="staff_inst_skip_btn"
+        >
+          Пропустить и ввести PIN сейчас
+        </button>
       </div>
     </div>
 

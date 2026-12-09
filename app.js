@@ -4536,13 +4536,354 @@ if ("serviceWorker" in navigator) {
   document.getElementById("app-version").innerText = "v: 5.5.1";
 }
 
+window._staffInstallState = {
+  active: false,
+  scenario: "none",
+  storeName: "",
+};
+
+function detectStaffInstallEnv() {
+  const ua = navigator.userAgent || navigator.vendor || window.opera || "";
+  const isIOS =
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const isMobile = isIOS || isAndroid;
+
+  const isStandalone =
+    (window.matchMedia &&
+      window.matchMedia("(display-mode: standalone)").matches) ||
+    window.navigator.standalone === true;
+
+  const hasInAppMarker =
+    /Telegram|TgWeb|WhatsApp|Instagram|FBAN|FBAV|FB_IAB|FBIOS|Line\/|Viber|VKClient|BytedanceWebview|musical_ly|TikTok|MicroMessenger|Snapchat|Twitter|LinkedInApp/i.test(
+      ua,
+    );
+  const isAndroidWebView =
+    isAndroid && (/; wv\)/i.test(ua) || /\bVersion\/[\d.]+/i.test(ua));
+  const isIOSWebView =
+    isIOS &&
+    !/Safari\//i.test(ua) &&
+    !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+  const isInApp = hasInAppMarker || isAndroidWebView || isIOSWebView;
+
+  let scenario = "none";
+  if (isMobile && !isStandalone) {
+    if (isInApp) {
+      scenario = isIOS ? "inapp_ios" : "inapp_android";
+    } else if (isIOS) {
+      scenario = "safari_ios";
+    } else if (isAndroid) {
+      scenario = "chrome_android";
+    }
+  }
+
+  return {
+    isIOS,
+    isAndroid,
+    isMobile,
+    isStandalone,
+    isInApp,
+    scenario,
+  };
+}
+
+function getStaffInstallDict() {
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  if (typeof translations !== "undefined" && translations) {
+    return translations[lang] || translations.ru || {};
+  }
+  return {};
+}
+
+function syncStaffInstallLangButtons() {
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const ruBtn = document.getElementById("staff-install-lang-ru");
+  const kzBtn = document.getElementById("staff-install-lang-kz");
+  if (ruBtn) ruBtn.classList.toggle("active", lang !== "kz");
+  if (kzBtn) kzBtn.classList.toggle("active", lang === "kz");
+}
+
+function createStaffInstallStepEl(numText, descText, imgSrc, isPortrait) {
+  const stepEl = document.createElement("div");
+  stepEl.className = "staff-install-step";
+
+  const headEl = document.createElement("div");
+  headEl.className = "staff-install-step-head";
+
+  if (numText) {
+    const numEl = document.createElement("span");
+    numEl.className = "staff-install-step-num";
+    numEl.textContent = numText;
+    headEl.appendChild(numEl);
+  }
+
+  const textEl = document.createElement("p");
+  textEl.className = "staff-install-text";
+  textEl.textContent = descText;
+  headEl.appendChild(textEl);
+
+  stepEl.appendChild(headEl);
+
+  if (imgSrc) {
+    const imgWrap = document.createElement("div");
+    imgWrap.className = "staff-install-img-wrap";
+    const imgEl = document.createElement("img");
+    imgEl.src = imgSrc;
+    imgEl.alt = descText;
+    imgEl.className = isPortrait
+      ? "staff-install-img staff-install-img--portrait"
+      : "staff-install-img";
+    imgWrap.appendChild(imgEl);
+    stepEl.appendChild(imgWrap);
+  }
+
+  return stepEl;
+}
+
+async function triggerAndroidInstallPrompt(btnEl) {
+  const deferredPrompt = window._deferredInstallPrompt;
+  if (!deferredPrompt || typeof deferredPrompt.prompt !== "function") {
+    renderStaffInstallScreen();
+    return;
+  }
+  if (btnEl) btnEl.disabled = true;
+  try {
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    window._deferredInstallPrompt = null;
+    if (choice && choice.outcome === "accepted") {
+      window.skipStaffInstallScreen();
+      return;
+    }
+  } catch (e) {
+    window._deferredInstallPrompt = null;
+  }
+  if (btnEl) btnEl.disabled = false;
+  renderStaffInstallScreen();
+}
+
+function renderStaffInstallScreen() {
+  const state = window._staffInstallState || {};
+  const dict = getStaffInstallDict();
+  const storeEl = document.getElementById("staff-install-store");
+  const badgeEl = document.getElementById("staff-install-badge");
+  const titleEl = document.getElementById("staff-install-title");
+  const bodyEl = document.getElementById("staff-install-body");
+  const skipBtn = document.getElementById("staff-install-skip-btn");
+
+  syncStaffInstallLangButtons();
+
+  if (storeEl) {
+    if (state.storeName) {
+      storeEl.textContent = state.storeName;
+      storeEl.style.display = "block";
+    } else {
+      storeEl.textContent = "";
+      storeEl.style.display = "none";
+    }
+  }
+
+  if (skipBtn) {
+    skipBtn.textContent =
+      dict.staff_inst_skip_btn || "Пропустить и ввести PIN сейчас";
+  }
+
+  if (!bodyEl || !titleEl) return;
+  bodyEl.textContent = "";
+
+  const scenario = state.scenario || "none";
+  const isInAppScenario =
+    scenario === "inapp_ios" || scenario === "inapp_android";
+
+  if (badgeEl) {
+    badgeEl.style.display = "inline-block";
+    badgeEl.classList.toggle("staff-install-badge--warn", isInAppScenario);
+    badgeEl.textContent = isInAppScenario
+      ? dict.staff_inst_badge_inapp || "Встроенный браузер"
+      : dict.staff_inst_badge_ready || "Магазин подключён";
+  }
+
+  if (scenario === "inapp_ios") {
+    titleEl.textContent =
+      dict.staff_inst_inapp_ios_title || "Откройте ссылку в Safari";
+    bodyEl.appendChild(
+      createStaffInstallStepEl(
+        "",
+        dict.staff_inst_inapp_ios_desc ||
+          "Нажмите на значок компаса в правом нижнем углу экрана",
+        "./help/img/setup/step5_ios_compass.png",
+        true,
+      ),
+    );
+  } else if (scenario === "inapp_android") {
+    titleEl.textContent =
+      dict.staff_inst_inapp_and_title || "Откройте ссылку в Chrome";
+    bodyEl.appendChild(
+      createStaffInstallStepEl(
+        "",
+        dict.staff_inst_inapp_and_desc ||
+          "Нажмите три точки в правом верхнем углу → «Открыть в Chrome». Если появится чёрный экран — нажмите click here",
+        "./help/img/setup/step5_android_external.png",
+        false,
+      ),
+    );
+  } else if (scenario === "safari_ios") {
+    titleEl.textContent =
+      dict.staff_inst_safari_title || "Выведите иконку кассы на экран";
+    bodyEl.appendChild(
+      createStaffInstallStepEl(
+        "1",
+        dict.staff_inst_safari_step1 ||
+          "Нажмите кнопку «Поделиться» внизу экрана",
+        "./help/img/setup/step4_ios_share.png",
+        false,
+      ),
+    );
+    bodyEl.appendChild(
+      createStaffInstallStepEl(
+        "2",
+        dict.staff_inst_safari_step2 ||
+          'Выберите «На экран "Домой"» и нажмите «Добавить»',
+        "./help/img/setup/step4_ios_homescreen.png",
+        true,
+      ),
+    );
+    const noteEl = document.createElement("p");
+    noteEl.className = "staff-install-note";
+    noteEl.textContent =
+      dict.staff_inst_safari_note ||
+      "После этого открывайте кассу через иконку на рабочем столе";
+    bodyEl.appendChild(noteEl);
+  } else if (scenario === "chrome_android") {
+    titleEl.textContent =
+      dict.staff_inst_chrome_title || "Выведите иконку кассы на экран";
+
+    if (window._deferredInstallPrompt) {
+      const hintEl = document.createElement("p");
+      hintEl.className = "staff-install-text";
+      hintEl.textContent =
+        dict.staff_inst_chrome_prompt_desc ||
+        "Нажмите кнопку ниже, чтобы добавить иконку кассы на главный экран в один тап";
+      bodyEl.appendChild(hintEl);
+
+      const installBtn = document.createElement("button");
+      installBtn.type = "button";
+      installBtn.className = "staff-install-primary-btn";
+      installBtn.textContent =
+        dict.staff_inst_chrome_install_btn || "Установить иконку кассы";
+      installBtn.addEventListener("click", () => {
+        triggerAndroidInstallPrompt(installBtn);
+      });
+      bodyEl.appendChild(installBtn);
+    } else {
+      bodyEl.appendChild(
+        createStaffInstallStepEl(
+          "",
+          dict.staff_inst_chrome_manual_desc ||
+            "Нажмите три точки (⋮) в правом верхнем углу → «Добавить на главный экран» → «Установить»",
+          "",
+          false,
+        ),
+      );
+      const noteEl = document.createElement("p");
+      noteEl.className = "staff-install-note";
+      noteEl.textContent =
+        dict.staff_inst_safari_note ||
+        "После этого открывайте кассу через иконку на рабочем столе";
+      bodyEl.appendChild(noteEl);
+    }
+  }
+}
+
+function showStaffInstallScreen(scenario, storeName) {
+  window._staffInstallState = {
+    active: true,
+    scenario: scenario || "none",
+    storeName: String(storeName || "").trim(),
+  };
+
+  const joinScreen = document.getElementById("join-screen");
+  const googleScreen = document.getElementById("google-screen");
+  const pinScreen = document.getElementById("pin-screen");
+  const installScreen = document.getElementById("staff-install-screen");
+
+  if (joinScreen) joinScreen.style.display = "none";
+  if (googleScreen) googleScreen.style.display = "none";
+  if (pinScreen) pinScreen.style.display = "none";
+
+  renderStaffInstallScreen();
+
+  if (installScreen) {
+    installScreen.style.display = "block";
+    installScreen.scrollTop = 0;
+  }
+}
+
+window.setStaffInstallLang = function (lang) {
+  const safeLang = lang === "kz" ? "kz" : "ru";
+  if (typeof window.applyLanguage === "function") {
+    window.applyLanguage(safeLang);
+  } else if (typeof applyLanguage === "function") {
+    applyLanguage(safeLang);
+  } else {
+    currentLang = safeLang;
+    localStorage.setItem("pos_lang", safeLang);
+  }
+  syncStaffInstallLangButtons();
+  if (window._staffInstallState && window._staffInstallState.active) {
+    renderStaffInstallScreen();
+  }
+};
+
+window.skipStaffInstallScreen = function () {
+  if (window._staffInstallState) {
+    window._staffInstallState.active = false;
+  }
+  const installScreen = document.getElementById("staff-install-screen");
+  const googleScreen = document.getElementById("google-screen");
+  const pinScreen = document.getElementById("pin-screen");
+  if (installScreen) installScreen.style.display = "none";
+  if (googleScreen) googleScreen.style.display = "none";
+  if (pinScreen) pinScreen.style.display = "flex";
+  checkBlockTimer();
+  displayAppVersion();
+};
+
+window.onStaffInstallPromptReady = function () {
+  if (
+    window._staffInstallState &&
+    window._staffInstallState.active &&
+    window._staffInstallState.scenario === "chrome_android"
+  ) {
+    renderStaffInstallScreen();
+  }
+};
+
+window.onStaffAppInstalled = function () {
+  if (window._staffInstallState && window._staffInstallState.active) {
+    window.skipStaffInstallScreen();
+  }
+};
+
 function showJoinLoadingState() {
   const joinScreen = document.getElementById("join-screen");
   const loadingBox = document.getElementById("join-loading-box");
   const errorBox = document.getElementById("join-error-box");
   const googleScreen = document.getElementById("google-screen");
   const pinScreen = document.getElementById("pin-screen");
+  const installScreen = document.getElementById("staff-install-screen");
 
+  if (window._staffInstallState) window._staffInstallState.active = false;
+  if (installScreen) installScreen.style.display = "none";
   if (googleScreen) googleScreen.style.display = "none";
   if (pinScreen) pinScreen.style.display = "none";
   if (joinScreen) joinScreen.style.display = "flex";
@@ -4552,13 +4893,16 @@ function showJoinLoadingState() {
 
 function exitJoinScreenToFallback() {
   window._pendingJoinKey = "";
+  if (window._staffInstallState) window._staffInstallState.active = false;
   if (document.documentElement) {
     document.documentElement.classList.remove("is-joining");
   }
   const joinScreen = document.getElementById("join-screen");
   const googleScreen = document.getElementById("google-screen");
   const pinScreen = document.getElementById("pin-screen");
+  const installScreen = document.getElementById("staff-install-screen");
   if (joinScreen) joinScreen.style.display = "none";
+  if (installScreen) installScreen.style.display = "none";
 
   const savedKey =
     localStorage.getItem("CLIENT_API_KEY") ||
@@ -4717,11 +5061,8 @@ async function handleJoinLinkOnStartup(joinKey) {
 
       // Очищаем адресную строку только в установленном ярлыке (standalone),
       // а в обычном браузере оставляем ?k=... для корректного «На экран "Домой"»
-      const isStandaloneNow =
-        (window.matchMedia &&
-          window.matchMedia("(display-mode: standalone)").matches) ||
-        window.navigator.standalone === true;
-      if (isStandaloneNow && window.location.search) {
+      const installEnv = detectStaffInstallEnv();
+      if (installEnv.isStandalone && window.location.search) {
         try {
           window.history.replaceState(
             {},
@@ -4734,9 +5075,24 @@ async function handleJoinLinkOnStartup(joinKey) {
       if (document.documentElement) {
         document.documentElement.classList.remove("is-joining");
       }
+
+      // На мобильных устройствах НЕ из установленной иконки показываем пошаговый экран установки
+      if (
+        installEnv.isMobile &&
+        !installEnv.isStandalone &&
+        installEnv.scenario !== "none"
+      ) {
+        showStaffInstallScreen(installEnv.scenario, data.store_name || "");
+        displayAppVersion();
+        return;
+      }
+
       const joinScreen = document.getElementById("join-screen");
       const googleScreen = document.getElementById("google-screen");
       const pinScreen = document.getElementById("pin-screen");
+      const installScreen = document.getElementById("staff-install-screen");
+      if (window._staffInstallState) window._staffInstallState.active = false;
+      if (installScreen) installScreen.style.display = "none";
       if (joinScreen) joinScreen.style.display = "none";
       if (googleScreen) googleScreen.style.display = "none";
       if (pinScreen) pinScreen.style.display = "flex";

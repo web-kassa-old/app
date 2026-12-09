@@ -6012,3 +6012,264 @@ html.is-joining #join-screen {
     color: var(--accent-red);
     background: var(--bg-danger-dim);
 }
+
+/* === ЭКРАН УСТАНОВКИ ИКОНКИ ПО ССЫЛКЕ МАГАЗИНА (#staff-install-screen) === */
+.staff-install-screen {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    z-index: 10006;
+    display: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    background: var(--bg-body);
+    color: var(--text-main);
+    box-sizing: border-box;
+}
+
+.staff-install-wrap {
+    width: 100%;
+    max-width: 440px;
+    min-height: 100%;
+    margin: 0 auto;
+    padding: max(16px, env(safe-area-inset-top, 16px)) 16px max(24px, env(safe-area-inset-bottom, 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-sizing: border-box;
+}
+
+.staff-install-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+}
+
+.staff-install-brand {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.staff-install-brand-name {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--accent-yellow);
+    line-height: 1.2;
+}
+
+.staff-install-store {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.staff-install-lang-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    flex-shrink: 0;
+}
+
+.staff-install-lang-btn {
+    min-width: 38px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.staff-install-lang-btn.active {
+    background: var(--accent-blue);
+    color: #ffffff;
+}
+
+.staff-install-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: 12px;
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.staff-install-badge {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bg-success-dim);
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.staff-install-badge--warn {
+    background: var(--bg-danger-dim);
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+}
+
+.staff-install-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text-main);
+}
+
+.staff-install-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+}
+
+.staff-install-step {
+    background: var(--bg-card);
+    border: 1px solid var(--border-main);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-sizing: border-box;
+}
+
+.staff-install-step-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.staff-install-step-num {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--accent-blue);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.staff-install-text {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.45;
+    color: var(--text-main);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.staff-install-img-wrap {
+    width: 100%;
+    text-align: center;
+}
+
+.staff-install-img {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+    border-radius: 8px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-body);
+}
+
+.staff-install-img--portrait {
+    max-width: 260px;
+}
+
+.staff-install-note {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg-success-dim);
+    border-left: 3px solid var(--accent-green);
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--text-main);
+}
+
+.staff-install-primary-btn {
+    width: 100%;
+    padding: 14px 16px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent-green);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.staff-install-primary-btn:active {
+    opacity: 0.9;
+    transform: scale(0.99);
+}
+
+.staff-install-primary-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.staff-install-skip-btn {
+    width: 100%;
+    margin-top: auto;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-light);
+    color: var(--text-muted);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.staff-install-skip-btn:active {
+    opacity: 0.85;
+    color: var(--text-main);
+}

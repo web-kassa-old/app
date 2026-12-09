@@ -816,6 +816,27 @@ const translations = {
     staff_link_regenerating: "Перевыпуск ссылки...",
     staff_link_regenerated: "Новая ссылка создана",
     staff_link_regen_err: "Не удалось перевыпустить ссылку",
+    staff_inst_badge_inapp: "Встроенный браузер",
+    staff_inst_badge_ready: "Магазин подключён",
+    staff_inst_inapp_ios_title: "Откройте ссылку в Safari",
+    staff_inst_inapp_ios_desc:
+      "Нажмите на значок компаса в правом нижнем углу экрана",
+    staff_inst_inapp_and_title: "Откройте ссылку в Chrome",
+    staff_inst_inapp_and_desc:
+      "Нажмите три точки в правом верхнем углу → «Открыть в Chrome». Если появится чёрный экран — нажмите click here",
+    staff_inst_safari_title: "Выведите иконку кассы на экран",
+    staff_inst_safari_step1: "Нажмите кнопку «Поделиться» внизу экрана",
+    staff_inst_safari_step2:
+      'Выберите «На экран "Домой"» и нажмите «Добавить»',
+    staff_inst_safari_note:
+      "После этого открывайте кассу через иконку на рабочем столе",
+    staff_inst_chrome_title: "Выведите иконку кассы на экран",
+    staff_inst_chrome_prompt_desc:
+      "Нажмите кнопку ниже, чтобы добавить иконку кассы на главный экран в один тап",
+    staff_inst_chrome_install_btn: "Установить иконку кассы",
+    staff_inst_chrome_manual_desc:
+      "Нажмите три точки (⋮) в правом верхнем углу → «Добавить на главный экран» → «Установить»",
+    staff_inst_skip_btn: "Пропустить и ввести PIN сейчас",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1634,5 +1655,27 @@ const translations = {
     staff_link_regenerating: "Сілтеме жаңартылуда...",
     staff_link_regenerated: "Жаңа сілтеме жасалды",
     staff_link_regen_err: "Сілтемені жаңарту мүмкін болмады",
+    staff_inst_badge_inapp: "Кіріктірілген браузер",
+    staff_inst_badge_ready: "Дүкен қосылды",
+    staff_inst_inapp_ios_title: "Сілтемені Safari-де ашыңыз",
+    staff_inst_inapp_ios_desc:
+      "Экранның төменгі оң жақ бұрышындағы компас белгішесін басыңыз",
+    staff_inst_inapp_and_title: "Сілтемені Chrome-да ашыңыз",
+    staff_inst_inapp_and_desc:
+      "Жоғарғы оң жақ бұрыштағы үш нүктені басыңыз → «Chrome-да ашу». Егер қара экран шықса — click here басыңыз",
+    staff_inst_safari_title: "Касса белгішесін экранға шығарыңыз",
+    staff_inst_safari_step1:
+      "Экранның төменгі жағындағы «Бөлісу» түймесін басыңыз",
+    staff_inst_safari_step2:
+      '«Басты экранға» («На экран "Домой"») тармағын таңдап, «Қосу» түймесін басыңыз',
+    staff_inst_safari_note:
+      "Осыдан кейін кассаны басты экрандағы белгіше арқылы ашыңыз",
+    staff_inst_chrome_title: "Касса белгішесін экранға шығарыңыз",
+    staff_inst_chrome_prompt_desc:
+      "Касса белгішесін басты экранға бір басумен қосу үшін төмендегі түймені басыңыз",
+    staff_inst_chrome_install_btn: "Касса белгішесін орнату",
+    staff_inst_chrome_manual_desc:
+      "Жоғарғы оң жақ бұрыштағы үш нүктені (⋮) басыңыз → «Басты экранға қосу» → «Орнату»",
+    staff_inst_skip_btn: "Өткізіп, қазір PIN енгізу",
   },
 };
