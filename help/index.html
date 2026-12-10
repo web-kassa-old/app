@@ -39,9 +39,16 @@
             if (!lang) lang = "ru";
 
             var nextParams = new URLSearchParams();
+            var theme = params ? normalizeTheme(params.get("theme")) : "";
+            if (!theme) {
+                try {
+                    theme =
+                        normalizeTheme(window.localStorage.getItem("tc_help_theme")) ||
+                        normalizeTheme(window.localStorage.getItem("pos_theme"));
+                } catch (e) {}
+            }
+            if (theme) nextParams.set("theme", theme);
             if (params) {
-                var theme = normalizeTheme(params.get("theme"));
-                if (theme) nextParams.set("theme", theme);
                 var ver = params.get("v");
                 if (ver) nextParams.set("v", ver);
             }

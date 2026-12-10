@@ -2,9 +2,21 @@
 (function () {
     "use strict";
 
-    var STORAGE_KEY = "pos_theme";
+    var HELP_STORAGE_KEY = "tc_help_theme";
+    var POS_STORAGE_KEY = "pos_theme";
     var THEME_DARK = "dark";
     var THEME_LIGHT = "light";
+
+    var isEmbeddedInModal = false;
+    try {
+        isEmbeddedInModal = window.self !== window.top;
+    } catch (e) {
+        isEmbeddedInModal = true;
+    }
+    if (isEmbeddedInModal && document.documentElement) {
+        document.documentElement.classList.add("is-help-embedded");
+        document.documentElement.setAttribute("data-embedded", "true");
+    }
 
     function normalizeTheme(val) {
         if (typeof val !== "string") return "";
@@ -21,9 +33,9 @@
         }
     }
 
-    function readStoredTheme() {
+    function readStoredTheme(key) {
         try {
-            return normalizeTheme(window.localStorage.getItem(STORAGE_KEY));
+            return normalizeTheme(window.localStorage.getItem(key || HELP_STORAGE_KEY));
         } catch (e) {
             return "";
         }
@@ -31,7 +43,7 @@
 
     function saveStoredTheme(theme) {
         try {
-            window.localStorage.setItem(STORAGE_KEY, theme);
+            window.localStorage.setItem(HELP_STORAGE_KEY, theme);
         } catch (e) {}
     }
 
@@ -55,6 +67,7 @@
 
         if (document.body) {
             document.body.classList.toggle("light-theme", isLight);
+            document.body.setAttribute("data-theme", resolved);
         }
 
         updateMetaTags(isLight);
@@ -279,7 +292,26 @@
         if (!pageFile) return;
         try {
             window.parent.postMessage(
-                { type: "tc-help-nav", file: pageFile },
+                {
+                    type: "tc-help-nav",
+                    file: pageFile,
+                    hash: window.location.hash || ""
+                },
+                "*"
+            );
+        } catch (e) {}
+    }
+
+    function notifyParentHashChange() {
+        if (!window.parent || window.parent === window) return;
+        var pageFile = detectPageFile();
+        try {
+            window.parent.postMessage(
+                {
+                    type: "tc-help-hash",
+                    file: pageFile || "",
+                    hash: window.location.hash || ""
+                },
                 "*"
             );
         } catch (e) {}
@@ -591,10 +623,11 @@
 
     // 1. Синхронное определение и применение темы ДО отрисовки <body>
     var urlTheme = readUrlTheme();
-    var activeTheme = urlTheme || readStoredTheme() || THEME_DARK;
-    if (urlTheme) {
-        saveStoredTheme(urlTheme);
-    }
+    var activeTheme =
+        urlTheme ||
+        readStoredTheme(HELP_STORAGE_KEY) ||
+        readStoredTheme(POS_STORAGE_KEY) ||
+        THEME_DARK;
     activeTheme = applyTheme(activeTheme);
 
     // 2. Подписываемся на сообщения родителя ДО отправки tc-help-nav
@@ -603,7 +636,9 @@
         if (e.data.type === "tc-help-theme") {
             var next = normalizeTheme(e.data.theme);
             if (next) {
-                saveStoredTheme(next);
+                if (e.data.persist !== false) {
+                    saveStoredTheme(next);
+                }
                 activeTheme = applyTheme(next);
                 syncInternalLinks(activeTheme);
             }
@@ -766,22 +801,32 @@
     });
 
     window.addEventListener("hashchange", function () {
+        notifyParentHashChange();
         if (window.location.hash) {
             scrollToAnchor(window.location.hash);
         }
     });
 
     window.addEventListener("popstate", function () {
+        notifyParentHashChange();
         if (window.location.hash) {
             scrollToAnchor(window.location.hash);
         }
     });
 
-    // 4. Живая синхронизация, если тема изменилась в основном приложении
+    // 4. Живая синхронизация, если тема справки или приложения изменилась
     window.addEventListener("storage", function (e) {
-        if (e && e.key === STORAGE_KEY) {
-            var next = normalizeTheme(e.newValue) || THEME_DARK;
-            activeTheme = applyTheme(next);
+        if (!e) return;
+        if (e.key === HELP_STORAGE_KEY) {
+            var nextHelp =
+                normalizeTheme(e.newValue) ||
+                readStoredTheme(POS_STORAGE_KEY) ||
+                THEME_DARK;
+            activeTheme = applyTheme(nextHelp);
+            syncInternalLinks(activeTheme);
+        } else if (e.key === POS_STORAGE_KEY && !readStoredTheme(HELP_STORAGE_KEY)) {
+            var nextPos = normalizeTheme(e.newValue) || THEME_DARK;
+            activeTheme = applyTheme(nextPos);
             syncInternalLinks(activeTheme);
         }
     });
