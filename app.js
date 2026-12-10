@@ -4796,22 +4796,44 @@ function renderStaffInstallScreen() {
         triggerAndroidInstallPrompt(installBtn);
       });
       bodyEl.appendChild(installBtn);
+
+      const confirmBox = document.createElement("div");
+      confirmBox.className = "staff-install-confirm-box";
+
+      const confirmCaption = document.createElement("p");
+      confirmCaption.className = "staff-install-confirm-caption";
+      confirmCaption.textContent =
+        dict.staff_inst_android_confirm_desc ||
+        "В появившемся окне нажмите «Установить»";
+      confirmBox.appendChild(confirmCaption);
+
+      const confirmImgWrap = document.createElement("div");
+      confirmImgWrap.className = "staff-install-img-wrap";
+      const confirmImg = document.createElement("img");
+      confirmImg.className = "staff-install-img";
+      confirmImg.src = "./help/img/setup/step4_android_confirm.png";
+      confirmImg.alt = confirmCaption.textContent;
+      confirmImg.loading = "eager";
+      confirmImgWrap.appendChild(confirmImg);
+      confirmBox.appendChild(confirmImgWrap);
+
+      bodyEl.appendChild(confirmBox);
     } else {
       bodyEl.appendChild(
         createStaffInstallStepEl(
           "1",
           dict.staff_inst_android_step1 ||
-            "Нажмите три точки (⋮) в правом верхнем углу. Если там есть «Открыть в Chrome» — сначала нажмите туда",
-          "",
-          false,
+            "Нажмите три точки (⋮) в правом верхнем углу → «Установить и создать ярлык» (если вверху слева есть крестик ✕, сначала нажмите «Открыть в браузере Chrome»)",
+          "./help/img/setup/step4_android_menu.png",
+          true,
         ),
       );
       bodyEl.appendChild(
         createStaffInstallStepEl(
           "2",
           dict.staff_inst_android_step2 ||
-            "В Chrome нажмите три точки (⋮) → «Добавить на главный экран» → «Установить»",
-          "",
+            "В появившемся окне выберите верхний пункт «Установить» (не «Создать ярлык»)",
+          "./help/img/setup/step4_android_install.png",
           false,
         ),
       );

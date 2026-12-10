@@ -6215,16 +6215,36 @@ html.is-joining #join-screen {
 .staff-install-img {
     display: block;
     width: 100%;
-    max-width: 100%;
+    max-width: 280px;
     height: auto;
     margin: 0 auto;
-    border-radius: 8px;
+    border-radius: 10px;
     border: 1px solid var(--border-light);
     background: var(--bg-body);
 }
 
 .staff-install-img--portrait {
     max-width: 260px;
+}
+
+.staff-install-confirm-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-light);
+    text-align: center;
+}
+
+.staff-install-confirm-caption {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--text-muted);
 }
 
 .staff-install-note {
