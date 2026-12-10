@@ -11121,6 +11121,16 @@ let pendingHelpRestoreScrollY = null;
 let pendingHelpRestoreDetails = null;
 let pendingHelpNavReceived = false;
 let pendingHelpIframeLoaded = false;
+let pendingHelpLangLoadCleanup = null;
+
+function clearPendingHelpLangLoad() {
+  if (typeof pendingHelpLangLoadCleanup === "function") {
+    try {
+      pendingHelpLangLoadCleanup();
+    } catch (e) {}
+    pendingHelpLangLoadCleanup = null;
+  }
+}
 
 function normalizeHelpHash(rawHash) {
   if (!rawHash || typeof rawHash !== "string") return "";
@@ -11150,6 +11160,7 @@ function normalizeHelpOpenDetails(raw) {
 }
 
 function resetPendingHelpRestore() {
+  clearPendingHelpLangLoad();
   isHelpGoingBack = false;
   pendingHelpRestoreFile = "";
   pendingHelpRestoreScrollY = null;
@@ -11253,6 +11264,174 @@ function updateHelpViewerLangButtons(lang) {
   }
 }
 
+function captureHelpViewerReadingState(iframe) {
+  if (!iframe) return null;
+  try {
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument || (win && win.document);
+    if (!win || !doc || !doc.documentElement) return null;
+
+    const scrollY = Math.max(
+      0,
+      Math.round(
+        Number(
+          win.scrollY !== undefined
+            ? win.scrollY
+            : doc.documentElement.scrollTop || 0,
+        ) || 0,
+      ),
+    );
+    const maxScroll = Math.max(
+      1,
+      (doc.documentElement.scrollHeight || 0) - (win.innerHeight || 0),
+    );
+    const scrollRatio = Math.min(1, Math.max(0, scrollY / maxScroll));
+
+    const openDetails = [];
+    const detailsList = doc.querySelectorAll("details");
+    for (let i = 0; i < detailsList.length; i++) {
+      if (detailsList[i] && detailsList[i].open) {
+        openDetails.push(i);
+      }
+    }
+
+    let anchorId = "";
+    let anchorTop = 0;
+    if (scrollY > 4) {
+      const candidates = doc.querySelectorAll(
+        "section[id], details[id], h1[id], h2[id], h3[id], [id]",
+      );
+      let bestDist = Infinity;
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        const id = el && el.id ? String(el.id).trim() : "";
+        if (!id) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        const dist = Math.abs(rect.top);
+        if (dist < bestDist) {
+          bestDist = dist;
+          anchorId = id;
+          anchorTop = rect.top;
+        }
+      }
+    }
+
+    return {
+      scrollY,
+      scrollRatio,
+      anchorId,
+      anchorTop,
+      openDetails,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function restoreHelpViewerReadingState(iframe, state) {
+  if (!iframe || !state) return;
+  try {
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument || (win && win.document);
+    if (!win || !doc || !doc.documentElement) return;
+
+    if (Array.isArray(state.openDetails)) {
+      const detailsList = doc.querySelectorAll("details");
+      for (let i = 0; i < detailsList.length; i++) {
+        if (detailsList[i]) {
+          detailsList[i].open = state.openDetails.includes(i);
+        }
+      }
+    }
+
+    let userScrolled = false;
+    const stopRestore = () => {
+      userScrolled = true;
+    };
+    win.addEventListener("wheel", stopRestore, { passive: true, once: true });
+    win.addEventListener("touchstart", stopRestore, {
+      passive: true,
+      once: true,
+    });
+
+    const applyPosition = () => {
+      if (userScrolled) return;
+      try {
+        const root = doc.documentElement;
+        const prevBehavior = root ? root.style.scrollBehavior : "";
+        if (root) root.style.scrollBehavior = "auto";
+
+        let targetY = null;
+        if (state.scrollY <= 4) {
+          targetY = 0;
+        } else if (state.anchorId) {
+          const targetEl = doc.getElementById(state.anchorId);
+          if (targetEl) {
+            let parent = targetEl;
+            while (parent && parent.nodeType === 1) {
+              if (parent.tagName === "DETAILS" && !parent.open) {
+                parent.open = true;
+              }
+              parent = parent.parentElement;
+            }
+            const rect = targetEl.getBoundingClientRect();
+            if (rect.width > 0 || rect.height > 0) {
+              const curY =
+                win.scrollY !== undefined
+                  ? win.scrollY
+                  : root.scrollTop || 0;
+              targetY = Math.max(0, Math.round(curY + rect.top - state.anchorTop));
+            }
+          }
+        }
+
+        if (targetY === null) {
+          const maxScroll = Math.max(
+            0,
+            (root.scrollHeight || 0) - (win.innerHeight || 0),
+          );
+          targetY = Math.max(0, Math.round(state.scrollRatio * maxScroll));
+        }
+
+        try {
+          win.scrollTo({ top: targetY, left: 0, behavior: "instant" });
+        } catch (scrollErr) {
+          win.scrollTo(0, targetY);
+        }
+
+        if (root) root.style.scrollBehavior = prevBehavior;
+      } catch (e) {}
+    };
+
+    const raf =
+      typeof win.requestAnimationFrame === "function"
+        ? win.requestAnimationFrame.bind(win)
+        : typeof window.requestAnimationFrame === "function"
+          ? window.requestAnimationFrame.bind(window)
+          : null;
+
+    if (raf) {
+      raf(() => {
+        applyPosition();
+        raf(applyPosition);
+      });
+    } else {
+      applyPosition();
+    }
+
+    if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === "function") {
+      doc.fonts.ready.then(() => {
+        if (raf) {
+          raf(applyPosition);
+        } else {
+          applyPosition();
+        }
+      });
+    }
+  } catch (e) {}
+}
+
 function switchHelpViewerLang(targetLang) {
   const safeLang = targetLang === "kz" ? "kz" : "ru";
   const iframe = document.querySelector("#context-help-viewer iframe");
@@ -11262,16 +11441,12 @@ function switchHelpViewerLang(targetLang) {
     helpHistoryStack.length > 0
       ? helpHistoryStack[helpHistoryStack.length - 1].file
       : "";
-  let activeHash = currentHelpViewerHash;
 
   try {
     if (iframe.contentWindow && iframe.contentWindow.location) {
       const livePath = String(iframe.contentWindow.location.pathname || "");
       const liveFile = extractHelpFileName(livePath);
       if (liveFile) currentFile = liveFile;
-      if (typeof iframe.contentWindow.location.hash === "string") {
-        activeHash = normalizeHelpHash(iframe.contentWindow.location.hash);
-      }
     }
   } catch (e) {}
 
@@ -11304,15 +11479,29 @@ function switchHelpViewerLang(targetLang) {
     return;
   }
 
+  const savedReadingState = captureHelpViewerReadingState(iframe);
+
   resetPendingHelpRestore();
-  currentHelpViewerHash = activeHash;
+  currentHelpViewerHash = "";
   if (helpHistoryStack.length > 0) {
     helpHistoryStack[helpHistoryStack.length - 1].file = nextFile;
   } else {
     helpHistoryStack.push({ file: nextFile, scrollY: 0, openDetails: [] });
   }
   updateHelpViewerBackBtn();
-  iframe.src = buildHelpViewerUrl(nextFile, activeHash);
+
+  if (savedReadingState) {
+    const onLangSwitchLoad = () => {
+      pendingHelpLangLoadCleanup = null;
+      restoreHelpViewerReadingState(iframe, savedReadingState);
+    };
+    iframe.addEventListener("load", onLangSwitchLoad, { once: true });
+    pendingHelpLangLoadCleanup = () => {
+      iframe.removeEventListener("load", onLangSwitchLoad);
+    };
+  }
+
+  iframe.src = buildHelpViewerUrl(nextFile, "");
 }
 window.switchHelpViewerLang = switchHelpViewerLang;
 
