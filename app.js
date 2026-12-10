@@ -4796,27 +4796,6 @@ function renderStaffInstallScreen() {
       });
       branch1.appendChild(installBtn);
 
-      const confirmBox = document.createElement("div");
-      confirmBox.className = "staff-install-confirm-box";
-
-      const confirmCaption = document.createElement("p");
-      confirmCaption.className = "staff-install-confirm-caption";
-      confirmCaption.textContent =
-        dict.staff_inst_android_confirm_after_btn ||
-        "Затем в появившемся окне нажмите «Установить»";
-      confirmBox.appendChild(confirmCaption);
-
-      const confirmImgWrap = document.createElement("div");
-      confirmImgWrap.className = "staff-install-img-wrap";
-      const confirmImg = document.createElement("img");
-      confirmImg.className = "staff-install-img";
-      confirmImg.src = "./help/img/setup/step4_android_confirm.png";
-      confirmImg.alt = confirmCaption.textContent;
-      confirmImg.loading = "eager";
-      confirmImgWrap.appendChild(confirmImg);
-      confirmBox.appendChild(confirmImgWrap);
-
-      branch1.appendChild(confirmBox);
       bodyEl.appendChild(branch1);
     }
 
