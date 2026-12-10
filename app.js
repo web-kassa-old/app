@@ -88,10 +88,20 @@ function initGoogleAuth() {
     if (isBadInAppBrowser()) {
       // Твоя заглушка для встроенных браузеров
       document.getElementById("google-screen").innerHTML = `...`;
-      return;
+      return false;
     }
 
-    tokenClient = google.accounts.oauth2.initTokenClient({
+    if (
+      typeof google === "undefined" ||
+      !google ||
+      !google.accounts ||
+      !google.accounts.oauth2 ||
+      typeof google.accounts.oauth2.initTokenClient !== "function"
+    ) {
+      return false;
+    }
+
+    const client = google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
       scope:
         "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive",
@@ -196,15 +206,46 @@ function initGoogleAuth() {
         }
       },
     });
+    window.tokenClient = client;
+    try {
+      tokenClient = client;
+    } catch (e) {}
+    return Boolean(client);
   } catch (e) {
     console.error("Ошибка инициализации:", e);
+    return false;
   }
 }
 
 function loginWithGoogle() {
-    if (tokenClient) {
-        tokenClient.requestAccessToken();
+  let activeClient =
+    window.tokenClient ||
+    (typeof tokenClient !== "undefined" ? tokenClient : null);
+  if (!activeClient) {
+    initGoogleAuth();
+    activeClient =
+      window.tokenClient ||
+      (typeof tokenClient !== "undefined" ? tokenClient : null);
+  }
+  if (activeClient && typeof activeClient.requestAccessToken === "function") {
+    activeClient.requestAccessToken();
+    return;
+  }
+  // Если gsi/client ещё догружается на медленной сети — пробуем дождаться готовности
+  let attempts = 0;
+  const retryTimer = setInterval(() => {
+    attempts++;
+    initGoogleAuth();
+    const readyClient =
+      window.tokenClient ||
+      (typeof tokenClient !== "undefined" ? tokenClient : null);
+    if (readyClient && typeof readyClient.requestAccessToken === "function") {
+      clearInterval(retryTimer);
+      readyClient.requestAccessToken();
+    } else if (attempts >= 12) {
+      clearInterval(retryTimer);
     }
+  }, 250);
 }
 
 // Флаг, который усыпляет шпиона во время ручного переключения
@@ -5209,6 +5250,58 @@ function showJoinLoadingState() {
   if (errorBox) errorBox.style.display = "none";
 }
 
+function clearStaffBindingAndReloadToGoogle() {
+  window._pendingJoinKey = "";
+  window._currentStaffJoinKey = "";
+  CLIENT_API_KEY = "";
+  if (window._staffInstallState) window._staffInstallState.active = false;
+  if (document.documentElement) {
+    document.documentElement.classList.remove("is-joining");
+  }
+
+  const keysToClear = [
+    "CLIENT_API_KEY",
+    "STAFF_JOIN_KEY",
+    "session_token",
+    "DRIVE_DATA",
+    "offline_user",
+    "offline_pin",
+    "user_role",
+    "user_uid",
+    "db_cache",
+    "db_timestamp",
+    "db_catalog_sig",
+    "kaspiTemplatesCache",
+    "suppliersCache",
+    "suppliers_cache",
+    "staff_cache",
+    "pos_fails",
+    "pos_block",
+    "pos_block_source",
+  ];
+  keysToClear.forEach((k) => {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {}
+  });
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
+  try {
+    sessionStorage.clear();
+  } catch (e) {}
+
+  const cleanUrl =
+    window.location.origin && window.location.origin !== "null"
+      ? window.location.origin + window.location.pathname
+      : window.location.href.split("?")[0].split("#")[0];
+  window.location.replace(cleanUrl);
+}
+
 function exitJoinScreenToFallback() {
   window._pendingJoinKey = "";
   if (window._staffInstallState) window._staffInstallState.active = false;
@@ -5226,12 +5319,20 @@ function exitJoinScreenToFallback() {
     localStorage.getItem("CLIENT_API_KEY") ||
     (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "");
   if (savedKey) {
+    if (window.location.search) {
+      try {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      } catch (e) {}
+    }
     if (googleScreen) googleScreen.style.display = "none";
     if (pinScreen) pinScreen.style.display = "flex";
     checkBlockTimer();
   } else {
-    if (pinScreen) pinScreen.style.display = "none";
-    if (googleScreen) googleScreen.style.display = "flex";
+    clearStaffBindingAndReloadToGoogle();
   }
 }
 
@@ -5446,6 +5547,9 @@ async function handleJoinLinkOnStartup(joinKey) {
 window.addEventListener("load", () => {
   checkBlockTimer();
   applyLanguage(currentLang);
+  if (!window.tokenClient && typeof initGoogleAuth === "function") {
+    initGoogleAuth();
+  }
   // === ИСТИННЫЙ SAAS: ПРОВЕРКА ССЫЛКИ МАГАЗИНА ИЛИ КЛЮЧА ===
   if (window._pendingJoinKey) {
     handleJoinLinkOnStartup(window._pendingJoinKey);
