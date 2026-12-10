@@ -766,6 +766,10 @@ const translations = {
     help_open_full_guide: "Подробнее в руководстве ↗",
     help_back_to_pos: "← Назад",
     help_viewer_close: "✕ Закрыть",
+    help_viewer_close_aria: "Закрыть",
+    help_lang_switch_aria: "Выбор языка справки",
+    help_theme_to_light: "Светлая тема справки",
+    help_theme_to_dark: "Тёмная тема справки",
     help_close: "Понятно",
     help_income_title: "Шпаргалка: Приёмка товара",
     help_income_body:
@@ -1618,6 +1622,10 @@ const translations = {
     help_open_full_guide: "Толық нұсқаулықты ашу ↗",
     help_back_to_pos: "← Артқа",
     help_viewer_close: "✕ Жабу",
+    help_viewer_close_aria: "Жабу",
+    help_lang_switch_aria: "Анықтама тілін таңдау",
+    help_theme_to_light: "Анықтаманың жарық тақырыбы",
+    help_theme_to_dark: "Анықтаманың қараңғы тақырыбы",
     help_close: "Түсінікті",
     help_income_title: "Жадынама: Тауарды қабылдау",
     help_income_body:
