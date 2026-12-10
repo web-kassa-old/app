@@ -4772,20 +4772,19 @@ function renderStaffInstallScreen() {
     titleEl.textContent =
       dict.staff_inst_chrome_title || "Выведите иконку кассы на экран";
 
-    if (window._deferredInstallPrompt) {
-      const hintEl = document.createElement("p");
-      hintEl.className = "staff-install-text";
-      hintEl.textContent =
-        dict.staff_inst_chrome_prompt_desc ||
-        "Нажмите кнопку ниже, чтобы добавить иконку кассы на главный экран в один тап";
-      bodyEl.appendChild(hintEl);
+    const hasInstallPrompt = Boolean(window._deferredInstallPrompt);
 
-      const closeHintEl = document.createElement("p");
-      closeHintEl.className = "staff-install-warn-hint";
-      closeHintEl.textContent =
-        dict.staff_inst_android_close_hint ||
-        "Если вверху слева есть крестик (✕) — сначала нажмите три точки (⋮) → «Открыть в Chrome», и уже там нажмите «Установить».";
-      bodyEl.appendChild(closeHintEl);
+    if (hasInstallPrompt) {
+      const branch1 = document.createElement("div");
+      branch1.className = "staff-install-branch staff-install-branch--primary";
+
+      const branch1Title = document.createElement("h3");
+      branch1Title.className =
+        "staff-install-branch-title staff-install-branch-title--primary";
+      branch1Title.textContent =
+        dict.staff_inst_android_branch1_title ||
+        "Если вверху слева НЕТ крестика (✕):";
+      branch1.appendChild(branch1Title);
 
       const installBtn = document.createElement("button");
       installBtn.type = "button";
@@ -4795,7 +4794,7 @@ function renderStaffInstallScreen() {
       installBtn.addEventListener("click", () => {
         triggerAndroidInstallPrompt(installBtn);
       });
-      bodyEl.appendChild(installBtn);
+      branch1.appendChild(installBtn);
 
       const confirmBox = document.createElement("div");
       confirmBox.className = "staff-install-confirm-box";
@@ -4803,8 +4802,8 @@ function renderStaffInstallScreen() {
       const confirmCaption = document.createElement("p");
       confirmCaption.className = "staff-install-confirm-caption";
       confirmCaption.textContent =
-        dict.staff_inst_android_confirm_desc ||
-        "В появившемся окне нажмите «Установить»";
+        dict.staff_inst_android_confirm_after_btn ||
+        "Затем в появившемся окне нажмите «Установить»";
       confirmBox.appendChild(confirmCaption);
 
       const confirmImgWrap = document.createElement("div");
@@ -4817,33 +4816,59 @@ function renderStaffInstallScreen() {
       confirmImgWrap.appendChild(confirmImg);
       confirmBox.appendChild(confirmImgWrap);
 
-      bodyEl.appendChild(confirmBox);
-    } else {
-      bodyEl.appendChild(
-        createStaffInstallStepEl(
-          "1",
-          dict.staff_inst_android_step1 ||
-            "Нажмите три точки (⋮) в правом верхнем углу → «Установить и создать ярлык» (если вверху слева есть крестик ✕, сначала нажмите «Открыть в браузере Chrome»)",
-          "./help/img/setup/step4_android_menu.png",
-          true,
-        ),
-      );
-      bodyEl.appendChild(
-        createStaffInstallStepEl(
-          "2",
-          dict.staff_inst_android_step2 ||
-            "В появившемся окне выберите верхний пункт «Установить» (не «Создать ярлык»)",
-          "./help/img/setup/step4_android_install.png",
-          false,
-        ),
-      );
-      const noteEl = document.createElement("p");
-      noteEl.className = "staff-install-note";
-      noteEl.textContent =
-        dict.staff_inst_safari_note ||
-        "После этого открывайте кассу через иконку на рабочем столе";
-      bodyEl.appendChild(noteEl);
+      branch1.appendChild(confirmBox);
+      bodyEl.appendChild(branch1);
     }
+
+    const branch2 = document.createElement("div");
+    branch2.className = "staff-install-branch staff-install-branch--alt";
+
+    const branch2Title = document.createElement("h3");
+    branch2Title.className =
+      "staff-install-branch-title staff-install-branch-title--alt";
+    branch2Title.textContent = hasInstallPrompt
+      ? dict.staff_inst_android_branch2_title ||
+        "Если вверху слева ЕСТЬ крестик (✕) (или кнопка выше не сработала):"
+      : dict.staff_inst_android_branch2_title_only ||
+        "Если вверху слева ЕСТЬ крестик (✕):";
+    branch2.appendChild(branch2Title);
+
+    branch2.appendChild(
+      createStaffInstallStepEl(
+        "1",
+        dict.staff_inst_android_step1 ||
+          "Нажмите три точки (⋮) в правом верхнем углу и выберите «Установить и создать ярлык»",
+        "./help/img/setup/step4_android_menu.png",
+        true,
+      ),
+    );
+    branch2.appendChild(
+      createStaffInstallStepEl(
+        "2",
+        dict.staff_inst_android_step2 ||
+          "Выберите верхний пункт «Установить» (не «Создать ярлык»)",
+        "./help/img/setup/step4_android_install.png",
+        false,
+      ),
+    );
+    branch2.appendChild(
+      createStaffInstallStepEl(
+        "3",
+        dict.staff_inst_android_step3 ||
+          "В появившемся окне подтвердите — нажмите «Установить»",
+        "./help/img/setup/step4_android_confirm.png",
+        false,
+      ),
+    );
+
+    bodyEl.appendChild(branch2);
+
+    const noteEl = document.createElement("p");
+    noteEl.className = "staff-install-note";
+    noteEl.textContent =
+      dict.staff_inst_safari_note ||
+      "После этого открывайте кассу через иконку на рабочем столе";
+    bodyEl.appendChild(noteEl);
   }
 }
 

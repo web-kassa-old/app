@@ -6247,6 +6247,46 @@ html.is-joining #join-screen {
     color: var(--text-muted);
 }
 
+.staff-install-branch {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    border: 1.5px solid var(--border-light);
+}
+
+.staff-install-branch--primary {
+    border-color: var(--accent-green);
+}
+
+.staff-install-branch--alt {
+    border-color: var(--accent-yellow);
+}
+
+.staff-install-branch-title {
+    margin: 0;
+    padding: 9px 11px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.35;
+    color: var(--text-main);
+    background: var(--bg-hover);
+    border-left: 4px solid var(--accent-blue);
+}
+
+.staff-install-branch-title--primary {
+    background: var(--bg-success-dim);
+    border-left-color: var(--accent-green);
+}
+
+.staff-install-branch-title--alt {
+    background: var(--bg-hover);
+    border-left-color: var(--accent-yellow);
+}
+
 .staff-install-note {
     margin: 0;
     padding: 10px 12px;
