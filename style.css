@@ -6183,6 +6183,13 @@ html.is-joining #join-screen {
     background: var(--bg-danger-dim);
 }
 
+.staff-link-hint {
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 1.38;
+    color: var(--text-muted);
+}
+
 /* === ЭКРАН УСТАНОВКИ ИКОНКИ ПО ССЫЛКЕ МАГАЗИНА (#staff-install-screen) === */
 .staff-install-screen {
     position: fixed;

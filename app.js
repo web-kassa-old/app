@@ -154,6 +154,7 @@ function initGoogleAuth() {
                 serverResult.status === "NEW_USER" ||
                 serverResult.status === "NEW_CLIENT"
               ) {
+                localStorage.removeItem("STAFF_JOIN_KEY");
                 if (typeof showInstallerForm === "function") {
                   showInstallerForm(currentEmail);
                 } else {
@@ -162,6 +163,7 @@ function initGoogleAuth() {
                   );
                 }
               } else if (serverResult.status === "EXISTING_CLIENT") {
+                localStorage.removeItem("STAFF_JOIN_KEY");
                 if (serverResult.api_key) {
                   localStorage.setItem("CLIENT_API_KEY", serverResult.api_key);
                   CLIENT_API_KEY = serverResult.api_key;
@@ -368,9 +370,137 @@ if (urlParams.has("k")) {
   } catch (e) {}
 }
 
-// === ХЕЛПЕРЫ СЕССИИ (ВОЛНА 3А: HMAC session_token и мягкий возврат на ПИН без потери offlineQueue) ===
+// === ХЕЛПЕРЫ СЕССИИ И ССЫЛКИ СОТРУДНИКА ===
 window.getSessionToken = function () {
   return localStorage.getItem("session_token") || "";
+};
+
+window.getStaffJoinKey = function () {
+  try {
+    return String(localStorage.getItem("STAFF_JOIN_KEY") || "").trim();
+  } catch (e) {
+    return "";
+  }
+};
+
+window.handleStaffKeyRevoked = function (serverMessage) {
+  if (window._handlingStaffKeyRevoked) return;
+  window._handlingStaffKeyRevoked = true;
+  try {
+    if (typeof window.stopSharedQuaggaScanner === "function") {
+      window.stopSharedQuaggaScanner();
+    }
+    if (typeof stopBackgroundPulse === "function") {
+      stopBackgroundPulse();
+    }
+    if (window._pinBlockInterval) {
+      clearInterval(window._pinBlockInterval);
+      window._pinBlockInterval = null;
+    }
+
+    currentUser = null;
+    db = [];
+    staffList = [];
+    cart = [];
+    window.suppliers = [];
+    window.suppliersList = [];
+    photoSessionEpoch++;
+    photoRamCache.clear();
+    pendingPhotoOps.clear();
+    photoOpSeq.clear();
+    selectedItemId = null;
+    tempBase64 = null;
+    failedAttempts = 0;
+    blockUntil = 0;
+    window._pendingJoinKey = "";
+    window._currentStaffJoinKey = "";
+    CLIENT_API_KEY = "";
+
+    const keysToClear = [
+      "CLIENT_API_KEY",
+      "STAFF_JOIN_KEY",
+      "session_token",
+      "DRIVE_DATA",
+      "offline_user",
+      "offline_pin",
+      "user_role",
+      "user_uid",
+      "db_cache",
+      "db_timestamp",
+      "db_catalog_sig",
+      "kaspiTemplatesCache",
+      "suppliersCache",
+      "suppliers_cache",
+      "staff_cache",
+      "pos_fails",
+      "pos_block",
+      "pos_block_source",
+    ];
+    keysToClear.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch (e) {}
+    });
+    try {
+      Object.keys(localStorage).forEach((k) => {
+        if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+          localStorage.removeItem(k);
+        }
+      });
+    } catch (e) {}
+
+    window.kaspiTemplatesList = [];
+    window.kaspiTemplatesLoaded = false;
+    window.kaspiTemplateCache = {};
+
+    if (document.documentElement) {
+      document.documentElement.classList.remove("is-joining");
+    }
+    if (window._staffInstallState) {
+      window._staffInstallState.active = false;
+    }
+
+    [
+      "settings-modal",
+      "report-modal",
+      "item-menu-modal",
+      "receipt-modal",
+      "income-modal",
+      "drive-base-modal",
+      "kaspi-modal",
+      "pin-screen",
+      "staff-install-screen",
+      "google-screen",
+      "cashier-info",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+
+    if (typeof clearPin === "function") clearPin();
+
+    if (typeof showJoinErrorState === "function") {
+      showJoinErrorState("staff_key_revoked_title", "staff_key_revoked_desc", {
+        icon: "🔒",
+      });
+    } else {
+      const dict =
+        (typeof translations !== "undefined" &&
+          (translations[currentLang] || translations.ru)) ||
+        {};
+      alert(
+        dict.staff_key_revoked_desc ||
+          serverMessage ||
+          "Ссылка магазина была обновлена. Запросите новую ссылку у менеджера.",
+      );
+      const googleScreen = document.getElementById("google-screen");
+      if (googleScreen) googleScreen.style.display = "flex";
+    }
+  } finally {
+    setTimeout(() => {
+      window._handlingStaffKeyRevoked = false;
+    }, 1500);
+  }
 };
 
 window.handleAuthExpired = function (serverMessage) {
@@ -501,15 +631,35 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
   );
   const canUseCache = Boolean(normalizedCacheKey) && !isNoCacheAction;
 
-  // Автоматически подмешиваем session_token во все авторизованные POST-запросы через smartFetch
+  // Автоматически подмешиваем session_token и join_key (для устройств сотрудников) во все POST-запросы через smartFetch
   let finalPayload = payload;
   const needsSession = !detectedActions.some((act) =>
     NO_SESSION_ACTIONS.has(act),
   );
-  if (needsSession && payload && typeof payload === "object" && !Array.isArray(payload)) {
-    const sessTok = window.getSessionToken();
-    if (sessTok && !payload.session_token) {
-      finalPayload = Object.assign({}, payload, { session_token: sessTok });
+  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+    const patch = {};
+    if (needsSession) {
+      const sessTok = window.getSessionToken();
+      if (sessTok && !payload.session_token) {
+        patch.session_token = sessTok;
+      }
+    }
+    const skipJoinKeyActions = new Set([
+      "resolveJoinKey",
+      "check_status",
+      "createTenant",
+    ]);
+    const shouldAttachJoinKey = !detectedActions.some((act) =>
+      skipJoinKeyActions.has(act),
+    );
+    if (shouldAttachJoinKey && !payload.join_key && !payload.joinKey) {
+      const staffJk = window.getStaffJoinKey();
+      if (staffJk) {
+        patch.join_key = staffJk;
+      }
+    }
+    if (Object.keys(patch).length > 0) {
+      finalPayload = Object.assign({}, payload, patch);
     }
   }
 
@@ -539,6 +689,12 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
 
       // 3. Парсим данные
       const data = JSON.parse(text);
+
+      // 3.4. При отзыве ссылки магазина немедленно сбрасываем привязку устройства сотрудника
+      if (data && data.error === "STAFF_KEY_REVOKED") {
+        window.handleStaffKeyRevoked(data.message);
+        return data;
+      }
 
       // 3.5. При истёкшей/отозванной сессии мягко возвращаем на ПИН без ретраев и без очистки offlineQueue
       if (data && data.error === "AUTH_EXPIRED") {
@@ -667,6 +823,10 @@ window.syncOfflineQueue = async function () {
       session_token: sessTok,
       tasks: queue,
     };
+    const staffJk = window.getStaffJoinKey();
+    if (staffJk) {
+      payload.join_key = staffJk;
+    }
 
     const res = await fetch(GATEWAY_URL, {
       method: "POST",
@@ -681,6 +841,11 @@ window.syncOfflineQueue = async function () {
     }
 
     const response = JSON.parse(text);
+
+    if (response && response.error === "STAFF_KEY_REVOKED") {
+      window.handleStaffKeyRevoked(response.message);
+      return;
+    }
 
     if (response && response.error === "AUTH_EXPIRED") {
       // НЕ очищаем offlineQueue! После повторного ввода ПИН очередь досинхронизируется.
@@ -2012,6 +2177,10 @@ window.saveNewProduct = function () {
 
   // 4. Отправляем запрос на бэкенд
   payload.session_token = window.getSessionToken();
+  const newProdJoinKey = window.getStaffJoinKey();
+  if (newProdJoinKey) {
+    payload.join_key = newProdJoinKey;
+  }
   fetch(typeof GATEWAY_URL !== "undefined" ? GATEWAY_URL : "", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -2019,6 +2188,10 @@ window.saveNewProduct = function () {
   })
     .then((res) => res.json())
     .then((response) => {
+      if (response && response.error === "STAFF_KEY_REVOKED") {
+        window.handleStaffKeyRevoked(response.message);
+        return;
+      }
       if (response && response.error === "AUTH_EXPIRED") {
         window.handleAuthExpired(response.message);
         return;
@@ -2340,14 +2513,20 @@ async function handleAutoLogin(val) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 11000);
 
+    const verifyPayload = {
+      api_key: activeApiKey,
+      action: "verifyPin",
+      pin: securedPin,
+    };
+    const staffJoinKey = window.getStaffJoinKey();
+    if (staffJoinKey) {
+      verifyPayload.join_key = staffJoinKey;
+    }
+
     const response = await fetch(APPS_SCRIPT_URL, {
       method: "POST",
       signal: controller.signal, // Привязываем контроллер для прерывания
-      body: JSON.stringify({
-        api_key: activeApiKey,
-        action: "verifyPin",
-        pin: securedPin,
-      }),
+      body: JSON.stringify(verifyPayload),
     });
 
     clearTimeout(timeoutId); // Если успели вовремя - отменяем таймер смерти
@@ -2397,6 +2576,10 @@ async function handleAutoLogin(val) {
         err.innerText = translations[currentLang].pin_wrong;
       }, 400);
     } else {
+      if (res.error === "STAFF_KEY_REVOKED") {
+        window.handleStaffKeyRevoked(res.message);
+        return;
+      }
       if (res.error === "RATE_LIMITED" || res.blocked === true) {
         const rateErr = new Error("RATE_LIMITED");
         rateErr.serverMessage = res.message;
@@ -2691,6 +2874,7 @@ async function load(isFullSync = false, options = {}) {
 
     // === БЛОК 1: МИКРО-ПИНГ (С ТАЙМ-АУТОМ 10 СЕК) ===
     const activeSessionToken = window.getSessionToken();
+    const activeStaffJoinKey = window.getStaffJoinKey();
     if (!isFullSync && localStorage.getItem("db_cache")) {
       try {
         const pingPayload = {
@@ -2698,6 +2882,9 @@ async function load(isFullSync = false, options = {}) {
           api_key: typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "",
           session_token: activeSessionToken,
         };
+        if (activeStaffJoinKey) {
+          pingPayload.join_key = activeStaffJoinKey;
+        }
 
         const pingController = new AbortController();
         const pingTimeout = setTimeout(() => pingController.abort(), 10000);
@@ -2718,6 +2905,10 @@ async function load(isFullSync = false, options = {}) {
 
         if (!pingText.trim().startsWith("<")) {
           const pingData = JSON.parse(pingText);
+          if (pingData && pingData.error === "STAFF_KEY_REVOKED") {
+            window.handleStaffKeyRevoked(pingData.message);
+            return;
+          }
           if (pingData && pingData.error === "AUTH_EXPIRED") {
             window.handleAuthExpired(pingData.message);
             return;
@@ -2767,7 +2958,10 @@ async function load(isFullSync = false, options = {}) {
     let fetchSuccess = false;
     let data = null;
     const timeToSend = forceFullFetch ? "0" : localTimestamp;
-    const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(activeSessionToken)}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
+    const joinKeyQs = activeStaffJoinKey
+      ? `&join_key=${encodeURIComponent(activeStaffJoinKey)}`
+      : "";
+    const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(activeSessionToken)}${joinKeyQs}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
 
     for (let i = 0; i < 2; i++) {
       try {
@@ -2786,6 +2980,10 @@ async function load(isFullSync = false, options = {}) {
           throw new Error("Сервер вернул HTML вместо JSON");
 
         data = JSON.parse(text);
+        if (data && data.error === "STAFF_KEY_REVOKED") {
+          window.handleStaffKeyRevoked(data.message);
+          return;
+        }
         if (data && data.error === "AUTH_EXPIRED") {
           window.handleAuthExpired(data.message);
           return;
@@ -3430,18 +3628,31 @@ async function checkKaspiFromCart(itemId, btnElem) {
   btnElem.style.opacity = "0.7";
 
   try {
+    const kaspiCheckPayload = {
+      api_key: CLIENT_API_KEY,
+      session_token: window.getSessionToken(),
+      action: "check_kaspi",
+      item_id: itemId,
+      requested_qty: requestedQty,
+    };
+    const kaspiStaffJk = window.getStaffJoinKey();
+    if (kaspiStaffJk) {
+      kaspiCheckPayload.join_key = kaspiStaffJk;
+    }
+
     const response = await fetch(APPS_SCRIPT_URL, {
       method: "POST",
-      body: JSON.stringify({
-        api_key: CLIENT_API_KEY,
-        session_token: window.getSessionToken(),
-        action: "check_kaspi",
-        item_id: itemId,
-        requested_qty: requestedQty,
-      }),
+      body: JSON.stringify(kaspiCheckPayload),
     });
 
     const res = await response.json();
+    if (res && res.error === "STAFF_KEY_REVOKED") {
+      window.handleStaffKeyRevoked(res.message);
+      btnElem.innerHTML = originalText;
+      btnElem.disabled = false;
+      btnElem.style.opacity = "1";
+      return;
+    }
     if (res && res.error === "AUTH_EXPIRED") {
       window.handleAuthExpired(res.message);
       btnElem.innerHTML = originalText;
@@ -3953,7 +4164,7 @@ async function regenerateStaffJoinLink() {
     dict.staff_link_regen_title || "Перевыпустить ссылку?";
   const confirmText =
     dict.staff_link_regen_confirm ||
-    "Старая ссылка магазина сразу перестанет работать. Уже подключённые устройства продолжат работать, а новым сотрудникам нужно будет отправить новую ссылку.";
+    "Старая ссылка магазина сразу перестанет работать. Все ранее подключённые устройства сотрудников будут отключены — им потребуется один раз открыть новую ссылку.";
   const confirmBtnText = dict.staff_link_regen_btn || "Перевыпустить";
   const cancelBtnText = dict.btn_cancel || "ОТМЕНА";
 
@@ -4004,6 +4215,12 @@ async function regenerateStaffJoinLink() {
     const nextKey = res && res.success ? res.join_key || res.k : "";
     if (nextKey) {
       window._currentStaffJoinKey = String(nextKey).trim();
+      if (window.getStaffJoinKey()) {
+        localStorage.setItem("STAFF_JOIN_KEY", window._currentStaffJoinKey);
+      }
+      if (res.session_token) {
+        localStorage.setItem("session_token", res.session_token);
+      }
       if (inputEl) {
         inputEl.value = buildStaffJoinUrl(window._currentStaffJoinKey);
       }
@@ -4148,11 +4365,19 @@ async function renderReport() {
     if (cachedReport) reportDataToRender = JSON.parse(cachedReport);
   } else {
     try {
-      let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverStart)}&endDate=${encodeURIComponent(serverEnd)}&api_key=${encodeURIComponent(CLIENT_API_KEY)}&session_token=${encodeURIComponent(window.getSessionToken())}&t=${Date.now()}`;
+      const repJoinKey = window.getStaffJoinKey();
+      const repJoinQs = repJoinKey
+        ? `&join_key=${encodeURIComponent(repJoinKey)}`
+        : "";
+      let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverStart)}&endDate=${encodeURIComponent(serverEnd)}&api_key=${encodeURIComponent(CLIENT_API_KEY)}&session_token=${encodeURIComponent(window.getSessionToken())}${repJoinQs}&t=${Date.now()}`;
       if (currentUser && currentUser.role !== "manager")
         url += `&seller_id=${encodeURIComponent(currentUser.uid)}`;
       const response = await fetch(url, { redirect: "follow" });
       const data = await response.json();
+      if (data && data.error === "STAFF_KEY_REVOKED") {
+        window.handleStaffKeyRevoked(data.message);
+        return;
+      }
       if (data && data.error === "AUTH_EXPIRED") {
         window.handleAuthExpired(data.message);
         return;
@@ -5149,6 +5374,7 @@ async function handleJoinLinkOnStartup(joinKey) {
       }
 
       localStorage.setItem("CLIENT_API_KEY", nextApiKey);
+      localStorage.setItem("STAFF_JOIN_KEY", cleanKey);
       CLIENT_API_KEY = nextApiKey;
       window._pendingJoinKey = "";
 
@@ -5401,14 +5627,19 @@ function openItemMenu(id) {
       document.getElementById("btn-delete-photo").style.display = "block";
 
       // Запрашиваем фото напрямую через наш сервер (в обход блокировок браузера)
+      const getPhotoPayload = {
+        api_key: CLIENT_API_KEY,
+        session_token: window.getSessionToken(),
+        action: "get_photo",
+        file_id: fileId,
+      };
+      const getPhotoJk = window.getStaffJoinKey();
+      if (getPhotoJk) {
+        getPhotoPayload.join_key = getPhotoJk;
+      }
       fetch(APPS_SCRIPT_URL, {
         method: "POST",
-        body: JSON.stringify({
-          api_key: CLIENT_API_KEY,
-          session_token: window.getSessionToken(),
-          action: "get_photo",
-          file_id: fileId,
-        }),
+        body: JSON.stringify(getPhotoPayload),
       })
         .then((res) => res.json())
         .then((data) => {
@@ -5417,6 +5648,10 @@ function openItemMenu(id) {
             (photoOpSeq.get(itemKey) || 0) !== fetchSeq ||
             pendingPhotoOps.has(itemKey)
           ) {
+            return;
+          }
+          if (data && data.error === "STAFF_KEY_REVOKED") {
+            window.handleStaffKeyRevoked(data.message);
             return;
           }
           if (data && data.error === "AUTH_EXPIRED") {
@@ -5599,15 +5834,21 @@ async function confirmUpload() {
       return;
     }
 
+    const uploadPhotoPayload = {
+      api_key: CLIENT_API_KEY,
+      session_token: sessTok,
+      action: "upload_photo",
+      item_id: targetId,
+      base64: base64ToUpload,
+    };
+    const uploadPhotoJk = window.getStaffJoinKey();
+    if (uploadPhotoJk) {
+      uploadPhotoPayload.join_key = uploadPhotoJk;
+    }
+
     const res = await fetch(APPS_SCRIPT_URL, {
       method: "POST",
-      body: JSON.stringify({
-        api_key: CLIENT_API_KEY,
-        session_token: sessTok,
-        action: "upload_photo",
-        item_id: targetId,
-        base64: base64ToUpload,
-      }),
+      body: JSON.stringify(uploadPhotoPayload),
     });
 
     if (!res.ok) {
@@ -5621,6 +5862,12 @@ async function confirmUpload() {
     const responseData = JSON.parse(text);
 
     if (!isCurrentOp()) return;
+
+    if (responseData && responseData.error === "STAFF_KEY_REVOKED") {
+      rollbackUpload();
+      window.handleStaffKeyRevoked(responseData.message);
+      return;
+    }
 
     if (responseData && responseData.error === "AUTH_EXPIRED") {
       rollbackUpload();
@@ -5731,14 +5978,20 @@ async function deletePhoto() {
       return;
     }
 
+    const deletePhotoPayload = {
+      api_key: CLIENT_API_KEY,
+      session_token: sessTok,
+      action: "delete_photo",
+      item_id: targetId,
+    };
+    const deletePhotoJk = window.getStaffJoinKey();
+    if (deletePhotoJk) {
+      deletePhotoPayload.join_key = deletePhotoJk;
+    }
+
     const res = await fetch(APPS_SCRIPT_URL, {
       method: "POST",
-      body: JSON.stringify({
-        api_key: CLIENT_API_KEY,
-        session_token: sessTok,
-        action: "delete_photo",
-        item_id: targetId,
-      }),
+      body: JSON.stringify(deletePhotoPayload),
     });
 
     if (!res.ok) {
@@ -5752,6 +6005,12 @@ async function deletePhoto() {
     const responseData = JSON.parse(text);
 
     if (!isCurrentOp()) return;
+
+    if (responseData && responseData.error === "STAFF_KEY_REVOKED") {
+      rollbackDelete();
+      window.handleStaffKeyRevoked(responseData.message);
+      return;
+    }
 
     if (responseData && responseData.error === "AUTH_EXPIRED") {
       rollbackDelete();

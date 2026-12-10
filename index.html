@@ -187,10 +187,16 @@
                 window.location.pathname,
               );
               // При повторном запуске установленного ярлыка ключ магазина уже в localStorage —
-              // сразу открываем PIN-экран без повторного запроса resolveJoinKey
+              // сразу открываем PIN-экран, но сохраняем STAFF_JOIN_KEY для проверки отзыва
               if (!existingApiKey) {
                 window._pendingJoinKey = cleanKey;
                 document.documentElement.classList.add("is-joining");
+              } else {
+                try {
+                  if (!localStorage.getItem("STAFF_JOIN_KEY")) {
+                    localStorage.setItem("STAFF_JOIN_KEY", cleanKey);
+                  }
+                } catch (jkErr) {}
               }
             } else {
               window._pendingJoinKey = cleanKey;
@@ -1205,6 +1211,9 @@
               <span data-i18n="btn_regen_link">Перевыпустить ссылку</span>
               <span>🔄</span>
             </button>
+          </div>
+          <div class="staff-link-hint" data-i18n="staff_link_regen_hint">
+            При перевыпуске все ранее подключённые устройства сотрудников будут отключены — им потребуется один раз открыть новую ссылку.
           </div>
         </div>
 
