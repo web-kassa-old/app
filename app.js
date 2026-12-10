@@ -424,82 +424,92 @@ window.getStaffJoinKey = function () {
   }
 };
 
+window.clearAllStoreBindingData = function () {
+  if (typeof window.stopSharedQuaggaScanner === "function") {
+    window.stopSharedQuaggaScanner();
+  }
+  if (typeof stopBackgroundPulse === "function") {
+    stopBackgroundPulse();
+  }
+  if (window._pinBlockInterval) {
+    clearInterval(window._pinBlockInterval);
+    window._pinBlockInterval = null;
+  }
+
+  currentUser = null;
+  db = [];
+  staffList = [];
+  cart = [];
+  window.suppliers = [];
+  window.suppliersList = [];
+  photoSessionEpoch++;
+  photoRamCache.clear();
+  pendingPhotoOps.clear();
+  photoOpSeq.clear();
+  selectedItemId = null;
+  tempBase64 = null;
+  failedAttempts = 0;
+  blockUntil = 0;
+  window._pendingJoinKey = "";
+  window._currentStaffJoinKey = "";
+  CLIENT_API_KEY = "";
+
+  const keysToClear = [
+    "CLIENT_API_KEY",
+    "STAFF_JOIN_KEY",
+    "session_token",
+    "DRIVE_DATA",
+    "offline_user",
+    "offline_pin",
+    "offlineQueue",
+    "user_role",
+    "user_uid",
+    "db_cache",
+    "db_timestamp",
+    "db_catalog_sig",
+    "kaspiTemplatesCache",
+    "suppliersCache",
+    "suppliers_cache",
+    "staff_cache",
+    "logistics_blocks_cache",
+    "logistics_markers_cache",
+    "pos_fails",
+    "pos_block",
+    "pos_block_source",
+  ];
+  keysToClear.forEach((k) => {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {}
+  });
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
+  try {
+    sessionStorage.clear();
+  } catch (e) {}
+
+  window.kaspiTemplatesList = [];
+  window.kaspiTemplatesLoaded = false;
+  window.kaspiTemplateCache = {};
+
+  if (document.documentElement) {
+    document.documentElement.classList.remove("is-joining");
+  }
+  if (window._staffInstallState) {
+    window._staffInstallState.active = false;
+  }
+};
+
 window.handleStaffKeyRevoked = function (serverMessage) {
   if (window._handlingStaffKeyRevoked) return;
   window._handlingStaffKeyRevoked = true;
   try {
-    if (typeof window.stopSharedQuaggaScanner === "function") {
-      window.stopSharedQuaggaScanner();
-    }
-    if (typeof stopBackgroundPulse === "function") {
-      stopBackgroundPulse();
-    }
-    if (window._pinBlockInterval) {
-      clearInterval(window._pinBlockInterval);
-      window._pinBlockInterval = null;
-    }
-
-    currentUser = null;
-    db = [];
-    staffList = [];
-    cart = [];
-    window.suppliers = [];
-    window.suppliersList = [];
-    photoSessionEpoch++;
-    photoRamCache.clear();
-    pendingPhotoOps.clear();
-    photoOpSeq.clear();
-    selectedItemId = null;
-    tempBase64 = null;
-    failedAttempts = 0;
-    blockUntil = 0;
-    window._pendingJoinKey = "";
-    window._currentStaffJoinKey = "";
-    CLIENT_API_KEY = "";
-
-    const keysToClear = [
-      "CLIENT_API_KEY",
-      "STAFF_JOIN_KEY",
-      "session_token",
-      "DRIVE_DATA",
-      "offline_user",
-      "offline_pin",
-      "user_role",
-      "user_uid",
-      "db_cache",
-      "db_timestamp",
-      "db_catalog_sig",
-      "kaspiTemplatesCache",
-      "suppliersCache",
-      "suppliers_cache",
-      "staff_cache",
-      "pos_fails",
-      "pos_block",
-      "pos_block_source",
-    ];
-    keysToClear.forEach((k) => {
-      try {
-        localStorage.removeItem(k);
-      } catch (e) {}
-    });
-    try {
-      Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
-          localStorage.removeItem(k);
-        }
-      });
-    } catch (e) {}
-
-    window.kaspiTemplatesList = [];
-    window.kaspiTemplatesLoaded = false;
-    window.kaspiTemplateCache = {};
-
-    if (document.documentElement) {
-      document.documentElement.classList.remove("is-joining");
-    }
-    if (window._staffInstallState) {
-      window._staffInstallState.active = false;
-    }
+    window.clearAllStoreBindingData();
 
     [
       "settings-modal",
@@ -523,6 +533,7 @@ window.handleStaffKeyRevoked = function (serverMessage) {
     if (typeof showJoinErrorState === "function") {
       showJoinErrorState("staff_key_revoked_title", "staff_key_revoked_desc", {
         icon: "🔒",
+        forceGoogleOnly: true,
       });
     } else {
       const dict =
@@ -534,8 +545,7 @@ window.handleStaffKeyRevoked = function (serverMessage) {
           serverMessage ||
           "Ссылка магазина была обновлена. Запросите новую ссылку у менеджера.",
       );
-      const googleScreen = document.getElementById("google-screen");
-      if (googleScreen) googleScreen.style.display = "flex";
+      clearStaffBindingAndReloadToGoogle();
     }
   } finally {
     setTimeout(() => {
@@ -2492,6 +2502,17 @@ function delPin() {
 async function handleAutoLogin(val) {
   if (blockUntil > Date.now()) {
     clearPin();
+    return;
+  }
+
+  // Жёсткая защита: без привязанного CLIENT_API_KEY вход по PIN (в т.ч. офлайн) запрещён
+  const boundApiKey = String(
+    localStorage.getItem("CLIENT_API_KEY") ||
+      (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+  ).trim();
+  if (!boundApiKey) {
+    clearPin();
+    window.handleStaffKeyRevoked();
     return;
   }
 
@@ -5251,49 +5272,9 @@ function showJoinLoadingState() {
 }
 
 function clearStaffBindingAndReloadToGoogle() {
-  window._pendingJoinKey = "";
-  window._currentStaffJoinKey = "";
-  CLIENT_API_KEY = "";
-  if (window._staffInstallState) window._staffInstallState.active = false;
-  if (document.documentElement) {
-    document.documentElement.classList.remove("is-joining");
+  if (typeof window.clearAllStoreBindingData === "function") {
+    window.clearAllStoreBindingData();
   }
-
-  const keysToClear = [
-    "CLIENT_API_KEY",
-    "STAFF_JOIN_KEY",
-    "session_token",
-    "DRIVE_DATA",
-    "offline_user",
-    "offline_pin",
-    "user_role",
-    "user_uid",
-    "db_cache",
-    "db_timestamp",
-    "db_catalog_sig",
-    "kaspiTemplatesCache",
-    "suppliersCache",
-    "suppliers_cache",
-    "staff_cache",
-    "pos_fails",
-    "pos_block",
-    "pos_block_source",
-  ];
-  keysToClear.forEach((k) => {
-    try {
-      localStorage.removeItem(k);
-    } catch (e) {}
-  });
-  try {
-    Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
-        localStorage.removeItem(k);
-      }
-    });
-  } catch (e) {}
-  try {
-    sessionStorage.clear();
-  } catch (e) {}
 
   const cleanUrl =
     window.location.origin && window.location.origin !== "null"
@@ -5377,10 +5358,13 @@ function showJoinErrorState(titleKey, descKey, options = {}) {
       actionsEl.appendChild(retryBtn);
     }
 
-    const hasBoundStore = Boolean(
-      localStorage.getItem("CLIENT_API_KEY") ||
-        (typeof CLIENT_API_KEY !== "undefined" && CLIENT_API_KEY),
-    );
+    const forceGoogleOnly = Boolean(options.forceGoogleOnly);
+    const hasBoundStore =
+      !forceGoogleOnly &&
+      Boolean(
+        localStorage.getItem("CLIENT_API_KEY") ||
+          (typeof CLIENT_API_KEY !== "undefined" && CLIENT_API_KEY),
+      );
     const backBtnKey = hasBoundStore ? "join_btn_go_pin" : "join_btn_go_google";
     const backBtn = document.createElement("button");
     backBtn.type = "button";
@@ -5392,8 +5376,13 @@ function showJoinErrorState(titleKey, descKey, options = {}) {
       dict[backBtnKey] ||
       (hasBoundStore
         ? "Перейти ко входу по PIN"
-        : "Вход для владельца (Google)");
-    backBtn.addEventListener("click", exitJoinScreenToFallback);
+        : "Войти через Google (для владельца)");
+    backBtn.addEventListener(
+      "click",
+      forceGoogleOnly
+        ? clearStaffBindingAndReloadToGoogle
+        : exitJoinScreenToFallback,
+    );
     actionsEl.appendChild(backBtn);
   }
 }
@@ -5523,16 +5512,18 @@ async function handleJoinLinkOnStartup(joinKey) {
     }
 
     if (data && data.error === "TENANT_BLOCKED") {
-      window._pendingJoinKey = "";
+      window.clearAllStoreBindingData();
       showJoinErrorState("join_blocked_title", "join_blocked_desc", {
         icon: "🚫",
+        forceGoogleOnly: true,
       });
       return;
     }
 
-    window._pendingJoinKey = "";
-    showJoinErrorState("join_invalid_title", "join_invalid_desc", {
-      icon: "🔗",
+    window.clearAllStoreBindingData();
+    showJoinErrorState("staff_key_revoked_title", "staff_key_revoked_desc", {
+      icon: "🔒",
+      forceGoogleOnly: true,
     });
   } catch (err) {
     clearTimeout(timeoutId);
@@ -5542,6 +5533,32 @@ async function handleJoinLinkOnStartup(joinKey) {
       retryKey: cleanKey,
     });
   }
+}
+
+async function validateBoundStaffJoinKeyOnStartup() {
+  const staffJk = window.getStaffJoinKey();
+  if (!staffJk || !navigator.onLine) return;
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "resolveJoinKey",
+        k: staffJk,
+      }),
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    const text = await response.text();
+    if (text.trim().startsWith("<")) return;
+    const data = JSON.parse(text);
+    if (data && data.success === false && (data.error === "INVALID_JOIN_KEY" || data.error === "TENANT_BLOCKED")) {
+      window.handleStaffKeyRevoked(data.message);
+    }
+  } catch (e) {}
 }
 
 window.addEventListener("load", () => {
@@ -5557,6 +5574,8 @@ window.addEventListener("load", () => {
     // Если ключ уже есть в памяти телефона, пропускаем Google и сразу показываем ПИН-код
     document.getElementById("google-screen").style.display = "none";
     document.getElementById("pin-screen").style.display = "flex";
+    // Для устройств сотрудников тихо проверяем актуальность Ссылки магазина при старте
+    validateBoundStaffJoinKeyOnStartup();
   } else {
     // Если ключа нет, требуем вход через Google
     document.getElementById("google-screen").style.display = "flex";
