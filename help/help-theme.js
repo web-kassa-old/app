@@ -674,9 +674,76 @@
     notifyParentLang();
     notifyParentNav();
 
+    function updateStandaloneThemeButton(btn, theme) {
+        if (!btn) return;
+        var isDark = theme !== THEME_LIGHT;
+        var pageLang = detectPageLang();
+        var label =
+            pageLang === "kz"
+                ? isDark
+                    ? "Анықтаманың жарық тақырыбы"
+                    : "Анықтаманың қараңғы тақырыбы"
+                : isDark
+                  ? "Светлая тема справки"
+                  : "Тёмная тема справки";
+        btn.textContent = isDark ? "☀️" : "🌙";
+        btn.setAttribute("aria-label", label);
+        btn.setAttribute("title", label);
+        btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+    }
+
+    function mountStandaloneControls() {
+        if (isEmbeddedInModal || !document || !document.body) return;
+
+        var heroTop = document.querySelector(".hero-top");
+        if (heroTop && !document.getElementById("help-standalone-theme-btn")) {
+            var langSwitch = heroTop.querySelector(".lang-switch");
+            var themeBtn = document.createElement("button");
+            themeBtn.type = "button";
+            themeBtn.id = "help-standalone-theme-btn";
+            themeBtn.className = "help-standalone-theme-btn";
+            updateStandaloneThemeButton(themeBtn, activeTheme);
+            themeBtn.addEventListener("click", function () {
+                var nextTheme = activeTheme === THEME_LIGHT ? THEME_DARK : THEME_LIGHT;
+                saveStoredTheme(nextTheme);
+                activeTheme = applyTheme(nextTheme);
+                syncInternalLinks(activeTheme);
+                updateStandaloneThemeButton(themeBtn, activeTheme);
+            });
+
+            if (langSwitch && langSwitch.parentNode === heroTop) {
+                var controlsWrap = document.createElement("div");
+                controlsWrap.className = "hero-top-controls";
+                heroTop.insertBefore(controlsWrap, langSwitch);
+                controlsWrap.appendChild(langSwitch);
+                controlsWrap.appendChild(themeBtn);
+            } else {
+                heroTop.appendChild(themeBtn);
+            }
+        }
+
+        var pageFile = detectPageFile();
+        var isIndexPage = !pageFile || /^index(-(ru|kz))?\.html?$/i.test(pageFile);
+        if (!isIndexPage && !document.querySelector(".help-standalone-back")) {
+            var container = document.querySelector("main.container");
+            if (container) {
+                var pageLang = detectPageLang();
+                var backLink = document.createElement("a");
+                backLink.className = "help-standalone-back";
+                backLink.href = pageLang === "kz" ? "./index-kz.html" : "./index-ru.html";
+                backLink.textContent =
+                    pageLang === "kz"
+                        ? "← Анықтаманың барлық бөлімдері"
+                        : "← Все разделы справки";
+                container.insertBefore(backLink, container.firstChild);
+            }
+        }
+    }
+
     // 3. Дублируем класс на <body>, пробрасываем ?theme= и фиксируем scrollY при уходе со страницы
     function onReady() {
         applyTheme(activeTheme);
+        mountStandaloneControls();
         syncInternalLinks(activeTheme);
         applyPendingRestore();
         if (pendingRestoreScrollY === null && window.location.hash) {
@@ -824,10 +891,12 @@
                 THEME_DARK;
             activeTheme = applyTheme(nextHelp);
             syncInternalLinks(activeTheme);
+            updateStandaloneThemeButton(document.getElementById("help-standalone-theme-btn"), activeTheme);
         } else if (e.key === POS_STORAGE_KEY && !readStoredTheme(HELP_STORAGE_KEY)) {
             var nextPos = normalizeTheme(e.newValue) || THEME_DARK;
             activeTheme = applyTheme(nextPos);
             syncInternalLinks(activeTheme);
+            updateStandaloneThemeButton(document.getElementById("help-standalone-theme-btn"), activeTheme);
         }
     });
 })();
