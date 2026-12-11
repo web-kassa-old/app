@@ -860,13 +860,15 @@ const translations = {
     staff_inst_done_wait:
       "Иконка появится на главном экране в течение 5–10 секунд.",
     staff_inst_ios_open_browser_btn: "Открыть кассу сейчас (в браузере)",
+    staff_inst_ios_quick_telegram:
+      "Если открылось в <strong>Telegram</strong> — нажмите значок <strong>компаса</strong> внизу справа, чтобы перейти в Safari",
     staff_inst_ios_quick_step1:
       "Нажмите <strong>••• → Поделиться</strong> (или сразу значок <strong>Поделиться</strong> внизу экрана)",
     staff_inst_ios_quick_step2: "Выберите <strong>На экран «Домой»</strong>",
     staff_inst_ios_quick_step3:
       "Нажмите <strong>Добавить</strong> — иконка появится на рабочем столе",
     staff_inst_ios_safari_hint:
-      "Открылось в <strong>Telegram</strong>? Нажмите значок <strong>компаса</strong> внизу справа, чтобы перейти в Safari. Если открылось в Яндекс/Chrome — скопируйте ссылку и откройте в Safari.",
+      "Открылось в Яндекс или Chrome? Скопируйте ссылку и откройте в Safari",
     staff_inst_ios_copy_btn: "Скопировать ссылку",
     staff_inst_ios_copied_btn: "Скопировано ✓",
     staff_inst_ios_spoiler_title: "Показать пошаговые скриншоты",
@@ -1733,6 +1735,8 @@ const translations = {
     staff_inst_done_wait:
       "Белгіше басты экранда 5–10 секунд ішінде пайда болады.",
     staff_inst_ios_open_browser_btn: "Кассаны қазір ашу (браузерде)",
+    staff_inst_ios_quick_telegram:
+      "Егер <strong>Telegram</strong> ішінде ашылса — Safari-ге өту үшін төменгі оң жақтағы <strong>компас</strong> белгішесін басыңыз",
     staff_inst_ios_quick_step1:
       "<strong>••• → Бөлісу</strong> батырмасын басыңыз (немесе төмендегі <strong>Бөлісу</strong> белгішесін)",
     staff_inst_ios_quick_step2:
@@ -1740,7 +1744,7 @@ const translations = {
     staff_inst_ios_quick_step3:
       "<strong>Қосу</strong> батырмасын басыңыз — белгіше басты экранда пайда болады",
     staff_inst_ios_safari_hint:
-      "<strong>Telegram</strong> ішінде ашылды ма? Safari-ге өту үшін төменгі оң жақтағы <strong>компас</strong> белгішесін басыңыз. Егер Яндекс/Chrome-да ашылса — сілтемені көшіріп, Safari-де ашыңыз.",
+      "Яндекс немесе Chrome-да ашылды ма? Сілтемені көшіріп, Safari-де ашыңыз",
     staff_inst_ios_copy_btn: "Сілтемені көшіру",
     staff_inst_ios_copied_btn: "Көшірілді ✓",
     staff_inst_ios_spoiler_title: "Қадамдық скриншоттарды көрсету",

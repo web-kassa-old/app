@@ -5008,6 +5008,19 @@ function createIosQuickStepsCard(dict) {
   const steps = [
     {
       iconHtml:
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="9" />' +
+        '<polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8" />' +
+        '<circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />' +
+        "</svg>",
+      textHtml:
+        dict.staff_inst_ios_quick_telegram ||
+        "Если открылось в <strong>Telegram</strong> — нажмите значок <strong>компаса</strong> внизу справа, чтобы перейти в Safari",
+      rowModifier: "staff-install-ios-row--accent",
+      iconModifier: "staff-install-ios-icon--compass",
+    },
+    {
+      iconHtml:
         '<svg viewBox="0 0 40 24" width="36" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<circle cx="4" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
         '<circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
@@ -5019,7 +5032,8 @@ function createIosQuickStepsCard(dict) {
       textHtml:
         dict.staff_inst_ios_quick_step1 ||
         "Нажмите <strong>••• → Поделиться</strong> (или сразу значок <strong>Поделиться</strong> внизу экрана)",
-      isDone: false,
+      rowModifier: "",
+      iconModifier: "",
     },
     {
       iconHtml:
@@ -5030,7 +5044,8 @@ function createIosQuickStepsCard(dict) {
       textHtml:
         dict.staff_inst_ios_quick_step2 ||
         "Выберите <strong>На экран «Домой»</strong>",
-      isDone: false,
+      rowModifier: "",
+      iconModifier: "",
     },
     {
       iconHtml:
@@ -5040,17 +5055,20 @@ function createIosQuickStepsCard(dict) {
       textHtml:
         dict.staff_inst_ios_quick_step3 ||
         "Нажмите <strong>Добавить</strong> — иконка появится на рабочем столе",
-      isDone: true,
+      rowModifier: "",
+      iconModifier: "staff-install-ios-icon--done",
     },
   ];
 
   steps.forEach((step) => {
     const row = document.createElement("div");
-    row.className = "staff-install-ios-row";
+    row.className = step.rowModifier
+      ? "staff-install-ios-row " + step.rowModifier
+      : "staff-install-ios-row";
 
     const iconBox = document.createElement("div");
-    iconBox.className = step.isDone
-      ? "staff-install-ios-icon staff-install-ios-icon--done"
+    iconBox.className = step.iconModifier
+      ? "staff-install-ios-icon " + step.iconModifier
       : "staff-install-ios-icon";
     iconBox.setAttribute("aria-hidden", "true");
     iconBox.innerHTML = step.iconHtml;
@@ -5278,31 +5296,15 @@ function renderStaffInstallScreen() {
     // 1. Компактная универсальная 3-шаговая схема с inline-SVG
     bodyEl.appendChild(createIosQuickStepsCard(dict));
 
-    // 2. Подсказка с иконкой компаса (Telegram) и кнопкой копирования URL (Яндекс / Chrome)
+    // 2. Компактная строка для Яндекс / Chrome с кнопкой копирования URL
     const browserHintEl = document.createElement("div");
     browserHintEl.className = "staff-install-ios-browser-hint";
 
-    const browserHintRow = document.createElement("div");
-    browserHintRow.className = "staff-install-ios-browser-row";
-
-    const compassIconEl = document.createElement("div");
-    compassIconEl.className = "staff-install-ios-compass-icon";
-    compassIconEl.setAttribute("aria-hidden", "true");
-    compassIconEl.innerHTML =
-      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<circle cx="12" cy="12" r="9" />' +
-      '<polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8" />' +
-      '<circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />' +
-      "</svg>";
-
     const browserHintText = document.createElement("p");
     browserHintText.className = "staff-install-ios-browser-text";
-    browserHintText.innerHTML =
+    browserHintText.textContent =
       dict.staff_inst_ios_safari_hint ||
-      "Открылось в <strong>Telegram</strong>? Нажмите значок <strong>компаса</strong> внизу справа, чтобы перейти в Safari. Если открылось в Яндекс/Chrome — скопируйте ссылку и откройте в Safari.";
-
-    browserHintRow.appendChild(compassIconEl);
-    browserHintRow.appendChild(browserHintText);
+      "Открылось в Яндекс или Chrome? Скопируйте ссылку и откройте в Safari";
 
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
@@ -5313,7 +5315,7 @@ function renderStaffInstallScreen() {
       copyCurrentUrlOnInstallScreen(copyBtn);
     });
 
-    browserHintEl.appendChild(browserHintRow);
+    browserHintEl.appendChild(browserHintText);
     browserHintEl.appendChild(copyBtn);
     bodyEl.appendChild(browserHintEl);
 
