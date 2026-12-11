@@ -871,21 +871,11 @@
         backBtn.className = "help-standalone-back-btn";
         backBtn.textContent = pageLang === "kz" ? "← Артқа" : "← Назад";
         backBtn.addEventListener("click", function () {
+            if (isEmbeddedInModal) return;
             if (!isIndexPage) {
                 window.location.href = "./index.html?lang=" + pageLang + "&theme=" + activeTheme;
                 return;
             }
-            try {
-                if (document.referrer) {
-                    var ref = new URL(document.referrer, window.location.href);
-                    var isSameOrigin = ref.origin === window.location.origin;
-                    var isInsideHelp = /\/help(\/|$)/i.test(ref.pathname);
-                    if (isSameOrigin && !isInsideHelp && window.history.length > 1) {
-                        window.history.back();
-                        return;
-                    }
-                }
-            } catch (e) {}
             window.location.href = "../welcome.html?lang=" + pageLang + "&theme=" + activeTheme;
         });
 
@@ -916,7 +906,7 @@
                 } catch (e) {}
             }
             var targetFile = (isIndexPage ? "index" : pageBase) + "-" + targetLang + ".html";
-            window.location.href = "./" + targetFile + "?theme=" + activeTheme;
+            window.location.replace("./" + targetFile + "?theme=" + activeTheme);
         };
 
         var ruBtn = document.createElement("button");

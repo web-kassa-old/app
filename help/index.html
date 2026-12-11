@@ -360,6 +360,14 @@
             "use strict";
 
             var init = window.__TC_HELP_INIT || { lang: "ru", theme: "dark" };
+            var isStandalone = true;
+            try {
+                isStandalone = window.self === window.top;
+            } catch (e) {
+                isStandalone = false;
+            }
+            if (!isStandalone) return;
+
             var HELP_THEME_KEY = "tc_help_theme";
             var POS_LANG_KEY = "pos_lang";
 
@@ -413,11 +421,10 @@
 
             var currentLang = init.lang === "kz" ? "kz" : "ru";
             var currentTheme = init.theme === "light" ? "light" : "dark";
-            var historyStack = [];
-            var isGoingBack = false;
-            var pendingRestoreFile = "";
+            var currentFile = "index-" + currentLang + ".html";
+            var indexSavedScrollY = 0;
+            var isReturningToIndex = false;
             var pendingRestoreScrollY = null;
-            var pendingRestoreDetails = null;
             var pendingNavReceived = false;
             var pendingIframeLoaded = false;
             var pendingLangLoadCleanup = null;
@@ -498,12 +505,82 @@
 
             function resetPendingRestore() {
                 clearPendingLangLoad();
-                isGoingBack = false;
-                pendingRestoreFile = "";
+                isReturningToIndex = false;
                 pendingRestoreScrollY = null;
-                pendingRestoreDetails = null;
                 pendingNavReceived = false;
                 pendingIframeLoaded = false;
+            }
+
+            function loadIframeUrl(url) {
+                if (!iframe || !url) return;
+                try {
+                    if (
+                        iframe.contentWindow &&
+                        iframe.contentWindow.location &&
+                        typeof iframe.contentWindow.location.replace === "function"
+                    ) {
+                        var currentHref = String(iframe.contentWindow.location.href || "");
+                        if (currentHref && currentHref !== "about:blank") {
+                            iframe.contentWindow.location.replace(url);
+                            return;
+                        }
+                    }
+                } catch (e) {}
+                iframe.src = url;
+            }
+
+            function getLiveIframeFile() {
+                try {
+                    if (iframe && iframe.contentWindow && iframe.contentWindow.location) {
+                        var liveFile = extractFileName(iframe.contentWindow.location.pathname || "");
+                        if (liveFile) return liveFile;
+                    }
+                } catch (e) {}
+                return currentFile || "index-" + currentLang + ".html";
+            }
+
+            function bindIframeLinkInterceptor() {
+                try {
+                    var doc = iframe && (iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document));
+                    if (!doc || doc._tcShellLinksBound) return;
+                    doc._tcShellLinksBound = true;
+                    doc.addEventListener(
+                        "click",
+                        function (e) {
+                            if (!e || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+                                return;
+                            }
+                            var target = e.target && typeof e.target.closest === "function" ? e.target.closest("a[href]") : null;
+                            if (!target) return;
+                            if ((target.getAttribute("target") || "").toLowerCase() === "_blank") return;
+                            var rawHref = (target.getAttribute("href") || "").trim();
+                            if (!rawHref || rawHref.charAt(0) === "#" || /^(mailto:|tel:|javascript:)/i.test(rawHref)) {
+                                return;
+                            }
+                            try {
+                                var resolved = new URL(rawHref, doc.location.href);
+                                if (resolved.origin !== window.location.origin) return;
+                                if (!/\.html?$/i.test(resolved.pathname)) return;
+                                var nextFile = extractFileName(resolved.pathname);
+                                if (!nextFile) return;
+
+                                // Перехватываем переход по внутренним страницам справки,
+                                // чтобы использовать location.replace и не засорять историю браузера
+                                e.preventDefault();
+                                var leavingFile = getLiveIframeFile();
+                                if (isIndexFile(leavingFile)) {
+                                    var win = iframe.contentWindow;
+                                    var y = win && win.scrollY !== undefined ? win.scrollY : (doc.documentElement && doc.documentElement.scrollTop) || 0;
+                                    indexSavedScrollY = Math.max(0, Math.round(Number(y) || 0));
+                                }
+                                resetPendingRestore();
+                                resolved.searchParams.set("theme", currentTheme);
+                                loadIframeUrl(resolved.toString());
+                            } catch (err) {}
+                        },
+                        false
+                    );
+                } catch (e) {}
             }
 
             function buildFrameUrl(fileName, hash) {
@@ -551,9 +628,7 @@
 
             function updateHeaderUI(fileName) {
                 var ui = UI_STRINGS[currentLang] || UI_STRINGS.ru;
-                var activeFile =
-                    fileName ||
-                    (historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "index-" + currentLang + ".html");
+                var activeFile = fileName || getLiveIframeFile();
                 var titleText = resolveSectionTitle(activeFile);
 
                 if (backBtn) backBtn.textContent = ui.back;
@@ -607,8 +682,7 @@
                 }
 
                 updateHeaderUI();
-                var topFile = historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "index-" + currentLang + ".html";
-                syncBrowserUrl(topFile, "");
+                syncBrowserUrl(getLiveIframeFile(), "");
             }
 
             function sendRestoreScroll(scrollY, openDetails, samePage) {
@@ -773,31 +847,18 @@
                     window.localStorage.setItem(POS_LANG_KEY, currentLang);
                 } catch (e) {}
 
-                var currentFile =
-                    historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "index-" + currentLang + ".html";
-                try {
-                    if (iframe && iframe.contentWindow && iframe.contentWindow.location) {
-                        var liveFile = extractFileName(iframe.contentWindow.location.pathname || "");
-                        if (liveFile) currentFile = liveFile;
-                    }
-                } catch (e) {}
-
-                var nextFile = applyLangToFile(currentFile, currentLang);
+                var liveFile = getLiveIframeFile();
+                var nextFile = applyLangToFile(liveFile, currentLang);
                 updateHeaderUI(nextFile);
                 syncBrowserUrl(nextFile, "");
 
-                if (nextFile.toLowerCase() === String(currentFile || "").toLowerCase()) {
+                if (nextFile.toLowerCase() === String(liveFile || "").toLowerCase()) {
                     return;
                 }
 
                 var savedState = captureReadingState();
                 resetPendingRestore();
-
-                if (historyStack.length > 0) {
-                    historyStack[historyStack.length - 1].file = nextFile;
-                } else {
-                    historyStack.push({ file: nextFile, scrollY: 0, openDetails: [] });
-                }
+                currentFile = nextFile;
 
                 if (savedState) {
                     var onLoad = function () {
@@ -810,63 +871,31 @@
                     };
                 }
 
-                iframe.src = buildFrameUrl(nextFile, "");
+                loadIframeUrl(buildFrameUrl(nextFile, ""));
             }
 
             function goBack() {
-                if (historyStack.length > 1) {
-                    var popped = historyStack.pop();
-                    var prev = historyStack[historyStack.length - 1];
-                    var localizedFile = applyLangToFile(prev.file, currentLang);
-                    prev.file = localizedFile;
+                // Строго в standalone-режиме (window.self === window.top)
+                if (!isStandalone) return;
 
-                    var targetScrollY = Math.max(0, Math.round(Number(prev.scrollY) || 0));
-                    var targetDetails = normalizeOpenDetails(prev.openDetails);
+                var liveFile = getLiveIframeFile();
 
-                    if (popped && String(popped.file || "").toLowerCase() === localizedFile.toLowerCase()) {
-                        resetPendingRestore();
-                        sendRestoreScroll(targetScrollY, targetDetails, true);
-                        updateHeaderUI(localizedFile);
-                        syncBrowserUrl(localizedFile, "");
-                        return;
-                    }
-
-                    isGoingBack = true;
-                    pendingRestoreFile = localizedFile;
-                    pendingRestoreScrollY = targetScrollY;
-                    pendingRestoreDetails = targetDetails;
-                    pendingNavReceived = false;
-                    pendingIframeLoaded = false;
-                    updateHeaderUI(localizedFile);
-                    syncBrowserUrl(localizedFile, "");
-                    iframe.src = buildFrameUrl(localizedFile, "");
-                    return;
-                }
-
-                var topFile = historyStack.length > 0 ? historyStack[0].file : "";
-                if (topFile && !isIndexFile(topFile)) {
+                // 1. Если открыт конкретный раздел справки — явно возвращаемся на оглавление справки
+                if (!isIndexFile(liveFile)) {
                     var indexFile = "index-" + currentLang + ".html";
                     resetPendingRestore();
-                    historyStack = [{ file: indexFile, scrollY: 0, openDetails: [] }];
+                    currentFile = indexFile;
+                    if (indexSavedScrollY > 0) {
+                        isReturningToIndex = true;
+                        pendingRestoreScrollY = indexSavedScrollY;
+                    }
                     updateHeaderUI(indexFile);
                     syncBrowserUrl(indexFile, "");
-                    iframe.src = buildFrameUrl(indexFile, "");
+                    loadIframeUrl(buildFrameUrl(indexFile, ""));
                     return;
                 }
 
-                // На странице оглавления — возвращаем на welcome.html (через history.back(), если переход был с welcome.html)
-                try {
-                    if (document.referrer) {
-                        var refUrl = new URL(document.referrer, window.location.href);
-                        var isSameOrigin = refUrl.origin === window.location.origin;
-                        var isInsideHelp = /\/help(\/|$)/i.test(refUrl.pathname);
-                        if (isSameOrigin && !isInsideHelp && window.history.length > 1) {
-                            window.history.back();
-                            return;
-                        }
-                    }
-                } catch (e) {}
-
+                // 2. Если открыто главное оглавление справки — явно переходим на ../welcome.html (без history.back())
                 window.location.href = "../welcome.html?lang=" + currentLang + "&theme=" + currentTheme;
             }
 
@@ -882,6 +911,7 @@
             });
 
             iframe.addEventListener("load", function () {
+                bindIframeLinkInterceptor();
                 if (iframe.contentWindow) {
                     try {
                         iframe.contentWindow.postMessage(
@@ -890,16 +920,18 @@
                         );
                     } catch (e) {}
                 }
-                if (isGoingBack) {
+                var liveFile = getLiveIframeFile();
+                if (liveFile) currentFile = liveFile;
+                if (isReturningToIndex) {
                     pendingIframeLoaded = true;
                     if (pendingRestoreScrollY !== null) {
-                        sendRestoreScroll(pendingRestoreScrollY, pendingRestoreDetails, false);
+                        sendRestoreScroll(pendingRestoreScrollY, null, false);
                     }
                     if (pendingNavReceived) {
                         resetPendingRestore();
                     }
                 }
-                updateHeaderUI();
+                updateHeaderUI(currentFile);
             });
 
             window.addEventListener("message", function (event) {
@@ -908,45 +940,19 @@
 
                 var msgType = event.data.type;
                 if (msgType === "tc-help-hash") {
-                    var currentTop = historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "";
-                    if (currentTop) syncBrowserUrl(currentTop, event.data.hash || "");
+                    syncBrowserUrl(getLiveIframeFile(), event.data.hash || "");
                     return;
                 }
 
                 if (msgType === "tc-help-anchor") {
-                    if (isGoingBack && pendingNavReceived) resetPendingRestore();
-                    var anchorFile = extractFileName(event.data.file);
-                    var fromY = Math.max(0, Math.round(Number(event.data.fromScrollY) || 0));
-                    var openDetails = normalizeOpenDetails(event.data.openDetails);
-                    if (historyStack.length === 0) {
-                        if (!anchorFile) return;
-                        historyStack.push({ file: anchorFile, scrollY: fromY, openDetails: openDetails || [] });
-                    } else {
-                        var topEntry = historyStack[historyStack.length - 1];
-                        if (!anchorFile || getArticleBase(topEntry.file) === getArticleBase(anchorFile)) {
-                            topEntry.scrollY = fromY;
-                            if (openDetails !== null) topEntry.openDetails = openDetails;
-                            if (anchorFile) topEntry.file = anchorFile;
-                        } else {
-                            historyStack.push({ file: anchorFile, scrollY: fromY, openDetails: openDetails || [] });
-                        }
-                    }
-                    var latest = historyStack[historyStack.length - 1];
-                    historyStack.push({ file: latest.file, scrollY: 0, openDetails: openDetails || [], isAnchor: true });
-                    syncBrowserUrl(latest.file, event.data.hash || "");
+                    syncBrowserUrl(getLiveIframeFile(), event.data.hash || "");
                     return;
                 }
 
                 if (msgType === "tc-help-leave") {
-                    if (historyStack.length === 0) return;
-                    if (isGoingBack && !pendingNavReceived) return;
                     var leavingFile = extractFileName(event.data.file);
-                    var y = Math.max(0, Math.round(Number(event.data.scrollY) || 0));
-                    var leavingDetails = normalizeOpenDetails(event.data.openDetails);
-                    var top = historyStack[historyStack.length - 1];
-                    if (!leavingFile || getArticleBase(top.file) === getArticleBase(leavingFile)) {
-                        top.scrollY = y;
-                        if (leavingDetails !== null) top.openDetails = leavingDetails;
+                    if (leavingFile && isIndexFile(leavingFile)) {
+                        indexSavedScrollY = Math.max(0, Math.round(Number(event.data.scrollY) || 0));
                     }
                     return;
                 }
@@ -954,6 +960,8 @@
                 if (msgType === "tc-help-nav") {
                     var incomingFile = extractFileName(event.data.file);
                     if (!incomingFile) return;
+                    currentFile = incomingFile;
+
                     var detectedLang = detectFileLang(incomingFile, currentLang);
                     if (detectedLang !== currentLang) {
                         currentLang = detectedLang;
@@ -962,43 +970,13 @@
                         } catch (e) {}
                     }
 
-                    if (isGoingBack) {
-                        var matchesExpected =
-                            !pendingRestoreFile || getArticleBase(incomingFile) === getArticleBase(pendingRestoreFile);
-                        if (!matchesExpected) {
-                            if (pendingNavReceived) {
-                                resetPendingRestore();
-                            } else {
-                                return;
-                            }
-                        } else {
-                            pendingNavReceived = true;
-                            if (pendingRestoreScrollY !== null) {
-                                sendRestoreScroll(pendingRestoreScrollY, pendingRestoreDetails, false);
-                            }
-                            if (pendingIframeLoaded) {
-                                resetPendingRestore();
-                            }
-                            updateHeaderUI(incomingFile);
-                            syncBrowserUrl(incomingFile, event.data.hash || "");
-                            return;
+                    if (isReturningToIndex && isIndexFile(incomingFile)) {
+                        pendingNavReceived = true;
+                        if (pendingRestoreScrollY !== null) {
+                            sendRestoreScroll(pendingRestoreScrollY, null, false);
                         }
-                    }
-
-                    if (isIndexFile(incomingFile)) {
-                        historyStack = [{ file: incomingFile, scrollY: 0, openDetails: [] }];
-                    } else if (historyStack.length === 0) {
-                        historyStack.push({ file: incomingFile, scrollY: 0, openDetails: [] });
-                    } else {
-                        var last = historyStack[historyStack.length - 1];
-                        if (last.file.toLowerCase() !== incomingFile.toLowerCase()) {
-                            if (getArticleBase(last.file) === getArticleBase(incomingFile)) {
-                                last.file = incomingFile;
-                                last.scrollY = 0;
-                                last.openDetails = [];
-                            } else {
-                                historyStack.push({ file: incomingFile, scrollY: 0, openDetails: [] });
-                            }
+                        if (pendingIframeLoaded) {
+                            resetPendingRestore();
                         }
                     }
 
@@ -1025,18 +1003,11 @@
             } catch (e) {}
 
             var startHash = normalizeHash(window.location.hash || "");
-            if (isIndexFile(startFile)) {
-                historyStack = [{ file: startFile, scrollY: 0, openDetails: [] }];
-            } else {
-                historyStack = [
-                    { file: "index-" + currentLang + ".html", scrollY: 0, openDetails: [] },
-                    { file: startFile, scrollY: 0, openDetails: [] }
-                ];
-            }
+            currentFile = startFile;
 
             applyShellTheme(currentTheme, false, false);
             updateHeaderUI(startFile);
-            iframe.src = buildFrameUrl(startFile, startHash);
+            loadIframeUrl(buildFrameUrl(startFile, startHash));
         })();
     </script>
 </body>
