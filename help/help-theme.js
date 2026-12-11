@@ -674,6 +674,155 @@
     notifyParentLang();
     notifyParentNav();
 
+    var STANDALONE_LANG_STATE_KEY = "tc_help_standalone_lang_state";
+
+    var STANDALONE_TITLES = {
+        ru: {
+            index: "Справка",
+            setup: "Запуск и вход",
+            pos: "Главный экран кассы",
+            income: "Приёмка товара",
+            kaspi: "Kaspi Магазин",
+            reports: "Отчёты и синхронизация",
+            database: "Google Таблицы и база"
+        },
+        kz: {
+            index: "Анықтама",
+            setup: "Іске қосу және кіру",
+            pos: "Кассаның негізгі экраны",
+            income: "Тауар қабылдау",
+            kaspi: "Kaspi Дүкен",
+            reports: "Есептер және синхрондау",
+            database: "Google Кестелер және база"
+        }
+    };
+
+    function getStandalonePageBase(fileName) {
+        return String(fileName || "")
+            .trim()
+            .toLowerCase()
+            .replace(/-(ru|kz)\.html?$/i, "")
+            .replace(/\.html?$/i, "");
+    }
+
+    function captureStandaloneReadingState() {
+        try {
+            var scrollY = getCurrentScrollY();
+            var maxScroll = Math.max(
+                1,
+                (document.documentElement.scrollHeight || 0) - (window.innerHeight || 0)
+            );
+            var scrollRatio = Math.min(1, Math.max(0, scrollY / maxScroll));
+            var openDetails = collectOpenDetails();
+            var anchorId = "";
+            var anchorTop = 0;
+
+            if (scrollY > 4) {
+                var candidates = document.querySelectorAll(
+                    "section[id], details[id], h1[id], h2[id], h3[id], [id]"
+                );
+                var bestDist = Infinity;
+                for (var i = 0; i < candidates.length; i++) {
+                    var el = candidates[i];
+                    var id = el && el.id ? String(el.id).trim() : "";
+                    if (!id || id.indexOf("help-standalone-") === 0) continue;
+                    var rect = el.getBoundingClientRect();
+                    if (rect.width === 0 && rect.height === 0) continue;
+                    var dist = Math.abs(rect.top - 56);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        anchorId = id;
+                        anchorTop = rect.top;
+                    }
+                }
+            }
+
+            return {
+                base: getStandalonePageBase(detectPageFile()),
+                scrollY: scrollY,
+                scrollRatio: scrollRatio,
+                anchorId: anchorId,
+                anchorTop: anchorTop,
+                openDetails: openDetails,
+                ts: Date.now()
+            };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function consumeStandaloneReadingState() {
+        if (isEmbeddedInModal) return false;
+        try {
+            var raw = window.sessionStorage.getItem(STANDALONE_LANG_STATE_KEY);
+            if (!raw) return false;
+            window.sessionStorage.removeItem(STANDALONE_LANG_STATE_KEY);
+            var state = JSON.parse(raw);
+            if (!state || typeof state !== "object") return false;
+            if (Date.now() - Number(state.ts || 0) > 15000) return false;
+            var currentBase = getStandalonePageBase(detectPageFile());
+            if (state.base && currentBase && state.base !== currentBase) return false;
+
+            if (Array.isArray(state.openDetails)) {
+                restoreOpenDetails(state.openDetails);
+            }
+
+            var stopped = false;
+            var stop = function () {
+                stopped = true;
+            };
+            window.addEventListener("wheel", stop, { passive: true, once: true });
+            window.addEventListener("touchstart", stop, { passive: true, once: true });
+
+            var applyPos = function () {
+                if (stopped) return;
+                var targetY = null;
+                if (Number(state.scrollY) <= 4) {
+                    targetY = 0;
+                } else if (state.anchorId) {
+                    var targetEl = document.getElementById(state.anchorId);
+                    if (targetEl) {
+                        openAncestorDetails(targetEl);
+                        var rect = targetEl.getBoundingClientRect();
+                        if (rect.width > 0 || rect.height > 0) {
+                            targetY = Math.max(0, Math.round(getCurrentScrollY() + rect.top - Number(state.anchorTop || 0)));
+                        }
+                    }
+                }
+                if (targetY === null) {
+                    var maxScroll = Math.max(
+                        0,
+                        (document.documentElement.scrollHeight || 0) - (window.innerHeight || 0)
+                    );
+                    targetY = Math.max(0, Math.round(Number(state.scrollRatio || 0) * maxScroll));
+                }
+                applyInstantScroll(targetY);
+            };
+
+            if (typeof window.requestAnimationFrame === "function") {
+                window.requestAnimationFrame(function () {
+                    applyPos();
+                    window.requestAnimationFrame(applyPos);
+                });
+            } else {
+                applyPos();
+            }
+
+            if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+                document.fonts.ready.then(function () {
+                    if (typeof window.requestAnimationFrame === "function") {
+                        window.requestAnimationFrame(applyPos);
+                    } else {
+                        applyPos();
+                    }
+                });
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
     function updateStandaloneThemeButton(btn, theme) {
         if (!btn) return;
         var isDark = theme !== THEME_LIGHT;
@@ -694,50 +843,131 @@
 
     function mountStandaloneControls() {
         if (isEmbeddedInModal || !document || !document.body) return;
-
-        var heroTop = document.querySelector(".hero-top");
-        if (heroTop && !document.getElementById("help-standalone-theme-btn")) {
-            var langSwitch = heroTop.querySelector(".lang-switch");
-            var themeBtn = document.createElement("button");
-            themeBtn.type = "button";
-            themeBtn.id = "help-standalone-theme-btn";
-            themeBtn.className = "help-standalone-theme-btn";
-            updateStandaloneThemeButton(themeBtn, activeTheme);
-            themeBtn.addEventListener("click", function () {
-                var nextTheme = activeTheme === THEME_LIGHT ? THEME_DARK : THEME_LIGHT;
-                saveStoredTheme(nextTheme);
-                activeTheme = applyTheme(nextTheme);
-                syncInternalLinks(activeTheme);
-                updateStandaloneThemeButton(themeBtn, activeTheme);
-            });
-
-            if (langSwitch && langSwitch.parentNode === heroTop) {
-                var controlsWrap = document.createElement("div");
-                controlsWrap.className = "hero-top-controls";
-                heroTop.insertBefore(controlsWrap, langSwitch);
-                controlsWrap.appendChild(langSwitch);
-                controlsWrap.appendChild(themeBtn);
-            } else {
-                heroTop.appendChild(themeBtn);
-            }
-        }
+        if (document.getElementById("help-standalone-topbar")) return;
 
         var pageFile = detectPageFile();
-        var isIndexPage = !pageFile || /^index(-(ru|kz))?\.html?$/i.test(pageFile);
-        if (!isIndexPage && !document.querySelector(".help-standalone-back")) {
-            var container = document.querySelector("main.container");
-            if (container) {
-                var pageLang = detectPageLang();
-                var backLink = document.createElement("a");
-                backLink.className = "help-standalone-back";
-                backLink.href = pageLang === "kz" ? "./index-kz.html" : "./index-ru.html";
-                backLink.textContent =
-                    pageLang === "kz"
-                        ? "← Анықтаманың барлық бөлімдері"
-                        : "← Все разделы справки";
-                container.insertBefore(backLink, container.firstChild);
+        var pageLang = detectPageLang() === "kz" ? "kz" : "ru";
+        var pageBase = getStandalonePageBase(pageFile) || "index";
+        var isIndexPage = pageBase === "index";
+        var titlePack = STANDALONE_TITLES[pageLang] || STANDALONE_TITLES.ru;
+        var sectionTitle = titlePack[pageBase] || titlePack.index;
+        if (!titlePack[pageBase]) {
+            var h1El = document.querySelector("h1");
+            if (h1El && h1El.textContent) {
+                var cleanH1 = h1El.textContent.replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\s]+/u, "").trim();
+                if (cleanH1) sectionTitle = cleanH1;
             }
         }
+
+        document.documentElement.classList.add("has-standalone-topbar");
+
+        var header = document.createElement("header");
+        header.id = "help-standalone-topbar";
+        header.className = "help-standalone-topbar";
+
+        var backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.id = "help-standalone-back-btn";
+        backBtn.className = "help-standalone-back-btn";
+        backBtn.textContent = pageLang === "kz" ? "← Артқа" : "← Назад";
+        backBtn.addEventListener("click", function () {
+            if (!isIndexPage) {
+                window.location.href = "./index.html?lang=" + pageLang + "&theme=" + activeTheme;
+                return;
+            }
+            try {
+                if (document.referrer) {
+                    var ref = new URL(document.referrer, window.location.href);
+                    var isSameOrigin = ref.origin === window.location.origin;
+                    var isWelcome = /\/welcome\.html?$/i.test(ref.pathname);
+                    var isInsideHelp = /\/help(\/|$)/i.test(ref.pathname);
+                    if (isSameOrigin && !isWelcome && !isInsideHelp && window.history.length > 1) {
+                        window.history.back();
+                        return;
+                    }
+                }
+            } catch (e) {}
+            window.location.href = "../welcome.html?lang=" + pageLang + "&theme=" + activeTheme;
+        });
+
+        var titleEl = document.createElement("div");
+        titleEl.className = "help-standalone-title";
+        titleEl.textContent = sectionTitle;
+
+        var controls = document.createElement("div");
+        controls.className = "help-standalone-controls";
+
+        var langGroup = document.createElement("div");
+        langGroup.className = "help-standalone-lang-group";
+        langGroup.setAttribute("role", "group");
+        langGroup.setAttribute(
+            "aria-label",
+            pageLang === "kz" ? "Анықтама тілін таңдау" : "Выбор языка справки"
+        );
+
+        var switchStandaloneLang = function (targetLang) {
+            if (targetLang === pageLang) return;
+            try {
+                window.localStorage.setItem("pos_lang", targetLang);
+            } catch (e) {}
+            var state = captureStandaloneReadingState();
+            if (state) {
+                try {
+                    window.sessionStorage.setItem(STANDALONE_LANG_STATE_KEY, JSON.stringify(state));
+                } catch (e) {}
+            }
+            var targetFile = (isIndexPage ? "index" : pageBase) + "-" + targetLang + ".html";
+            window.location.href = "./" + targetFile + "?theme=" + activeTheme;
+        };
+
+        var ruBtn = document.createElement("button");
+        ruBtn.type = "button";
+        ruBtn.className = "help-standalone-lang-btn" + (pageLang === "ru" ? " active" : "");
+        ruBtn.setAttribute("aria-pressed", pageLang === "ru" ? "true" : "false");
+        ruBtn.textContent = "RU";
+        ruBtn.addEventListener("click", function () {
+            switchStandaloneLang("ru");
+        });
+
+        var langSep = document.createElement("span");
+        langSep.className = "help-standalone-lang-sep";
+        langSep.setAttribute("aria-hidden", "true");
+        langSep.textContent = "|";
+
+        var kzBtn = document.createElement("button");
+        kzBtn.type = "button";
+        kzBtn.className = "help-standalone-lang-btn" + (pageLang === "kz" ? " active" : "");
+        kzBtn.setAttribute("aria-pressed", pageLang === "kz" ? "true" : "false");
+        kzBtn.textContent = "KZ";
+        kzBtn.addEventListener("click", function () {
+            switchStandaloneLang("kz");
+        });
+
+        langGroup.appendChild(ruBtn);
+        langGroup.appendChild(langSep);
+        langGroup.appendChild(kzBtn);
+
+        var themeBtn = document.createElement("button");
+        themeBtn.type = "button";
+        themeBtn.id = "help-standalone-theme-btn";
+        themeBtn.className = "help-standalone-theme-btn";
+        updateStandaloneThemeButton(themeBtn, activeTheme);
+        themeBtn.addEventListener("click", function () {
+            var nextTheme = activeTheme === THEME_LIGHT ? THEME_DARK : THEME_LIGHT;
+            saveStoredTheme(nextTheme);
+            activeTheme = applyTheme(nextTheme);
+            syncInternalLinks(activeTheme);
+            updateStandaloneThemeButton(themeBtn, activeTheme);
+        });
+
+        controls.appendChild(langGroup);
+        controls.appendChild(themeBtn);
+
+        header.appendChild(backBtn);
+        header.appendChild(titleEl);
+        header.appendChild(controls);
+
+        document.body.insertBefore(header, document.body.firstChild);
     }
 
     // 3. Дублируем класс на <body>, пробрасываем ?theme= и фиксируем scrollY при уходе со страницы
@@ -745,8 +975,9 @@
         applyTheme(activeTheme);
         mountStandaloneControls();
         syncInternalLinks(activeTheme);
+        var restoredStandalone = consumeStandaloneReadingState();
         applyPendingRestore();
-        if (pendingRestoreScrollY === null && window.location.hash) {
+        if (!restoredStandalone && pendingRestoreScrollY === null && window.location.hash) {
             scrollToAnchor(window.location.hash);
         }
     }

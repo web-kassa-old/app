@@ -263,77 +263,211 @@ body {
 
 html.is-help-embedded .lang-switch,
 html[data-embedded="true"] .lang-switch,
-html.is-help-embedded .hero-top-controls,
-html[data-embedded="true"] .hero-top-controls,
-html.is-help-embedded .help-standalone-theme-btn,
-html[data-embedded="true"] .help-standalone-theme-btn,
-html.is-help-embedded .help-standalone-back,
-html[data-embedded="true"] .help-standalone-back {
+html.has-standalone-topbar .lang-switch,
+html.is-help-embedded .help-standalone-topbar,
+html[data-embedded="true"] .help-standalone-topbar {
     display: none !important;
 }
 
-.hero-top-controls {
-    margin-left: auto;
+.help-standalone-topbar {
+    --hv-header-bg: #18181b;
+    --hv-border: #2c2c30;
+    --hv-text: #f4f4f6;
+    --hv-muted: #a1a1aa;
+    --hv-sep: #52525b;
+    --hv-pill-bg: #242428;
+    --hv-pill-border: #34343a;
+    --hv-lang-active-bg: #3498db;
+    --hv-lang-active-text: #ffffff;
+    --hv-back-bg: #3498db;
+    --hv-back-border: #3498db;
+    --hv-back-text: #ffffff;
+    --hv-shadow: none;
+
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: max(8px, env(safe-area-inset-top, 8px)) 10px 8px;
+    background: var(--hv-header-bg);
+    border-bottom: 1px solid var(--hv-border);
+    box-shadow: var(--hv-shadow);
+    box-sizing: border-box;
+}
+
+html.light-theme .help-standalone-topbar,
+html[data-theme="light"] .help-standalone-topbar {
+    --hv-header-bg: #ffffff;
+    --hv-border: #d8d8df;
+    --hv-text: #111116;
+    --hv-muted: #555562;
+    --hv-sep: #b0b0bc;
+    --hv-pill-bg: #f2f2f7;
+    --hv-pill-border: #c8c8d2;
+    --hv-lang-active-bg: #007bff;
+    --hv-lang-active-text: #ffffff;
+    --hv-back-bg: #007bff;
+    --hv-back-border: #007bff;
+    --hv-back-text: #ffffff;
+    --hv-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.help-standalone-back-btn {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 4px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--hv-back-border);
+    background: var(--hv-back-bg);
+    color: var(--hv-back-text);
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.15s ease;
+}
+
+.help-standalone-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: center;
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--hv-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 2px;
+}
+
+.help-standalone-controls {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
     flex-shrink: 0;
 }
 
-.hero-top-controls .lang-switch {
-    margin-left: 0;
+.help-standalone-lang-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 36px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--hv-pill-bg);
+    border: 1px solid var(--hv-pill-border);
+    box-sizing: border-box;
+}
+
+.help-standalone-lang-btn {
+    min-width: 34px;
+    height: 28px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--hv-muted);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.help-standalone-lang-btn.active {
+    background: var(--hv-lang-active-bg);
+    color: var(--hv-lang-active-text);
+}
+
+.help-standalone-lang-sep {
+    color: var(--hv-sep);
+    font-size: 12px;
+    line-height: 1;
+    user-select: none;
+    padding: 0 1px;
 }
 
 .help-standalone-theme-btn {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     padding: 0;
-    border-radius: 999px;
-    border: 1px solid var(--border-card);
-    background-color: var(--bg-lang-switch);
-    color: var(--text-heading);
-    font-size: 15px;
+    border-radius: 8px;
+    border: 1px solid var(--hv-pill-border);
+    background: var(--hv-pill-bg);
+    color: var(--hv-text);
+    font-size: 16px;
     line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
-    transition: border-color 0.15s ease, opacity 0.15s ease;
     -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.15s ease;
 }
 
-.help-standalone-theme-btn:hover,
-.help-standalone-theme-btn:focus-visible {
-    border-color: var(--accent-yellow-border);
-    outline: none;
-}
-
+.help-standalone-back-btn:active,
+.help-standalone-lang-btn:active,
 .help-standalone-theme-btn:active {
-    opacity: 0.8;
+    opacity: 0.82;
 }
 
-.help-standalone-back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 12px;
-    padding: 7px 12px;
-    border-radius: 10px;
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-card);
-    color: var(--text-heading);
-    text-decoration: none;
-    font-size: 13.5px;
-    font-weight: 700;
-    transition: border-color 0.15s ease, color 0.15s ease;
+html.has-standalone-topbar .step-card,
+html.has-standalone-topbar .help-spoiler,
+html.has-standalone-topbar .help-spoiler-section,
+html.has-standalone-topbar [id] {
+    scroll-margin-top: 66px;
 }
 
-.help-standalone-back:hover,
-.help-standalone-back:focus-visible {
-    border-color: var(--accent-yellow-border);
-    color: var(--accent-yellow);
-    outline: none;
+@media (max-width: 390px) {
+    .help-standalone-topbar {
+        padding: max(8px, env(safe-area-inset-top, 8px)) 8px 8px;
+        gap: 5px;
+    }
+    .help-standalone-back-btn {
+        height: 34px;
+        padding: 0 8px;
+        font-size: 12.5px;
+    }
+    .help-standalone-title {
+        font-size: 13px;
+    }
+    .help-standalone-controls {
+        gap: 4px;
+    }
+    .help-standalone-lang-group {
+        height: 34px;
+        padding: 2px;
+    }
+    .help-standalone-lang-btn {
+        min-width: 29px;
+        height: 28px;
+        padding: 0 6px;
+        font-size: 11.5px;
+    }
+    .help-standalone-theme-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 15px;
+    }
 }
 
 .lang-active {

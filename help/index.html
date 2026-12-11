@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="dark light">
-    <title>Trade Control — Справка</title>
+    <meta name="theme-color" content="#121212" id="help-shell-theme-color">
+    <title>Справка — Trade Control</title>
     <link rel="icon" type="image/png" href="../icon-512.png">
     <script>
         (function () {
@@ -38,7 +39,6 @@
             }
             if (!lang) lang = "ru";
 
-            var nextParams = new URLSearchParams();
             var theme = params ? normalizeTheme(params.get("theme")) : "";
             if (!theme) {
                 try {
@@ -47,32 +47,998 @@
                         normalizeTheme(window.localStorage.getItem("pos_theme"));
                 } catch (e) {}
             }
-            if (theme) nextParams.set("theme", theme);
-            if (params) {
-                var ver = params.get("v");
-                if (ver) nextParams.set("v", ver);
+            if (!theme) theme = "dark";
+
+            // Если help/index.html случайно открыли внутри iframe самого приложения —
+            // сразу переходим на index-ru/kz.html без вложенного iframe и дубля шапки
+            var isEmbedded = false;
+            try {
+                isEmbedded = window.self !== window.top;
+            } catch (e) {
+                isEmbedded = true;
+            }
+            if (isEmbedded) {
+                var nextParams = new URLSearchParams();
+                if (theme) nextParams.set("theme", theme);
+                if (params && params.get("v")) nextParams.set("v", params.get("v"));
+                var qs = nextParams.toString();
+                window.location.replace(
+                    "./index-" + lang + ".html" + (qs ? "?" + qs : "") + (window.location.hash || "")
+                );
+                return;
             }
 
-            var qs = nextParams.toString();
-            var target = "./index-" + lang + ".html" + (qs ? "?" + qs : "") + (window.location.hash || "");
-            window.location.replace(target);
+            var root = document.documentElement;
+            root.setAttribute("data-theme", theme);
+            root.classList.toggle("light-theme", theme === "light");
+            root.setAttribute("lang", lang === "kz" ? "kk" : "ru");
+            var tcMeta = document.getElementById("help-shell-theme-color");
+            if (tcMeta) tcMeta.setAttribute("content", theme === "light" ? "#f2f2f7" : "#121212");
+
+            window.__TC_HELP_INIT = { lang: lang, theme: theme };
         })();
     </script>
     <noscript>
         <meta http-equiv="refresh" content="0; url=./index-ru.html">
     </noscript>
-    <link rel="stylesheet" href="./help-theme.css">
+    <style>
+        :root,
+        html[data-theme="dark"] {
+            --hv-bg: #121212;
+            --hv-header-bg: #18181b;
+            --hv-border: #2c2c30;
+            --hv-text: #f4f4f6;
+            --hv-muted: #a1a1aa;
+            --hv-sep: #52525b;
+            --hv-pill-bg: #242428;
+            --hv-pill-border: #34343a;
+            --hv-lang-active-bg: #3498db;
+            --hv-lang-active-text: #ffffff;
+            --hv-back-bg: #3498db;
+            --hv-back-border: #3498db;
+            --hv-back-text: #ffffff;
+            --hv-shadow: none;
+        }
+
+        html.light-theme,
+        html[data-theme="light"] {
+            --hv-bg: #f2f2f7;
+            --hv-header-bg: #ffffff;
+            --hv-border: #d8d8df;
+            --hv-text: #111116;
+            --hv-muted: #555562;
+            --hv-sep: #b0b0bc;
+            --hv-pill-bg: #f2f2f7;
+            --hv-pill-border: #c8c8d2;
+            --hv-lang-active-bg: #007bff;
+            --hv-lang-active-text: #ffffff;
+            --hv-back-bg: #007bff;
+            --hv-back-border: #007bff;
+            --hv-back-text: #ffffff;
+            --hv-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--hv-bg);
+            color: var(--hv-text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-text-size-adjust: 100%;
+        }
+
+        .help-shell {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            overscroll-behavior: contain;
+            background: var(--hv-bg);
+            color: var(--hv-text);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        .help-shell-header {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            width: 100%;
+            min-width: 0;
+            padding: max(8px, env(safe-area-inset-top, 8px)) 10px 8px;
+            background: var(--hv-header-bg);
+            border-bottom: 1px solid var(--hv-border);
+            box-shadow: var(--hv-shadow);
+            flex-shrink: 0;
+        }
+
+        .help-shell-back {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            height: 36px;
+            padding: 0 11px;
+            border-radius: 8px;
+            border: 1px solid var(--hv-back-border);
+            background: var(--hv-back-bg);
+            color: var(--hv-back-text);
+            font-size: 13.5px;
+            font-weight: 700;
+            line-height: 1;
+            white-space: nowrap;
+            cursor: pointer;
+            flex-shrink: 0;
+            -webkit-tap-highlight-color: transparent;
+            transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .help-shell-title {
+            flex: 1 1 auto;
+            min-width: 0;
+            text-align: center;
+            font-size: 14.5px;
+            font-weight: 700;
+            line-height: 1.2;
+            color: var(--hv-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            padding: 0 2px;
+        }
+
+        .help-shell-controls {
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .help-shell-lang-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            height: 36px;
+            padding: 3px;
+            border-radius: 8px;
+            background: var(--hv-pill-bg);
+            border: 1px solid var(--hv-pill-border);
+        }
+
+        .help-shell-lang-btn {
+            min-width: 34px;
+            height: 28px;
+            padding: 0 8px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--hv-muted);
+            font-size: 12.5px;
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: 0.02em;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .help-shell-lang-btn.active {
+            background: var(--hv-lang-active-bg);
+            color: var(--hv-lang-active-text);
+        }
+
+        .help-shell-lang-sep {
+            color: var(--hv-sep);
+            font-size: 12px;
+            line-height: 1;
+            user-select: none;
+            padding: 0 1px;
+        }
+
+        .help-shell-theme-btn {
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            border-radius: 8px;
+            border: 1px solid var(--hv-pill-border);
+            background: var(--hv-pill-bg);
+            color: var(--hv-text);
+            font-size: 16px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            -webkit-tap-highlight-color: transparent;
+            transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .help-shell-back:active,
+        .help-shell-lang-btn:active,
+        .help-shell-theme-btn:active {
+            opacity: 0.82;
+        }
+
+        .help-shell-frame-wrap {
+            flex: 1 1 auto;
+            min-height: 0;
+            min-width: 0;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+            background: var(--hv-bg);
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .help-shell-frame {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            border: 0;
+            display: block;
+            background: var(--hv-bg);
+        }
+
+        @media (max-width: 390px) {
+            .help-shell-header {
+                padding: max(8px, env(safe-area-inset-top, 8px)) 8px 8px;
+                gap: 5px;
+            }
+            .help-shell-back {
+                height: 34px;
+                padding: 0 8px;
+                font-size: 12.5px;
+            }
+            .help-shell-title {
+                font-size: 13px;
+            }
+            .help-shell-controls {
+                gap: 4px;
+            }
+            .help-shell-lang-group {
+                height: 34px;
+                padding: 2px;
+            }
+            .help-shell-lang-btn {
+                min-width: 29px;
+                height: 28px;
+                padding: 0 6px;
+                font-size: 11.5px;
+            }
+            .help-shell-theme-btn {
+                width: 34px;
+                height: 34px;
+                font-size: 15px;
+            }
+        }
+    </style>
 </head>
 <body>
-    <main class="container">
-        <div class="step-card" style="text-align: center;">
-            <p>Переход к руководству пользователя Trade Control…</p>
-            <p>
-                <a class="inline-link" href="./index-ru.html">Русский (RU)</a>
-                &nbsp;·&nbsp;
-                <a class="inline-link" href="./index-kz.html">Қазақша (KZ)</a>
-            </p>
+    <div class="help-shell" id="help-shell">
+        <header class="help-shell-header">
+            <button type="button" id="help-shell-back-btn" class="help-shell-back">← Назад</button>
+            <div class="help-shell-title" id="help-shell-title">Справка</div>
+            <div class="help-shell-controls">
+                <div class="help-shell-lang-group" id="help-shell-lang-group" role="group" aria-label="Выбор языка справки">
+                    <button type="button" id="help-shell-lang-ru" class="help-shell-lang-btn">RU</button>
+                    <span class="help-shell-lang-sep" aria-hidden="true">|</span>
+                    <button type="button" id="help-shell-lang-kz" class="help-shell-lang-btn">KZ</button>
+                </div>
+                <button type="button" id="help-shell-theme-btn" class="help-shell-theme-btn" aria-label="Светлая тема справки" title="Светлая тема справки">☀️</button>
+            </div>
+        </header>
+        <div class="help-shell-frame-wrap">
+            <iframe id="help-shell-frame" class="help-shell-frame" title="Справка Trade Control" referrerpolicy="no-referrer"></iframe>
         </div>
-    </main>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            var init = window.__TC_HELP_INIT || { lang: "ru", theme: "dark" };
+            var HELP_THEME_KEY = "tc_help_theme";
+            var POS_LANG_KEY = "pos_lang";
+
+            var SECTION_TITLES = {
+                ru: {
+                    index: "Справка",
+                    setup: "Запуск и вход",
+                    pos: "Главный экран кассы",
+                    income: "Приёмка товара",
+                    kaspi: "Kaspi Магазин",
+                    reports: "Отчёты и синхронизация",
+                    database: "Google Таблицы и база"
+                },
+                kz: {
+                    index: "Анықтама",
+                    setup: "Іске қосу және кіру",
+                    pos: "Кассаның негізгі экраны",
+                    income: "Тауар қабылдау",
+                    kaspi: "Kaspi Дүкен",
+                    reports: "Есептер және синхрондау",
+                    database: "Google Кестелер және база"
+                }
+            };
+
+            var UI_STRINGS = {
+                ru: {
+                    back: "← Назад",
+                    langAria: "Выбор языка справки",
+                    toLight: "Светлая тема справки",
+                    toDark: "Тёмная тема справки",
+                    docSuffix: "Trade Control"
+                },
+                kz: {
+                    back: "← Артқа",
+                    langAria: "Анықтама тілін таңдау",
+                    toLight: "Анықтаманың жарық тақырыбы",
+                    toDark: "Анықтаманың қараңғы тақырыбы",
+                    docSuffix: "Trade Control"
+                }
+            };
+
+            var VALID_PAGES = {
+                index: true,
+                setup: true,
+                pos: true,
+                income: true,
+                kaspi: true,
+                reports: true,
+                database: true
+            };
+
+            var currentLang = init.lang === "kz" ? "kz" : "ru";
+            var currentTheme = init.theme === "light" ? "light" : "dark";
+            var historyStack = [];
+            var isGoingBack = false;
+            var pendingRestoreFile = "";
+            var pendingRestoreScrollY = null;
+            var pendingRestoreDetails = null;
+            var pendingNavReceived = false;
+            var pendingIframeLoaded = false;
+            var pendingLangLoadCleanup = null;
+
+            var iframe = document.getElementById("help-shell-frame");
+            var backBtn = document.getElementById("help-shell-back-btn");
+            var titleEl = document.getElementById("help-shell-title");
+            var langGroupEl = document.getElementById("help-shell-lang-group");
+            var ruBtn = document.getElementById("help-shell-lang-ru");
+            var kzBtn = document.getElementById("help-shell-lang-kz");
+            var themeBtn = document.getElementById("help-shell-theme-btn");
+
+            function normalizeHash(raw) {
+                if (!raw || typeof raw !== "string") return "";
+                var t = raw.trim();
+                if (!t || t === "#") return "";
+                return t.charAt(0) === "#" ? t : "#" + t;
+            }
+
+            function extractFileName(raw) {
+                if (!raw || typeof raw !== "string") return "";
+                var cleaned = raw.trim();
+                if (!cleaned) return "";
+                var pathPart = cleaned.split("?")[0].split("#")[0];
+                try {
+                    pathPart = new URL(cleaned, window.location.href).pathname || pathPart;
+                } catch (e) {}
+                var file = (pathPart.split("/").pop() || "").trim();
+                return /^[a-z0-9._-]+\.html?$/i.test(file) ? file : "";
+            }
+
+            function getArticleBase(fileName) {
+                return String(fileName || "")
+                    .trim()
+                    .toLowerCase()
+                    .replace(/-(ru|kz)\.html?$/i, "")
+                    .replace(/\.html?$/i, "");
+            }
+
+            function isIndexFile(fileName) {
+                return /^index(-(ru|kz))?\.html?$/i.test(String(fileName || "").trim());
+            }
+
+            function detectFileLang(fileName, fallback) {
+                var lower = String(fileName || "").trim().toLowerCase();
+                if (/-kz\.html?$/i.test(lower)) return "kz";
+                if (/-ru\.html?$/i.test(lower)) return "ru";
+                return fallback === "kz" ? "kz" : "ru";
+            }
+
+            function applyLangToFile(fileName, lang) {
+                var safe = lang === "kz" ? "kz" : "ru";
+                var base = getArticleBase(fileName);
+                if (!base || base === "index") return "index-" + safe + ".html";
+                return base + "-" + safe + ".html";
+            }
+
+            function normalizeOpenDetails(raw) {
+                if (!Array.isArray(raw)) return null;
+                var out = [];
+                for (var i = 0; i < raw.length; i++) {
+                    var idx = Number(raw[i]);
+                    if (isFinite(idx) && idx >= 0 && Math.floor(idx) === idx) {
+                        if (out.indexOf(idx) === -1) out.push(idx);
+                    }
+                }
+                return out;
+            }
+
+            function clearPendingLangLoad() {
+                if (typeof pendingLangLoadCleanup === "function") {
+                    try {
+                        pendingLangLoadCleanup();
+                    } catch (e) {}
+                    pendingLangLoadCleanup = null;
+                }
+            }
+
+            function resetPendingRestore() {
+                clearPendingLangLoad();
+                isGoingBack = false;
+                pendingRestoreFile = "";
+                pendingRestoreScrollY = null;
+                pendingRestoreDetails = null;
+                pendingNavReceived = false;
+                pendingIframeLoaded = false;
+            }
+
+            function buildFrameUrl(fileName, hash) {
+                var urlParams = new URLSearchParams();
+                urlParams.set("theme", currentTheme);
+                try {
+                    var outerParams = new URLSearchParams(window.location.search || "");
+                    var ver = outerParams.get("v");
+                    if (ver) urlParams.set("v", ver);
+                } catch (e) {}
+                var h = normalizeHash(hash);
+                return "./" + fileName + "?" + urlParams.toString() + h;
+            }
+
+            function syncBrowserUrl(fileName, hash) {
+                if (!window.history || typeof window.history.replaceState !== "function") return;
+                try {
+                    var base = getArticleBase(fileName);
+                    var nextParams = new URLSearchParams();
+                    if (base && base !== "index" && VALID_PAGES[base]) {
+                        nextParams.set("page", base);
+                    }
+                    nextParams.set("lang", currentLang);
+                    nextParams.set("theme", currentTheme);
+                    var qs = nextParams.toString();
+                    var h = normalizeHash(hash);
+                    window.history.replaceState(null, "", window.location.pathname + (qs ? "?" + qs : "") + h);
+                } catch (e) {}
+            }
+
+            function resolveSectionTitle(fileName) {
+                var base = getArticleBase(fileName) || "index";
+                var pack = SECTION_TITLES[currentLang] || SECTION_TITLES.ru;
+                if (pack[base]) return pack[base];
+                try {
+                    var doc = iframe && (iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document));
+                    var h1 = doc && doc.querySelector("h1");
+                    if (h1 && h1.textContent) {
+                        var cleaned = h1.textContent.replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\s]+/u, "").trim();
+                        if (cleaned) return cleaned;
+                    }
+                } catch (e) {}
+                return pack.index;
+            }
+
+            function updateHeaderUI(fileName) {
+                var ui = UI_STRINGS[currentLang] || UI_STRINGS.ru;
+                var activeFile =
+                    fileName ||
+                    (historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "index-" + currentLang + ".html");
+                var titleText = resolveSectionTitle(activeFile);
+
+                if (backBtn) backBtn.textContent = ui.back;
+                if (titleEl) titleEl.textContent = titleText;
+                if (langGroupEl) langGroupEl.setAttribute("aria-label", ui.langAria);
+                document.title = titleText + " — " + ui.docSuffix;
+                document.documentElement.setAttribute("lang", currentLang === "kz" ? "kk" : "ru");
+
+                if (ruBtn) {
+                    ruBtn.classList.toggle("active", currentLang === "ru");
+                    ruBtn.setAttribute("aria-pressed", currentLang === "ru" ? "true" : "false");
+                }
+                if (kzBtn) {
+                    kzBtn.classList.toggle("active", currentLang === "kz");
+                    kzBtn.setAttribute("aria-pressed", currentLang === "kz" ? "true" : "false");
+                }
+
+                if (themeBtn) {
+                    var isDark = currentTheme !== "light";
+                    var themeLabel = isDark ? ui.toLight : ui.toDark;
+                    themeBtn.textContent = isDark ? "☀️" : "🌙";
+                    themeBtn.setAttribute("aria-label", themeLabel);
+                    themeBtn.setAttribute("title", themeLabel);
+                    themeBtn.setAttribute("aria-pressed", isDark ? "true" : "false");
+                }
+
+                if (iframe) iframe.setAttribute("title", titleText);
+            }
+
+            function applyShellTheme(theme, persist, notifyFrame) {
+                currentTheme = theme === "light" ? "light" : "dark";
+                var root = document.documentElement;
+                root.setAttribute("data-theme", currentTheme);
+                root.classList.toggle("light-theme", currentTheme === "light");
+                var tcMeta = document.getElementById("help-shell-theme-color");
+                if (tcMeta) tcMeta.setAttribute("content", currentTheme === "light" ? "#f2f2f7" : "#121212");
+
+                if (persist) {
+                    try {
+                        window.localStorage.setItem(HELP_THEME_KEY, currentTheme);
+                    } catch (e) {}
+                }
+
+                if (notifyFrame && iframe && iframe.contentWindow) {
+                    try {
+                        iframe.contentWindow.postMessage(
+                            { type: "tc-help-theme", theme: currentTheme, persist: Boolean(persist) },
+                            "*"
+                        );
+                    } catch (e) {}
+                }
+
+                updateHeaderUI();
+                var topFile = historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "index-" + currentLang + ".html";
+                syncBrowserUrl(topFile, "");
+            }
+
+            function sendRestoreScroll(scrollY, openDetails, samePage) {
+                if (!iframe || !iframe.contentWindow) return;
+                var payload = {
+                    type: "tc-help-restore-scroll",
+                    scrollY: Math.max(0, Math.round(Number(scrollY) || 0)),
+                    samePage: Boolean(samePage)
+                };
+                var normalized = normalizeOpenDetails(openDetails);
+                if (normalized !== null) payload.openDetails = normalized;
+                try {
+                    iframe.contentWindow.postMessage(payload, "*");
+                } catch (e) {}
+            }
+
+            function captureReadingState() {
+                if (!iframe) return null;
+                try {
+                    var win = iframe.contentWindow;
+                    var doc = iframe.contentDocument || (win && win.document);
+                    if (!win || !doc || !doc.documentElement) return null;
+
+                    var scrollY = Math.max(
+                        0,
+                        Math.round(Number(win.scrollY !== undefined ? win.scrollY : doc.documentElement.scrollTop || 0) || 0)
+                    );
+                    var maxScroll = Math.max(1, (doc.documentElement.scrollHeight || 0) - (win.innerHeight || 0));
+                    var scrollRatio = Math.min(1, Math.max(0, scrollY / maxScroll));
+
+                    var openDetails = [];
+                    var detailsList = doc.querySelectorAll("details");
+                    for (var i = 0; i < detailsList.length; i++) {
+                        if (detailsList[i] && detailsList[i].open) openDetails.push(i);
+                    }
+
+                    var anchorId = "";
+                    var anchorTop = 0;
+                    if (scrollY > 4) {
+                        var candidates = doc.querySelectorAll("section[id], details[id], h1[id], h2[id], h3[id], [id]");
+                        var bestDist = Infinity;
+                        for (var j = 0; j < candidates.length; j++) {
+                            var el = candidates[j];
+                            var id = el && el.id ? String(el.id).trim() : "";
+                            if (!id) continue;
+                            var rect = el.getBoundingClientRect();
+                            if (rect.width === 0 && rect.height === 0) continue;
+                            var dist = Math.abs(rect.top);
+                            if (dist < bestDist) {
+                                bestDist = dist;
+                                anchorId = id;
+                                anchorTop = rect.top;
+                            }
+                        }
+                    }
+
+                    return {
+                        scrollY: scrollY,
+                        scrollRatio: scrollRatio,
+                        anchorId: anchorId,
+                        anchorTop: anchorTop,
+                        openDetails: openDetails
+                    };
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function restoreReadingState(state) {
+                if (!iframe || !state) return;
+                try {
+                    var win = iframe.contentWindow;
+                    var doc = iframe.contentDocument || (win && win.document);
+                    if (!win || !doc || !doc.documentElement) return;
+
+                    if (Array.isArray(state.openDetails)) {
+                        var detailsList = doc.querySelectorAll("details");
+                        for (var i = 0; i < detailsList.length; i++) {
+                            if (detailsList[i]) {
+                                detailsList[i].open = state.openDetails.indexOf(i) !== -1;
+                            }
+                        }
+                    }
+
+                    var userScrolled = false;
+                    var stopRestore = function () {
+                        userScrolled = true;
+                    };
+                    win.addEventListener("wheel", stopRestore, { passive: true, once: true });
+                    win.addEventListener("touchstart", stopRestore, { passive: true, once: true });
+
+                    var applyPosition = function () {
+                        if (userScrolled) return;
+                        try {
+                            var root = doc.documentElement;
+                            var prevBehavior = root ? root.style.scrollBehavior : "";
+                            if (root) root.style.scrollBehavior = "auto";
+
+                            var targetY = null;
+                            if (state.scrollY <= 4) {
+                                targetY = 0;
+                            } else if (state.anchorId) {
+                                var targetEl = doc.getElementById(state.anchorId);
+                                if (targetEl) {
+                                    var parent = targetEl;
+                                    while (parent && parent.nodeType === 1) {
+                                        if (parent.tagName === "DETAILS" && !parent.open) parent.open = true;
+                                        parent = parent.parentElement;
+                                    }
+                                    var rect = targetEl.getBoundingClientRect();
+                                    if (rect.width > 0 || rect.height > 0) {
+                                        var curY = win.scrollY !== undefined ? win.scrollY : root.scrollTop || 0;
+                                        targetY = Math.max(0, Math.round(curY + rect.top - state.anchorTop));
+                                    }
+                                }
+                            }
+
+                            if (targetY === null) {
+                                var maxScroll = Math.max(0, (root.scrollHeight || 0) - (win.innerHeight || 0));
+                                targetY = Math.max(0, Math.round(state.scrollRatio * maxScroll));
+                            }
+
+                            try {
+                                win.scrollTo({ top: targetY, left: 0, behavior: "instant" });
+                            } catch (scrollErr) {
+                                win.scrollTo(0, targetY);
+                            }
+
+                            if (root) root.style.scrollBehavior = prevBehavior;
+                        } catch (e) {}
+                    };
+
+                    var raf =
+                        typeof win.requestAnimationFrame === "function"
+                            ? win.requestAnimationFrame.bind(win)
+                            : typeof window.requestAnimationFrame === "function"
+                              ? window.requestAnimationFrame.bind(window)
+                              : null;
+
+                    if (raf) {
+                        raf(function () {
+                            applyPosition();
+                            raf(applyPosition);
+                        });
+                    } else {
+                        applyPosition();
+                    }
+
+                    if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === "function") {
+                        doc.fonts.ready.then(function () {
+                            if (raf) raf(applyPosition);
+                            else applyPosition();
+                        });
+                    }
+                } catch (e) {}
+            }
+
+            function switchLang(targetLang) {
+                var safeLang = targetLang === "kz" ? "kz" : "ru";
+                currentLang = safeLang;
+                try {
+                    window.localStorage.setItem(POS_LANG_KEY, currentLang);
+                } catch (e) {}
+
+                var currentFile =
+                    historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "index-" + currentLang + ".html";
+                try {
+                    if (iframe && iframe.contentWindow && iframe.contentWindow.location) {
+                        var liveFile = extractFileName(iframe.contentWindow.location.pathname || "");
+                        if (liveFile) currentFile = liveFile;
+                    }
+                } catch (e) {}
+
+                var nextFile = applyLangToFile(currentFile, currentLang);
+                updateHeaderUI(nextFile);
+                syncBrowserUrl(nextFile, "");
+
+                if (nextFile.toLowerCase() === String(currentFile || "").toLowerCase()) {
+                    return;
+                }
+
+                var savedState = captureReadingState();
+                resetPendingRestore();
+
+                if (historyStack.length > 0) {
+                    historyStack[historyStack.length - 1].file = nextFile;
+                } else {
+                    historyStack.push({ file: nextFile, scrollY: 0, openDetails: [] });
+                }
+
+                if (savedState) {
+                    var onLoad = function () {
+                        pendingLangLoadCleanup = null;
+                        restoreReadingState(savedState);
+                    };
+                    iframe.addEventListener("load", onLoad, { once: true });
+                    pendingLangLoadCleanup = function () {
+                        iframe.removeEventListener("load", onLoad);
+                    };
+                }
+
+                iframe.src = buildFrameUrl(nextFile, "");
+            }
+
+            function goBack() {
+                if (historyStack.length > 1) {
+                    var popped = historyStack.pop();
+                    var prev = historyStack[historyStack.length - 1];
+                    var localizedFile = applyLangToFile(prev.file, currentLang);
+                    prev.file = localizedFile;
+
+                    var targetScrollY = Math.max(0, Math.round(Number(prev.scrollY) || 0));
+                    var targetDetails = normalizeOpenDetails(prev.openDetails);
+
+                    if (popped && String(popped.file || "").toLowerCase() === localizedFile.toLowerCase()) {
+                        resetPendingRestore();
+                        sendRestoreScroll(targetScrollY, targetDetails, true);
+                        updateHeaderUI(localizedFile);
+                        syncBrowserUrl(localizedFile, "");
+                        return;
+                    }
+
+                    isGoingBack = true;
+                    pendingRestoreFile = localizedFile;
+                    pendingRestoreScrollY = targetScrollY;
+                    pendingRestoreDetails = targetDetails;
+                    pendingNavReceived = false;
+                    pendingIframeLoaded = false;
+                    updateHeaderUI(localizedFile);
+                    syncBrowserUrl(localizedFile, "");
+                    iframe.src = buildFrameUrl(localizedFile, "");
+                    return;
+                }
+
+                var topFile = historyStack.length > 0 ? historyStack[0].file : "";
+                if (topFile && !isIndexFile(topFile)) {
+                    var indexFile = "index-" + currentLang + ".html";
+                    resetPendingRestore();
+                    historyStack = [{ file: indexFile, scrollY: 0, openDetails: [] }];
+                    updateHeaderUI(indexFile);
+                    syncBrowserUrl(indexFile, "");
+                    iframe.src = buildFrameUrl(indexFile, "");
+                    return;
+                }
+
+                // На странице оглавления — возвращаем на welcome.html или history.back()
+                try {
+                    if (document.referrer) {
+                        var refUrl = new URL(document.referrer, window.location.href);
+                        var isSameOrigin = refUrl.origin === window.location.origin;
+                        var isWelcome = /\/welcome\.html?$/i.test(refUrl.pathname);
+                        var isInsideHelp = /\/help(\/|$)/i.test(refUrl.pathname);
+                        if (isSameOrigin && !isWelcome && !isInsideHelp && window.history.length > 1) {
+                            window.history.back();
+                            return;
+                        }
+                    }
+                } catch (e) {}
+
+                window.location.href = "../welcome.html?lang=" + currentLang + "&theme=" + currentTheme;
+            }
+
+            backBtn.addEventListener("click", goBack);
+            ruBtn.addEventListener("click", function () {
+                switchLang("ru");
+            });
+            kzBtn.addEventListener("click", function () {
+                switchLang("kz");
+            });
+            themeBtn.addEventListener("click", function () {
+                applyShellTheme(currentTheme === "light" ? "dark" : "light", true, true);
+            });
+
+            iframe.addEventListener("load", function () {
+                if (iframe.contentWindow) {
+                    try {
+                        iframe.contentWindow.postMessage(
+                            { type: "tc-help-theme", theme: currentTheme, persist: false },
+                            "*"
+                        );
+                    } catch (e) {}
+                }
+                if (isGoingBack) {
+                    pendingIframeLoaded = true;
+                    if (pendingRestoreScrollY !== null) {
+                        sendRestoreScroll(pendingRestoreScrollY, pendingRestoreDetails, false);
+                    }
+                    if (pendingNavReceived) {
+                        resetPendingRestore();
+                    }
+                }
+                updateHeaderUI();
+            });
+
+            window.addEventListener("message", function (event) {
+                if (!event || !event.data || typeof event.data !== "object") return;
+                if (!iframe || !iframe.contentWindow || event.source !== iframe.contentWindow) return;
+
+                var msgType = event.data.type;
+                if (msgType === "tc-help-hash") {
+                    var currentTop = historyStack.length > 0 ? historyStack[historyStack.length - 1].file : "";
+                    if (currentTop) syncBrowserUrl(currentTop, event.data.hash || "");
+                    return;
+                }
+
+                if (msgType === "tc-help-anchor") {
+                    if (isGoingBack && pendingNavReceived) resetPendingRestore();
+                    var anchorFile = extractFileName(event.data.file);
+                    var fromY = Math.max(0, Math.round(Number(event.data.fromScrollY) || 0));
+                    var openDetails = normalizeOpenDetails(event.data.openDetails);
+                    if (historyStack.length === 0) {
+                        if (!anchorFile) return;
+                        historyStack.push({ file: anchorFile, scrollY: fromY, openDetails: openDetails || [] });
+                    } else {
+                        var topEntry = historyStack[historyStack.length - 1];
+                        if (!anchorFile || getArticleBase(topEntry.file) === getArticleBase(anchorFile)) {
+                            topEntry.scrollY = fromY;
+                            if (openDetails !== null) topEntry.openDetails = openDetails;
+                            if (anchorFile) topEntry.file = anchorFile;
+                        } else {
+                            historyStack.push({ file: anchorFile, scrollY: fromY, openDetails: openDetails || [] });
+                        }
+                    }
+                    var latest = historyStack[historyStack.length - 1];
+                    historyStack.push({ file: latest.file, scrollY: 0, openDetails: openDetails || [], isAnchor: true });
+                    syncBrowserUrl(latest.file, event.data.hash || "");
+                    return;
+                }
+
+                if (msgType === "tc-help-leave") {
+                    if (historyStack.length === 0) return;
+                    if (isGoingBack && !pendingNavReceived) return;
+                    var leavingFile = extractFileName(event.data.file);
+                    var y = Math.max(0, Math.round(Number(event.data.scrollY) || 0));
+                    var leavingDetails = normalizeOpenDetails(event.data.openDetails);
+                    var top = historyStack[historyStack.length - 1];
+                    if (!leavingFile || getArticleBase(top.file) === getArticleBase(leavingFile)) {
+                        top.scrollY = y;
+                        if (leavingDetails !== null) top.openDetails = leavingDetails;
+                    }
+                    return;
+                }
+
+                if (msgType === "tc-help-nav") {
+                    var incomingFile = extractFileName(event.data.file);
+                    if (!incomingFile) return;
+                    var detectedLang = detectFileLang(incomingFile, currentLang);
+                    if (detectedLang !== currentLang) {
+                        currentLang = detectedLang;
+                        try {
+                            window.localStorage.setItem(POS_LANG_KEY, currentLang);
+                        } catch (e) {}
+                    }
+
+                    if (isGoingBack) {
+                        var matchesExpected =
+                            !pendingRestoreFile || getArticleBase(incomingFile) === getArticleBase(pendingRestoreFile);
+                        if (!matchesExpected) {
+                            if (pendingNavReceived) {
+                                resetPendingRestore();
+                            } else {
+                                return;
+                            }
+                        } else {
+                            pendingNavReceived = true;
+                            if (pendingRestoreScrollY !== null) {
+                                sendRestoreScroll(pendingRestoreScrollY, pendingRestoreDetails, false);
+                            }
+                            if (pendingIframeLoaded) {
+                                resetPendingRestore();
+                            }
+                            updateHeaderUI(incomingFile);
+                            syncBrowserUrl(incomingFile, event.data.hash || "");
+                            return;
+                        }
+                    }
+
+                    if (isIndexFile(incomingFile)) {
+                        historyStack = [{ file: incomingFile, scrollY: 0, openDetails: [] }];
+                    } else if (historyStack.length === 0) {
+                        historyStack.push({ file: incomingFile, scrollY: 0, openDetails: [] });
+                    } else {
+                        var last = historyStack[historyStack.length - 1];
+                        if (last.file.toLowerCase() !== incomingFile.toLowerCase()) {
+                            if (getArticleBase(last.file) === getArticleBase(incomingFile)) {
+                                last.file = incomingFile;
+                                last.scrollY = 0;
+                                last.openDetails = [];
+                            } else {
+                                historyStack.push({ file: incomingFile, scrollY: 0, openDetails: [] });
+                            }
+                        }
+                    }
+
+                    updateHeaderUI(incomingFile);
+                    syncBrowserUrl(incomingFile, event.data.hash || "");
+                }
+            });
+
+            window.addEventListener("storage", function (ev) {
+                if (!ev) return;
+                if (ev.key === HELP_THEME_KEY && (ev.newValue === "light" || ev.newValue === "dark")) {
+                    applyShellTheme(ev.newValue, false, true);
+                }
+            });
+
+            // Начальная загрузка нужного раздела (поддержка ?page=setup&lang=kz#anchor)
+            var startFile = "index-" + currentLang + ".html";
+            try {
+                var sp = new URLSearchParams(window.location.search || "");
+                var reqPage = (sp.get("page") || "").trim().toLowerCase().replace(/-(ru|kz)(\.html?)?$/i, "").replace(/\.html?$/i, "");
+                if (reqPage && VALID_PAGES[reqPage] && reqPage !== "index") {
+                    startFile = reqPage + "-" + currentLang + ".html";
+                }
+            } catch (e) {}
+
+            var startHash = normalizeHash(window.location.hash || "");
+            if (isIndexFile(startFile)) {
+                historyStack = [{ file: startFile, scrollY: 0, openDetails: [] }];
+            } else {
+                historyStack = [
+                    { file: "index-" + currentLang + ".html", scrollY: 0, openDetails: [] },
+                    { file: startFile, scrollY: 0, openDetails: [] }
+                ];
+            }
+
+            applyShellTheme(currentTheme, false, false);
+            updateHeaderUI(startFile);
+            iframe.src = buildFrameUrl(startFile, startHash);
+        })();
+    </script>
 </body>
 </html>
