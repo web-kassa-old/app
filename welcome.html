@@ -1222,6 +1222,19 @@
                 return { el: anchor, oldTop: anchor.getBoundingClientRect().top };
             }
 
+            var pendingReturnScrollY = null;
+
+            function cancelPendingReturnScroll() {
+                pendingReturnScrollY = null;
+            }
+            window.addEventListener('wheel', cancelPendingReturnScroll, { passive: true });
+            window.addEventListener('touchstart', cancelPendingReturnScroll, { passive: true });
+
+            function applyPendingReturnScroll() {
+                if (pendingReturnScrollY === null) return;
+                instantScrollTo(pendingReturnScrollY);
+            }
+
             function restoreReturnScroll() {
                 try {
                     var saved = sessionStorage.getItem(RETURN_SCROLL_KEY);
@@ -1229,20 +1242,34 @@
                     sessionStorage.removeItem(RETURN_SCROLL_KEY);
                     var targetY = Number(saved);
                     if (!isFinite(targetY) || targetY < 0) return false;
-                    instantScrollTo(targetY);
+                    pendingReturnScrollY = targetY;
+                    applyPendingReturnScroll();
                     if (typeof window.requestAnimationFrame === 'function') {
                         window.requestAnimationFrame(function () {
-                            instantScrollTo(targetY);
-                            window.requestAnimationFrame(function () {
-                                instantScrollTo(targetY);
-                            });
+                            applyPendingReturnScroll();
+                            window.requestAnimationFrame(applyPendingReturnScroll);
                         });
+                    }
+                    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+                        document.fonts.ready.then(applyPendingReturnScroll);
                     }
                     return true;
                 } catch (e) {
                     return false;
                 }
             }
+
+            window.addEventListener('load', function () {
+                applyPendingReturnScroll();
+                if (typeof window.requestAnimationFrame === 'function') {
+                    window.requestAnimationFrame(function () {
+                        applyPendingReturnScroll();
+                        pendingReturnScrollY = null;
+                    });
+                } else {
+                    pendingReturnScrollY = null;
+                }
+            });
 
             function setLang(lang, persist, preserveScroll) {
                 var nextLang = (lang === 'kz') ? 'kz' : 'ru';
