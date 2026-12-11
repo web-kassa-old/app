@@ -879,9 +879,8 @@
                 if (document.referrer) {
                     var ref = new URL(document.referrer, window.location.href);
                     var isSameOrigin = ref.origin === window.location.origin;
-                    var isWelcome = /\/welcome\.html?$/i.test(ref.pathname);
                     var isInsideHelp = /\/help(\/|$)/i.test(ref.pathname);
-                    if (isSameOrigin && !isWelcome && !isInsideHelp && window.history.length > 1) {
+                    if (isSameOrigin && !isInsideHelp && window.history.length > 1) {
                         window.history.back();
                         return;
                     }

@@ -854,14 +854,13 @@
                     return;
                 }
 
-                // На странице оглавления — возвращаем на welcome.html или history.back()
+                // На странице оглавления — возвращаем на welcome.html (через history.back(), если переход был с welcome.html)
                 try {
                     if (document.referrer) {
                         var refUrl = new URL(document.referrer, window.location.href);
                         var isSameOrigin = refUrl.origin === window.location.origin;
-                        var isWelcome = /\/welcome\.html?$/i.test(refUrl.pathname);
                         var isInsideHelp = /\/help(\/|$)/i.test(refUrl.pathname);
-                        if (isSameOrigin && !isWelcome && !isInsideHelp && window.history.length > 1) {
+                        if (isSameOrigin && !isInsideHelp && window.history.length > 1) {
                             window.history.back();
                             return;
                         }
