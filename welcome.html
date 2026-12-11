@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Trade Control — Учёт продаж, чистой прибыли, склада и Kaspi</title>
+    <meta name="description" content="Trade Control показывает чистую прибыль, реальные остатки и заказы Kaspi прямо в вашем телефоне. База хранится на вашем Google Диске.">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212" id="welcome-theme-color">
+    <link rel="icon" type="image/png" href="./icon-512.png">
+    <script>
+        (function () {
+            try {
+                var params = new URLSearchParams(window.location.search || '');
+                var qTheme = params.get('theme');
+                var theme = (qTheme === 'light' || qTheme === 'dark') ? qTheme : null;
+                if (!theme) {
+                    var savedHelp = localStorage.getItem('tc_help_theme');
+                    if (savedHelp === 'light' || savedHelp === 'dark') {
+                        theme = savedHelp;
+                    } else {
+                        var savedPos = localStorage.getItem('pos_theme');
+                        if (savedPos === 'light' || savedPos === 'dark') theme = savedPos;
+                    }
+                }
+                if (!theme) theme = 'dark';
+                var root = document.documentElement;
+                root.setAttribute('data-theme', theme);
+                if (theme === 'light') root.classList.add('light-theme');
+                var tcMeta = document.getElementById('welcome-theme-color');
+                if (tcMeta) tcMeta.setAttribute('content', theme === 'light' ? '#f2f2f7' : '#121212');
+
+                var qLang = params.get('lang');
+                var lang = (qLang === 'kz' || qLang === 'ru') ? qLang : null;
+                if (!lang) {
+                    var savedLang = localStorage.getItem('pos_lang');
+                    if (savedLang === 'kz' || savedLang === 'ru') lang = savedLang;
+                }
+                root.setAttribute('lang', lang || 'ru');
+            } catch (e) {}
+        })();
+    </script>
+    <style>
+        :root {
+            --bg: #121212;
+            --surface: #1c1c1e;
+            --surface-2: #242428;
+            --surface-topbar: rgba(18, 18, 18, 0.88);
+            --border: #2c2c30;
+            --border-strong: rgba(255, 255, 255, 0.14);
+            --text: #ececf1;
+            --text-strong: #ffffff;
+            --muted: #a1a1aa;
+            --accent: #2ecc71;
+            --accent-hover: #27ae60;
+            --accent-soft: rgba(46, 204, 113, 0.14);
+            --accent-border: rgba(46, 204, 113, 0.36);
+            --blue: #3b82f6;
+            --blue-soft: rgba(59, 130, 246, 0.14);
+            --blue-text: #93c5fd;
+            --yellow: #f1c40f;
+            --yellow-soft: rgba(241, 196, 15, 0.12);
+            --yellow-border: rgba(241, 196, 15, 0.32);
+            --red: #f87171;
+            --red-soft: rgba(231, 76, 60, 0.12);
+            --red-border: rgba(231, 76, 60, 0.32);
+            --shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+            --radius-card: 20px;
+            --radius-box: 14px;
+        }
+
+        html.light-theme,
+        html[data-theme="light"] {
+            --bg: #f2f2f7;
+            --surface: #ffffff;
+            --surface-2: #f6f7fb;
+            --surface-topbar: rgba(242, 242, 247, 0.9);
+            --border: #dcdce4;
+            --border-strong: #c8c8d4;
+            --text: #1c1c1e;
+            --text-strong: #111114;
+            --muted: #5b5b66;
+            --accent: #229954;
+            --accent-hover: #1e8449;
+            --accent-soft: rgba(34, 153, 84, 0.1);
+            --accent-border: rgba(34, 153, 84, 0.34);
+            --blue: #2563eb;
+            --blue-soft: rgba(37, 99, 235, 0.09);
+            --blue-text: #1d4ed8;
+            --yellow: #9a6b00;
+            --yellow-soft: rgba(212, 160, 23, 0.13);
+            --yellow-border: rgba(180, 128, 0, 0.32);
+            --red: #c0392b;
+            --red-soft: rgba(192, 57, 43, 0.09);
+            --red-border: rgba(192, 57, 43, 0.28);
+            --shadow: 0 8px 24px rgba(17, 17, 20, 0.07);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            -webkit-text-size-adjust: 100%;
+        }
+
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.55;
+            min-height: 100vh;
+            transition: background-color 0.18s ease, color 0.18s ease;
+        }
+
+        /* Sticky Topbar */
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: var(--surface-topbar);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .topbar-inner {
+            max-width: 560px;
+            margin: 0 auto;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            text-decoration: none;
+            color: var(--text-strong);
+            font-weight: 800;
+            font-size: 16px;
+            letter-spacing: -0.01em;
+            min-width: 0;
+        }
+
+        .brand-logo {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            flex-shrink: 0;
+            object-fit: cover;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .topbar-controls {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .lang-switch {
+            display: inline-flex;
+            align-items: center;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .lang-btn {
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            padding: 5px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            line-height: 1.1;
+        }
+
+        .lang-btn:hover {
+            color: var(--text-strong);
+        }
+
+        .lang-btn.active {
+            background: var(--accent);
+            color: #ffffff;
+        }
+
+        .theme-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 32px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text-strong);
+            font-size: 15px;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+        }
+
+        .theme-btn:hover {
+            border-color: var(--border-strong);
+        }
+
+        .theme-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Main Container */
+        .page {
+            max-width: 560px;
+            margin: 0 auto;
+            padding: 18px 14px 48px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        /* Cards */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-card);
+            padding: 22px 18px;
+            box-shadow: var(--shadow);
+            scroll-margin-top: 66px;
+        }
+
+        .card-hero {
+            background: linear-gradient(160deg, var(--surface) 0%, var(--surface-2) 100%);
+            padding: 24px 18px 22px;
+        }
+
+        .card-cta {
+            background: linear-gradient(160deg, var(--accent-soft) 0%, var(--surface) 65%);
+            border-color: var(--accent-border);
+            text-align: center;
+            padding: 26px 18px 24px;
+        }
+
+        /* Typography & Badges */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 700;
+            line-height: 1.25;
+            margin-bottom: 14px;
+        }
+
+        .badge-warm {
+            background: var(--yellow-soft);
+            color: var(--yellow);
+            border: 1px solid var(--yellow-border);
+        }
+
+        .badge-green {
+            background: var(--accent-soft);
+            color: var(--accent);
+            border: 1px solid var(--accent-border);
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--accent);
+            margin: 0 0 8px;
+        }
+
+        h1 {
+            margin: 0 0 12px;
+            font-size: 26px;
+            line-height: 1.2;
+            font-weight: 850;
+            color: var(--text-strong);
+            letter-spacing: -0.02em;
+        }
+
+        h2 {
+            margin: 0 0 14px;
+            font-size: 20px;
+            line-height: 1.26;
+            font-weight: 800;
+            color: var(--text-strong);
+            letter-spacing: -0.015em;
+        }
+
+        .lead {
+            margin: 0 0 20px;
+            font-size: 15.5px;
+            line-height: 1.55;
+            color: var(--muted);
+        }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            min-height: 50px;
+            padding: 13px 18px;
+            border-radius: 14px;
+            font-size: 15.5px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: transform 0.12s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+            text-align: center;
+        }
+
+        .btn:active {
+            transform: scale(0.985);
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(46, 204, 113, 0.25);
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+        }
+
+        .btn-secondary {
+            background: var(--surface-2);
+            color: var(--text-strong);
+            border-color: var(--border-strong);
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--accent-border);
+        }
+
+        .btn-scroll {
+            background: var(--surface-2);
+            color: var(--text-strong);
+            border-color: var(--border-strong);
+        }
+
+        .btn-scroll:hover {
+            border-color: var(--accent-border);
+            background: var(--accent-soft);
+        }
+
+        /* Hero 3 Pills */
+        .hero-pills {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .hero-pill {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            padding: 10px 8px;
+            text-align: center;
+        }
+
+        .hero-pill-title {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 800;
+            color: var(--text-strong);
+            line-height: 1.25;
+            margin-bottom: 3px;
+        }
+
+        .hero-pill-sub {
+            display: block;
+            font-size: 11px;
+            line-height: 1.3;
+            color: var(--muted);
+        }
+
+        /* Callout Box */
+        .callout {
+            border-radius: var(--radius-box);
+            padding: 14px 14px;
+            margin: 0 0 16px;
+            font-size: 14.5px;
+            line-height: 1.52;
+        }
+
+        .callout-story {
+            background: var(--yellow-soft);
+            border: 1px solid var(--yellow-border);
+        }
+
+        .callout-alert {
+            background: var(--red-soft);
+            border: 1px solid var(--red-border);
+        }
+
+        .callout-title {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            margin-bottom: 6px;
+        }
+
+        .callout-story .callout-title {
+            color: var(--yellow);
+        }
+
+        .callout-alert .callout-title {
+            color: var(--red);
+        }
+
+        .callout p {
+            margin: 0;
+            color: var(--text);
+        }
+
+        .callout strong {
+            color: var(--text-strong);
+        }
+
+        /* Feature Bullet Lists */
+        .feature-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+
+        .feature-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            font-size: 14.5px;
+            line-height: 1.5;
+            color: var(--text);
+        }
+
+        .feature-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 800;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        .feature-item strong {
+            color: var(--text-strong);
+        }
+
+        /* Bonus / Perks Grid */
+        .perks-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .perk-box {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-box);
+            padding: 13px 14px;
+            font-size: 14.2px;
+            line-height: 1.5;
+        }
+
+        .perk-emoji {
+            font-size: 19px;
+            line-height: 1.2;
+            flex-shrink: 0;
+            width: 26px;
+            text-align: center;
+        }
+
+        .perk-box strong {
+            color: var(--text-strong);
+        }
+
+        /* Pros & Cons */
+        .pros-cons-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .pc-box {
+            border-radius: var(--radius-box);
+            padding: 15px 14px;
+        }
+
+        .pc-pros {
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+        }
+
+        .pc-cons {
+            background: var(--yellow-soft);
+            border: 1px solid var(--yellow-border);
+        }
+
+        .pc-heading {
+            margin: 0 0 10px;
+            font-size: 14.5px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .pc-pros .pc-heading {
+            color: var(--accent);
+        }
+
+        .pc-cons .pc-heading {
+            color: var(--yellow);
+        }
+
+        .pc-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .pc-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .pc-mark {
+            font-weight: 800;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        .pc-pros .pc-mark {
+            color: var(--accent);
+        }
+
+        .pc-cons .pc-mark {
+            color: var(--yellow);
+        }
+
+        .pc-list strong {
+            color: var(--text-strong);
+        }
+
+        /* FAQ Accordion */
+        .faq-list {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        details.faq-item {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-box);
+            overflow: hidden;
+            transition: border-color 0.16s ease;
+        }
+
+        details.faq-item[open] {
+            border-color: var(--accent-border);
+        }
+
+        details.faq-item summary {
+            list-style: none;
+            cursor: pointer;
+            padding: 14px 15px;
+            font-size: 14.8px;
+            font-weight: 700;
+            color: var(--text-strong);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        details.faq-item summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .faq-chevron {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            color: var(--muted);
+            flex-shrink: 0;
+            transition: transform 0.2s ease, color 0.16s ease, border-color 0.16s ease;
+        }
+
+        details.faq-item[open] .faq-chevron {
+            transform: rotate(180deg);
+            color: var(--accent);
+            border-color: var(--accent-border);
+        }
+
+        .faq-answer {
+            padding: 0 15px 15px;
+            font-size: 14.2px;
+            line-height: 1.55;
+            color: var(--muted);
+            border-top: 1px solid var(--border);
+            padding-top: 12px;
+        }
+
+        /* CTA Block */
+        .cta-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .cta-note {
+            margin: 14px 0 0;
+            font-size: 12.8px;
+            line-height: 1.45;
+            color: var(--muted);
+        }
+
+        .footer-mini {
+            text-align: center;
+            font-size: 12px;
+            color: var(--muted);
+            padding: 6px 8px 0;
+        }
+
+        @media (max-width: 390px) {
+            h1 {
+                font-size: 23px;
+            }
+            h2 {
+                font-size: 18.5px;
+            }
+            .hero-pills {
+                grid-template-columns: 1fr;
+            }
+            .hero-pill {
+                display: flex;
+                align-items: baseline;
+                justify-content: space-between;
+                text-align: left;
+                padding: 10px 12px;
+                gap: 8px;
+            }
+            .hero-pill-title {
+                margin-bottom: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="#top" aria-label="Trade Control">
+                <img class="brand-logo" src="./icon-512.png" alt="Trade Control">
+                <span>Trade Control</span>
+            </a>
+            <div class="topbar-controls">
+                <div class="lang-switch" role="group" aria-label="Language">
+                    <button type="button" class="lang-btn" data-lang-btn="ru">RU</button>
+                    <button type="button" class="lang-btn" data-lang-btn="kz">KZ</button>
+                </div>
+                <button type="button" class="theme-btn" id="welcome-theme-btn" aria-label="Переключить тему" title="Переключить тему">☀️</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="page" id="top">
+        <!-- 1. Hero -->
+        <section class="card card-hero">
+            <div class="badge badge-warm" data-i18n="hero_badge">🔥 Знакомо каждому владельцу магазина</div>
+            <h1 data-i18n="hero_title">Торговля идёт, а где чистые деньги — непонятно?</h1>
+            <p class="lead" data-i18n="hero_subtitle">Хватит гадать в конце месяца, сколько вы реально заработали и что осталось на полках. Trade Control показывает каждую копейку, реальный остаток и заказы Kaspi — прямо в вашем телефоне.</p>
+            <a href="#how-it-works" class="btn btn-scroll" data-i18n="hero_btn">Посмотреть, как это работает ↓</a>
+
+            <div class="hero-pills">
+                <div class="hero-pill">
+                    <span class="hero-pill-title" data-i18n="pill_1_title">Чистая прибыль</span>
+                    <span class="hero-pill-sub" data-i18n="pill_1_sub">после комиссий и закупа</span>
+                </div>
+                <div class="hero-pill">
+                    <span class="hero-pill-title" data-i18n="pill_2_title">Kaspi + Склад</span>
+                    <span class="hero-pill-sub" data-i18n="pill_2_sub">единые остатки</span>
+                </div>
+                <div class="hero-pill">
+                    <span class="hero-pill-title" data-i18n="pill_3_title">Ваша база</span>
+                    <span class="hero-pill-sub" data-i18n="pill_3_sub">на Google Диске</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Все деньги как на ладони -->
+        <section class="card" id="how-it-works">
+            <div class="eyebrow" data-i18n="s2_eyebrow">💰 Все деньги как на ладони</div>
+            <h2 data-i18n="s2_title">Видно не просто «выручку», а сколько осталось в кармане</h2>
+
+            <div class="callout callout-story">
+                <span class="callout-title" data-i18n="s2_callout_title">Пример из жизни</span>
+                <p data-i18n-html="s2_callout_text">За день продали на <strong>300 000 ₸</strong> — кажется, отличный результат. Но после вычета закупа товара, комиссии Kaspi, доставки и возвратов чистыми в кармане остаётся <strong>54 000 ₸</strong>. Trade Control считает эту цифру сам — сразу после каждой продажи.</p>
+            </div>
+
+            <ul class="feature-list">
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s2_p1"><strong>Наличные, переводы, терминал и Kaspi — по полочкам:</strong> в любой момент видно, сколько денег пришло по каждому каналу оплаты.</span>
+                </li>
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s2_p2"><strong>Чистая прибыль за день, неделю или месяц в один клик:</strong> без тетрадок, калькулятора и ручных таблиц.</span>
+                </li>
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s2_p3"><strong>Видно, какой товар кормит магазин:</strong> какие позиции реально приносят деньги, а какие просто пылятся на полках.</span>
+                </li>
+            </ul>
+        </section>
+
+        <!-- 3. Kaspi + Склад в одной связке -->
+        <section class="card">
+            <div class="eyebrow" data-i18n="s3_eyebrow">🔗 Kaspi + Склад в одной связке</div>
+            <h2 data-i18n="s3_title">Больше никаких отмен и падения рейтинга на Kaspi</h2>
+
+            <div class="callout callout-alert">
+                <span class="callout-title" data-i18n="s3_callout_title">Знакомая ситуация?</span>
+                <p data-i18n-html="s3_callout_text">Клиент заказал последнюю штуку на Kaspi, а продавец продал её с витрины за наличку → отмена заказа и падение рейтинга. В Trade Control касса сразу предупредит: <strong>«Стоп, этот товар в резерве Kaspi!»</strong></p>
+            </div>
+
+            <ul class="feature-list">
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s3_p1"><strong>Синхронизация остатков с Kaspi:</strong> общие остатки для зала и маркетплейса — без пересорта и отмен.</span>
+                </li>
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s3_p2"><strong>Электронные накладные (Excel):</strong> загружайте приход товара из файла поставщика с возможностью сразу выгрузить новинки на Kaspi Магазин.</span>
+                </li>
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s3_p3"><strong>Автоучёт комиссии и логистики:</strong> расходы Kaspi автоматически учитываются в чистой прибыли по каждой продаже.</span>
+                </li>
+            </ul>
+        </section>
+
+        <!-- 4. Остатки и продавцы под присмотром -->
+        <section class="card">
+            <div class="eyebrow" data-i18n="s4_eyebrow">👁️ Остатки и продавцы под присмотром</div>
+            <h2 data-i18n="s4_title">Знаете, что на складе и кто что продал — даже из дома</h2>
+
+            <ul class="feature-list">
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s4_p1"><strong>Актуальные остатки после каждого чека:</strong> всегда видно, что продалось и какой товар пора дозаказать.</span>
+                </li>
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s4_p2"><strong>Продавцы работают со своих телефонов по PIN-коду:</strong> видят только свою смену, без закупочных цен и без доступа к вашему Google Диску.</span>
+                </li>
+                <li class="feature-item">
+                    <span class="feature-icon" aria-hidden="true">✓</span>
+                    <span data-i18n-html="s4_p3"><strong>Мгновенное отключение уволенного сотрудника одной кнопкой:</strong> перевыпустите ссылку магазина или отключите PIN — доступ закроется сразу на всех устройствах.</span>
+                </li>
+            </ul>
+        </section>
+
+        <!-- 5. Плюшки от приложения -->
+        <section class="card">
+            <div class="eyebrow" data-i18n="s5_eyebrow">✨ Плюшки от приложения</div>
+            <h2 data-i18n="s5_title">Удобные детали, которые экономят время каждый день</h2>
+
+            <div class="perks-list">
+                <div class="perk-box">
+                    <span class="perk-emoji" aria-hidden="true">🏷️</span>
+                    <div data-i18n-html="s5_p1"><strong>Обновление цен за пару кликов</strong> на всю группу товаров сразу — не нужно править каждую карточку вручную.</div>
+                </div>
+                <div class="perk-box">
+                    <span class="perk-emoji" aria-hidden="true">🧮</span>
+                    <div data-i18n-html="s5_p2"><strong>Точный расчёт чистой прибыли:</strong> система учитывает закупочную цену каждой партии товара.</div>
+                </div>
+                <div class="perk-box">
+                    <span class="perk-emoji" aria-hidden="true">🖼️</span>
+                    <div data-i18n-html="s5_p3"><strong>Фото товара прямо в кассе:</strong> упрощает опознание и выбор нужной позиции, особенно для новых продавцов.</div>
+                </div>
+                <div class="perk-box">
+                    <span class="perk-emoji" aria-hidden="true">🏪</span>
+                    <div data-i18n-html="s5_p4"><strong>Один склад — несколько кабинетов Kaspi:</strong> если на одного владельца оформлено несколько кабинетов в маркете, все заказы и остатки сходятся в одной базе.</div>
+                </div>
+                <div class="perk-box">
+                    <span class="perk-emoji" aria-hidden="true">📡</span>
+                    <div data-i18n-html="s5_p5"><strong>Работает даже без интернета:</strong> офлайн-очередь чеков сохранит продажи и сама отправит их в базу при появлении связи.</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. Честно: плюсы и минусы -->
+        <section class="card">
+            <div class="eyebrow" data-i18n="s6_eyebrow">⚖️ Честно: плюсы и минусы</div>
+            <h2 data-i18n="s6_title">Что вы получите — и о чём лучше знать до запуска</h2>
+
+            <div class="pros-cons-stack">
+                <div class="pc-box pc-pros">
+                    <h3 class="pc-heading" data-i18n="s6_pros_title">✅ Плюсы</h3>
+                    <ul class="pc-list">
+                        <li><span class="pc-mark" aria-hidden="true">+</span><span data-i18n="s6_pro_1">Контроль денег, чистой прибыли, остатков и заказов Kaspi прямо с телефона.</span></li>
+                        <li><span class="pc-mark" aria-hidden="true">+</span><span data-i18n="s6_pro_2">База и автоматические ночные копии хранятся на вашем личном Google Диске.</span></li>
+                        <li><span class="pc-mark" aria-hidden="true">+</span><span data-i18n="s6_pro_3">Электронные накладные (Excel) и быстрая выгрузка новых товаров на Kaspi.</span></li>
+                        <li><span class="pc-mark" aria-hidden="true">+</span><span data-i18n="s6_pro_4">Интерфейс и подробная справка на русском и казахском языках (RU / KZ).</span></li>
+                    </ul>
+                </div>
+
+                <div class="pc-box pc-cons">
+                    <h3 class="pc-heading" data-i18n="s6_cons_title">⚠️ Минусы (честно до запуска)</h3>
+                    <ul class="pc-list">
+                        <li><span class="pc-mark" aria-hidden="true">•</span><span data-i18n-html="s6_con_1"><strong>Нужно один раз заполнить базу:</strong> для запуска придётся внести весь перечень товаров. Если товар уже на Kaspi — список можно загрузить из прайс-листа, но остатки и закупочные цены по каждому товару всё равно придётся внести заново в базу.</span></li>
+                        <li><span class="pc-mark" aria-hidden="true">•</span><span data-i18n-html="s6_con_2"><strong>Для больших приёмок лучше иметь сканер:</strong> начать можно с телефона, но при оприходовании большого объёма товара на складе камера быстро сажает батарею — с обычным сканером штрихкодов удобнее и быстрее.</span></li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- 7. FAQ -->
+        <section class="card" id="faq">
+            <div class="eyebrow" data-i18n="s7_eyebrow">❓ Частые вопросы</div>
+            <h2 data-i18n="s7_title">Ответы на главные вопросы</h2>
+
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>
+                        <span data-i18n="faq_q1">Заменяет ли Webkassa / re:Kassa?</span>
+                        <span class="faq-chevron" aria-hidden="true">▼</span>
+                    </summary>
+                    <div class="faq-answer" data-i18n="faq_a1">Нет, фискальную кассу система не заменяет — она работает рядом. Webkassa / re:Kassa пробивают чеки для налоговой, а Trade Control закрывает реальный контроль денег, чистой прибыли, склада, продавцов и заказов Kaspi.</div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span data-i18n="faq_q2">У меня сотни товаров — забивать вручную?</span>
+                        <span class="faq-chevron" aria-hidden="true">▼</span>
+                    </summary>
+                    <div class="faq-answer" data-i18n="faq_a2">Если товары уже есть на Kaspi — сам список можно загрузить из прайс-листа Kaspi, но остатки и закупочные цены по каждому товару нужно внести заново в базу. А все новые поступления загружаются электронными накладными (Excel), и их можно сразу выгрузить на Kaspi.</div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span data-i18n="faq_q3">Нужно ли сразу покупать сканер штрихкодов?</span>
+                        <span class="faq-chevron" aria-hidden="true">▼</span>
+                    </summary>
+                    <div class="faq-answer" data-i18n="faq_a3">Для старта достаточно обычного смартфона — сканировать можно камерой прямо в приложении. Но для больших приёмок на складе рекомендуем обычный сканер штрихкодов, чтобы работать быстрее и не сажать батарею телефона.</div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span data-i18n="faq_q4">Сложно ли научить продавцов?</span>
+                        <span class="faq-chevron" aria-hidden="true">▼</span>
+                    </summary>
+                    <div class="faq-answer" data-i18n="faq_a4">Нет. Продавец переходит по ссылке магазина, выводит иконку на экран своего телефона и входит по личному 4-значному PIN-коду. Всё устроено просто — сотрудники разбираются за 5 минут.</div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span data-i18n="faq_q5">Что будет после 14 дней бесплатного теста?</span>
+                        <span class="faq-chevron" aria-hidden="true">▼</span>
+                    </summary>
+                    <div class="faq-answer" data-i18n="faq_a5">Привязывать карту не нужно, никаких скрытых списаний нет. Через 14 дней вы сможете выбрать месячную или годовую подписку, либо не продлевать — вся ваша база всё равно останется на вашем Google Диске.</div>
+                </details>
+
+                <details class="faq-item">
+                    <summary>
+                        <span data-i18n="faq_q6">Безопасно ли подключать свой Google-аккаунт?</span>
+                        <span class="faq-chevron" aria-hidden="true">▼</span>
+                    </summary>
+                    <div class="faq-answer" data-i18n="faq_a6">Да. Ваша база и резервные копии хранятся только на вашем личном Google Диске — только вы являетесь её владельцем. У продавцов нет доступа ни к вашему Google-аккаунту, ни к Диску, ни к закупочным ценам.</div>
+                </details>
+            </div>
+        </section>
+
+        <!-- 8. Final CTA -->
+        <section class="card card-cta" id="start">
+            <div class="badge badge-green" data-i18n="cta_badge">🎁 14 дней бесплатно</div>
+            <h2 data-i18n="cta_title">Наведите порядок в деньгах и товаре уже сегодня</h2>
+
+            <div class="cta-actions">
+                <a href="https://tc-hub.cc/" class="btn btn-primary" data-i18n="cta_install">Установить Trade Control</a>
+                <a href="./help/index.html" id="welcome-help-link" class="btn btn-secondary" data-i18n="cta_help">Открыть полную справку по системе</a>
+            </div>
+
+            <p class="cta-note" data-i18n="cta_note">14 дней бесплатно · Карта не нужна · Поможем с запуском в WhatsApp / Telegram</p>
+        </section>
+
+        <footer class="footer-mini">Trade Control</footer>
+    </main>
+
+    <script>
+        (function () {
+            var DICT = {
+                ru: {
+                    page_title: 'Trade Control — Учёт продаж, чистой прибыли, склада и Kaspi',
+                    theme_to_light: 'Переключить на светлую тему',
+                    theme_to_dark: 'Переключить на тёмную тему',
+                    hero_badge: '🔥 Знакомо каждому владельцу магазина',
+                    hero_title: 'Торговля идёт, а где чистые деньги — непонятно?',
+                    hero_subtitle: 'Хватит гадать в конце месяца, сколько вы реально заработали и что осталось на полках. Trade Control показывает каждую копейку, реальный остаток и заказы Kaspi — прямо в вашем телефоне.',
+                    hero_btn: 'Посмотреть, как это работает ↓',
+                    pill_1_title: 'Чистая прибыль',
+                    pill_1_sub: 'после комиссий и закупа',
+                    pill_2_title: 'Kaspi + Склад',
+                    pill_2_sub: 'единые остатки',
+                    pill_3_title: 'Ваша база',
+                    pill_3_sub: 'на Google Диске',
+
+                    s2_eyebrow: '💰 Все деньги как на ладони',
+                    s2_title: 'Видно не просто «выручку», а сколько осталось в кармане',
+                    s2_callout_title: 'Пример из жизни',
+                    s2_callout_text: 'За день продали на <strong>300 000 ₸</strong> — кажется, отличный результат. Но после вычета закупа товара, комиссии Kaspi, доставки и возвратов чистыми в кармане остаётся <strong>54 000 ₸</strong>. Trade Control считает эту цифру сам — сразу после каждой продажи.',
+                    s2_p1: '<strong>Наличные, переводы, терминал и Kaspi — по полочкам:</strong> в любой момент видно, сколько денег пришло по каждому каналу оплаты.',
+                    s2_p2: '<strong>Чистая прибыль за день, неделю или месяц в один клик:</strong> без тетрадок, калькулятора и ручных таблиц.',
+                    s2_p3: '<strong>Видно, какой товар кормит магазин:</strong> какие позиции реально приносят деньги, а какие просто пылятся на полках.',
+
+                    s3_eyebrow: '🔗 Kaspi + Склад в одной связке',
+                    s3_title: 'Больше никаких отмен и падения рейтинга на Kaspi',
+                    s3_callout_title: 'Знакомая ситуация?',
+                    s3_callout_text: 'Клиент заказал последнюю штуку на Kaspi, а продавец продал её с витрины за наличку → отмена заказа и падение рейтинга. В Trade Control касса сразу предупредит: <strong>«Стоп, этот товар в резерве Kaspi!»</strong>',
+                    s3_p1: '<strong>Синхронизация остатков с Kaspi:</strong> общие остатки для зала и маркетплейса — без пересорта и отмен.',
+                    s3_p2: '<strong>Электронные накладные (Excel):</strong> загружайте приход товара из файла поставщика с возможностью сразу выгрузить новинки на Kaspi Магазин.',
+                    s3_p3: '<strong>Автоучёт комиссии и логистики:</strong> расходы Kaspi автоматически учитываются в чистой прибыли по каждой продаже.',
+
+                    s4_eyebrow: '👁️ Остатки и продавцы под присмотром',
+                    s4_title: 'Знаете, что на складе и кто что продал — даже из дома',
+                    s4_p1: '<strong>Актуальные остатки после каждого чека:</strong> всегда видно, что продалось и какой товар пора дозаказать.',
+                    s4_p2: '<strong>Продавцы работают со своих телефонов по PIN-коду:</strong> видят только свою смену, без закупочных цен и без доступа к вашему Google Диску.',
+                    s4_p3: '<strong>Мгновенное отключение уволенного сотрудника одной кнопкой:</strong> перевыпустите ссылку магазина или отключите PIN — доступ закроется сразу на всех устройствах.',
+
+                    s5_eyebrow: '✨ Плюшки от приложения',
+                    s5_title: 'Удобные детали, которые экономят время каждый день',
+                    s5_p1: '<strong>Обновление цен за пару кликов</strong> на всю группу товаров сразу — не нужно править каждую карточку вручную.',
+                    s5_p2: '<strong>Точный расчёт чистой прибыли:</strong> система учитывает закупочную цену каждой партии товара.',
+                    s5_p3: '<strong>Фото товара прямо в кассе:</strong> упрощает опознание и выбор нужной позиции, особенно для новых продавцов.',
+                    s5_p4: '<strong>Один склад — несколько кабинетов Kaspi:</strong> если на одного владельца оформлено несколько кабинетов в маркете, все заказы и остатки сходятся в одной базе.',
+                    s5_p5: '<strong>Работает даже без интернета:</strong> офлайн-очередь чеков сохранит продажи и сама отправит их в базу при появлении связи.',
+
+                    s6_eyebrow: '⚖️ Честно: плюсы и минусы',
+                    s6_title: 'Что вы получите — и о чём лучше знать до запуска',
+                    s6_pros_title: '✅ Плюсы',
+                    s6_pro_1: 'Контроль денег, чистой прибыли, остатков и заказов Kaspi прямо с телефона.',
+                    s6_pro_2: 'База и автоматические ночные копии хранятся на вашем личном Google Диске.',
+                    s6_pro_3: 'Электронные накладные (Excel) и быстрая выгрузка новых товаров на Kaspi.',
+                    s6_pro_4: 'Интерфейс и подробная справка на русском и казахском языках (RU / KZ).',
+                    s6_cons_title: '⚠️ Минусы (честно до запуска)',
+                    s6_con_1: '<strong>Нужно один раз заполнить базу:</strong> для запуска придётся внести весь перечень товаров. Если товар уже на Kaspi — список можно загрузить из прайс-листа, но остатки и закупочные цены по каждому товару всё равно придётся внести заново в базу.',
+                    s6_con_2: '<strong>Для больших приёмок лучше иметь сканер:</strong> начать можно с телефона, но при оприходовании большого объёма товара на складе камера быстро сажает батарею — с обычным сканером штрихкодов удобнее и быстрее.',
+
+                    s7_eyebrow: '❓ Частые вопросы',
+                    s7_title: 'Ответы на главные вопросы',
+                    faq_q1: 'Заменяет ли Webkassa / re:Kassa?',
+                    faq_a1: 'Нет, фискальную кассу система не заменяет — она работает рядом. Webkassa / re:Kassa пробивают чеки для налоговой, а Trade Control закрывает реальный контроль денег, чистой прибыли, склада, продавцов и заказов Kaspi.',
+                    faq_q2: 'У меня сотни товаров — забивать вручную?',
+                    faq_a2: 'Если товары уже есть на Kaspi — сам список можно загрузить из прайс-листа Kaspi, но остатки и закупочные цены по каждому товару нужно внести заново в базу. А все новые поступления загружаются электронными накладными (Excel), и их можно сразу выгрузить на Kaspi.',
+                    faq_q3: 'Нужно ли сразу покупать сканер штрихкодов?',
+                    faq_a3: 'Для старта достаточно обычного смартфона — сканировать можно камерой прямо в приложении. Но для больших приёмок на складе рекомендуем обычный сканер штрихкодов, чтобы работать быстрее и не сажать батарею телефона.',
+                    faq_q4: 'Сложно ли научить продавцов?',
+                    faq_a4: 'Нет. Продавец переходит по ссылке магазина, выводит иконку на экран своего телефона и входит по личному 4-значному PIN-коду. Всё устроено просто — сотрудники разбираются за 5 минут.',
+                    faq_q5: 'Что будет после 14 дней бесплатного теста?',
+                    faq_a5: 'Привязывать карту не нужно, никаких скрытых списаний нет. Через 14 дней вы сможете выбрать месячную или годовую подписку, либо не продлевать — вся ваша база всё равно останется на вашем Google Диске.',
+                    faq_q6: 'Безопасно ли подключать свой Google-аккаунт?',
+                    faq_a6: 'Да. Ваша база и резервные копии хранятся только на вашем личном Google Диске — только вы являетесь её владельцем. У продавцов нет доступа ни к вашему Google-аккаунту, ни к Диску, ни к закупочным ценам.',
+
+                    cta_badge: '🎁 14 дней бесплатно',
+                    cta_title: 'Наведите порядок в деньгах и товаре уже сегодня',
+                    cta_install: 'Установить Trade Control',
+                    cta_help: 'Открыть полную справку по системе',
+                    cta_note: '14 дней бесплатно · Карта не нужна · Поможем с запуском в WhatsApp / Telegram'
+                },
+                kz: {
+                    page_title: 'Trade Control — Сатылым, таза пайда, қойма және Kaspi есебі',
+                    theme_to_light: 'Жарық тақырыпқа ауысу',
+                    theme_to_dark: 'Қараңғы тақырыпқа ауысу',
+                    hero_badge: '🔥 Әр дүкен иесіне таныс жағдай',
+                    hero_title: 'Сауда жүріп жатыр, ал таза ақша қайда екені түсініксіз бе?',
+                    hero_subtitle: 'Ай соңында нақты қанша тапқаныңызды және сөреде не қалғанын болжауды доғарыңыз. Trade Control әр тиынды, нақты қалдықты және Kaspi тапсырыстарын тікелей телефоныңызда көрсетеді.',
+                    hero_btn: 'Қалай жұмыс істейтінін көру ↓',
+                    pill_1_title: 'Таза пайда',
+                    pill_1_sub: 'комиссия мен сатып алудан кейін',
+                    pill_2_title: 'Kaspi + Қойма',
+                    pill_2_sub: 'бірыңғай қалдықтар',
+                    pill_3_title: 'Сіздің базаңыз',
+                    pill_3_sub: 'Google Drive-та',
+
+                    s2_eyebrow: '💰 Барлық ақша алақандағыдай көрінеді',
+                    s2_title: 'Тек «түсім» емес, қалтада нақты қанша қалғаны көрінеді',
+                    s2_callout_title: 'Өмірден мысал',
+                    s2_callout_text: 'Бір күнде <strong>300 000 ₸</strong> сауда жасадыңыз — тамаша нәтиже сияқты. Бірақ тауардың сатып алу құнын, Kaspi комиссиясын, жеткізу мен қайтарымдарды шегергенде қалтада таза <strong>54 000 ₸</strong> қалады. Trade Control бұл санды әр сатылымнан кейін өзі есептейді.',
+                    s2_p1: '<strong>Қолма-қол, аударым, терминал және Kaspi — бәрі бөлек-бөлек:</strong> қай төлем арнасымен қанша ақша түскені әрдайым көрінеді.',
+                    s2_p2: '<strong>Күн, апта немесе ай бойынша таза пайда бір басумен:</strong> дәптерсіз, калькуляторсыз және қолмен кесте толтырмай-ақ.',
+                    s2_p3: '<strong>Дүкенді қай тауар асырап отырғаны көрінеді:</strong> қай позициялар нақты пайда әкеледі, ал қайсысы сөреде ақшаны байлап тұр.',
+
+                    s3_eyebrow: '🔗 Kaspi + Қойма бір жүйеде',
+                    s3_title: 'Kaspi-дегі бас тартулар мен рейтингтің түсуін ұмытыңыз',
+                    s3_callout_title: 'Таныс жағдай ма?',
+                    s3_callout_text: 'Клиент соңғы дананы Kaspi-ден тапсырыс берді, ал сатушы оны сөреден қолма-қол сатып жіберді → тапсырыстан бас тарту және рейтингтің түсуі. Trade Control кассасы бірден ескертеді: <strong>«Тоқтаңыз, бұл тауар Kaspi резервінде!»</strong>',
+                    s3_p1: '<strong>Қалдықтарды Kaspi-мен синхрондау:</strong> дүкен залы мен маркетплейске ортақ қалдық — шатасу мен бас тартусыз.',
+                    s3_p2: '<strong>Электронды жүкқұжаттар (Excel):</strong> жеткізуші файлынан тауар кірісін жүктеп, жаңа тауарларды бірден Kaspi Дүкенге шығару мүмкіндігі.',
+                    s3_p3: '<strong>Комиссия мен логистиканы автоесепке алу:</strong> Kaspi шығындары әр сатылымның таза пайдасында автоматты түрде ескеріледі.',
+
+                    s4_eyebrow: '👁️ Қалдықтар мен сатушылар бақылауда',
+                    s4_title: 'Қоймада не бар және кім не сатқанын үйден шықпай-ақ білесіз',
+                    s4_p1: '<strong>Әр чектен кейін нақты қалдықтар:</strong> не сатылғаны және қай тауарға тапсырыс беру керегі әрдайым көрініп тұрады.',
+                    s4_p2: '<strong>Сатушылар өз телефонынан PIN-кодпен жұмыс істейді:</strong> тек өз ауысымын көреді — сатып алу бағаларына және сіздің Google Drive-ыңызға қолжетімділік жоқ.',
+                    s4_p3: '<strong>Жұмыстан шыққан қызметкерді бір батырмамен лезде өшіру:</strong> дүкен сілтемесін қайта шығарыңыз немесе PIN-кодын өшіріңіз — кіру барлық құрылғыда бірден жабылады.',
+
+                    s5_eyebrow: '✨ Қосымшаның артықшылықтары',
+                    s5_title: 'Күн сайын уақытыңызды үнемдейтін ыңғайлы мүмкіндіктер',
+                    s5_p1: '<strong>Бағаны бірнеше басумен жаңарту:</strong> әр карточканы қолмен түзетпей-ақ, бүкіл тауар тобына бағаны бірден өзгертіңіз.',
+                    s5_p2: '<strong>Таза пайданы дәл есептеу:</strong> жүйе тауардың әр партиясының сатып алу бағасын бөлек ескереді.',
+                    s5_p3: '<strong>Тауар фотосы тікелей кассада:</strong> әсіресе жаңа сатушылар үшін қажет позицияны тану мен таңдауды жеңілдетеді.',
+                    s5_p4: '<strong>Бір қойма — бірнеше Kaspi кабинеті:</strong> бір иеге маркетте бірнеше кабинет рәсімделсе, барлық тапсырыстар мен қалдықтар бір базада бірігеді.',
+                    s5_p5: '<strong>Интернетсіз де жұмыс істейді:</strong> офлайн чек кезегі сатылымдарды сақтап, байланыс қосылғанда базаға өзі жібереді.',
+
+                    s6_eyebrow: '⚖️ Ашығын айтқанда: артықшылықтары мен минустары',
+                    s6_title: 'Не аласыз — және іске қоспас бұрын нені білген дұрыс',
+                    s6_pros_title: '✅ Артықшылықтары',
+                    s6_pro_1: 'Ақшаны, таза пайданы, қалдықтарды және Kaspi тапсырыстарын тікелей телефоннан бақылау.',
+                    s6_pro_2: 'База және автоматты түнгі көшірмелер сіздің жеке Google Drive-ыңызда сақталады.',
+                    s6_pro_3: 'Электронды жүкқұжаттар (Excel) және жаңа тауарларды Kaspi-ге жылдам шығару.',
+                    s6_pro_4: 'Қазақ және орыс тілдеріндегі толық интерфейс пен анықтамалық (KZ / RU).',
+                    s6_cons_title: '⚠️ Минустары (іске қоспас бұрын ашық айтамыз)',
+                    s6_con_1: '<strong>Базаны бір рет толтыру керек:</strong> бастау үшін барлық тауар тізімін енгізу қажет. Егер тауар Kaspi-де бар болса — тізімді прайс-листтен жүктеуге болады, бірақ әр тауардың қалдығы мен сатып алу бағасын базаға бәрібір қайта енгізуге тура келеді.',
+                    s6_con_2: '<strong>Үлкен қабылдаулар үшін сканер болғаны дұрыс:</strong> телефонмен бастауға болады, бірақ қоймада көп тауарды кірістегенде камера батареяны тез отырғызады — кәдімгі штрих-код сканерімен әлдеқайда ыңғайлы әрі жылдам.',
+
+                    s7_eyebrow: '❓ Жиі қойылатын сұрақтар',
+                    s7_title: 'Негізгі сұрақтарға жауаптар',
+                    faq_q1: 'Webkassa / re:Kassa-ны алмастыра ма?',
+                    faq_a1: 'Жоқ, фискалдық кассаны алмастырмайды — онымен қатар жұмыс істейді. Webkassa / re:Kassa салыққа чек береді, ал Trade Control ақшаны, таза пайданы, қойманы, сатушыларды және Kaspi тапсырыстарын нақты бақылауды жабады.',
+                    faq_q2: 'Менде жүздеген тауар бар — бәрін қолмен енгіземін бе?',
+                    faq_a2: 'Егер тауарлар Kaspi-де бар болса — тізімнің өзін Kaspi прайс-листінен жүктеуге болады, бірақ әр тауардың қалдығы мен сатып алу бағасын базаға қайта енгізу қажет. Ал жаңа кірістердің бәрі электронды жүкқұжатпен (Excel) жүктеледі және оларды бірден Kaspi-ге шығаруға болады.',
+                    faq_q3: 'Штрих-код сканерін бірден сатып алу керек пе?',
+                    faq_a3: 'Бастау үшін кәдімгі смартфон жеткілікті — тікелей қосымшаның ішінде камерамен сканерлеуге болады. Бірақ қоймадағы үлкен қабылдаулар үшін жылдам жұмыс істеу және телефон батареясын отырғызбау мақсатында кәдімгі сканер алуды ұсынамыз.',
+                    faq_q4: 'Сатушыларды үйрету қиын ба?',
+                    faq_a4: 'Жоқ. Сатушы дүкен сілтемесімен өтеді, телефонының экранына белгішені шығарады және жеке 4 таңбалы PIN-кодпен кіреді. Бәрі қарапайым жасалған — қызметкерлер 5 минутта меңгеріп алады.',
+                    faq_q5: '14 күндік тегін сынақтан кейін не болады?',
+                    faq_a5: 'Карта тіркеудің қажеті жоқ, жасырын ақша шешу мүлде жоқ. 14 күннен кейін айлық не жылдық жазылымды таңдауға немесе жалғастырмауға болады — бүкіл базаңыз кез келген жағдайда өз Google Drive-ыңызда қалады.',
+                    faq_q6: 'Жеке Google аккаунтымды қосу қауіпсіз бе?',
+                    faq_a6: 'Иә. База мен сақтық көшірмелер тек сіздің жеке Google Drive-ыңызда сақталады — оның жалғыз иесі сізсіз. Сатушыларда сіздің Google аккаунтыңызға, Drive-қа және сатып алу бағаларына ешқандай қолжетімділік болмайды.',
+
+                    cta_badge: '🎁 14 күн тегін',
+                    cta_title: 'Ақша мен тауарыңызда бүгіннен бастап тәртіп орнатыңыз',
+                    cta_install: 'Trade Control орнату',
+                    cta_help: 'Жүйенің толық анықтамалығын ашу',
+                    cta_note: '14 күн тегін · Карта қажет емес · Іске қосуға WhatsApp / Telegram арқылы көмектесеміз'
+                }
+            };
+
+            function getInitialLang() {
+                try {
+                    var q = new URLSearchParams(window.location.search || '').get('lang');
+                    if (q === 'kz' || q === 'ru') return q;
+                    var saved = localStorage.getItem('pos_lang');
+                    if (saved === 'kz' || saved === 'ru') return saved;
+                } catch (e) {}
+                return 'ru';
+            }
+
+            function getInitialTheme() {
+                var attr = document.documentElement.getAttribute('data-theme');
+                if (attr === 'light' || attr === 'dark') return attr;
+                return 'dark';
+            }
+
+            var currentLang = getInitialLang();
+            var currentTheme = getInitialTheme();
+
+            function updateHelpLink() {
+                var link = document.getElementById('welcome-help-link');
+                if (!link) return;
+                link.setAttribute('href', './help/index.html?lang=' + currentLang + '&theme=' + currentTheme);
+            }
+
+            function updateThemeUI() {
+                var root = document.documentElement;
+                root.setAttribute('data-theme', currentTheme);
+                root.classList.toggle('light-theme', currentTheme === 'light');
+
+                var tcMeta = document.getElementById('welcome-theme-color');
+                if (tcMeta) tcMeta.setAttribute('content', currentTheme === 'light' ? '#f2f2f7' : '#121212');
+
+                var btn = document.getElementById('welcome-theme-btn');
+                if (btn) {
+                    var pack = DICT[currentLang] || DICT.ru;
+                    var label = currentTheme === 'light' ? pack.theme_to_dark : pack.theme_to_light;
+                    btn.textContent = currentTheme === 'light' ? '🌙' : '☀️';
+                    btn.setAttribute('aria-label', label);
+                    btn.setAttribute('title', label);
+                }
+
+                updateHelpLink();
+            }
+
+            function applyLang(lang, persist) {
+                currentLang = (lang === 'kz') ? 'kz' : 'ru';
+                var pack = DICT[currentLang] || DICT.ru;
+
+                document.documentElement.setAttribute('lang', currentLang);
+                document.title = pack.page_title;
+
+                document.querySelectorAll('[data-i18n]').forEach(function (el) {
+                    var key = el.getAttribute('data-i18n');
+                    if (pack[key] !== undefined) el.textContent = pack[key];
+                });
+
+                document.querySelectorAll('[data-i18n-html]').forEach(function (el) {
+                    var key = el.getAttribute('data-i18n-html');
+                    if (pack[key] !== undefined) el.innerHTML = pack[key];
+                });
+
+                document.querySelectorAll('[data-lang-btn]').forEach(function (btn) {
+                    var isActive = btn.getAttribute('data-lang-btn') === currentLang;
+                    btn.classList.toggle('active', isActive);
+                    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                });
+
+                if (persist) {
+                    try { localStorage.setItem('pos_lang', currentLang); } catch (e) {}
+                }
+
+                updateThemeUI();
+            }
+
+            function setTheme(theme, persist) {
+                currentTheme = (theme === 'light') ? 'light' : 'dark';
+                if (persist) {
+                    try { localStorage.setItem('tc_help_theme', currentTheme); } catch (e) {}
+                }
+                updateThemeUI();
+            }
+
+            document.querySelectorAll('[data-lang-btn]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    applyLang(btn.getAttribute('data-lang-btn'), true);
+                });
+            });
+
+            var themeBtn = document.getElementById('welcome-theme-btn');
+            if (themeBtn) {
+                themeBtn.addEventListener('click', function () {
+                    setTheme(currentTheme === 'light' ? 'dark' : 'light', true);
+                });
+            }
+
+            window.addEventListener('storage', function (ev) {
+                if (ev.key === 'tc_help_theme' && (ev.newValue === 'light' || ev.newValue === 'dark')) {
+                    setTheme(ev.newValue, false);
+                }
+                if (ev.key === 'pos_lang' && (ev.newValue === 'ru' || ev.newValue === 'kz')) {
+                    applyLang(ev.newValue, false);
+                }
+            });
+
+            applyLang(currentLang, false);
+        })();
+    </script>
+</body>
+</html>

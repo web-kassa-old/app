@@ -144,7 +144,7 @@ const translations = {
     setup_account: "Аккаунт:",
     setup_store_name: "Название магазина",
     setup_plan: "Тип лицензии",
-    setup_plan_trial: "Тест (7 дней)",
+    setup_plan_trial: "Тест (14 дней)",
     setup_plan_pro: "Полная версия",
     setup_btn_start: "РАЗВЕРНУТЬ БАЗУ ДАННЫХ",
     setup_footer:
@@ -1006,7 +1006,7 @@ const translations = {
     setup_account: "Аккаунт:",
     setup_store_name: "Дүкен атауы",
     setup_plan: "Лицензия түрі",
-    setup_plan_trial: "Сынақ (7 күн)",
+    setup_plan_trial: "Сынақ (14 күн)",
     setup_plan_pro: "Толық нұсқа",
     setup_btn_start: "ДЕРЕКҚОРДЫ ОРНАТУ",
     setup_footer:

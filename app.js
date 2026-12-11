@@ -6941,7 +6941,7 @@ function showInstallerForm(email) {
                 </label>
                 <select id="setup-plan-type" 
                     style="width: 100%; padding: 12px 15px; background-color: var(--bg-card); border: 1px solid var(--border-main); color: var(--text-main); border-radius: 6px; font-size: 16px; outline: none; cursor: pointer;">
-                    <option value="trial" data-i18n="setup_plan_trial">Тест (7 дней)</option>
+                    <option value="trial" data-i18n="setup_plan_trial">Тест (14 дней)</option>
                     <option value="pro" data-i18n="setup_plan_pro">Полная версия</option>
                 </select>
             </div>
