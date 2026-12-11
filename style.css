@@ -6489,3 +6489,193 @@ html.is-joining #join-screen {
     line-height: 1.45;
     color: var(--text-muted);
 }
+
+/* === КОМПАКТНЫЙ ЭКРАН УСТАНОВКИ PWA ДЛЯ iOS === */
+.staff-install-card--ios {
+    padding: 14px;
+    gap: 10px;
+}
+
+.staff-install-card--ios .staff-install-title {
+    font-size: 18px;
+    line-height: 1.22;
+}
+
+.staff-install-card--ios .staff-install-body {
+    gap: 10px;
+}
+
+.staff-install-ios-scheme {
+    background: var(--bg-card);
+    border: 1px solid var(--border-main);
+    border-radius: 10px;
+    padding: 4px 10px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.staff-install-ios-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border-main);
+}
+
+.staff-install-ios-row:last-child {
+    border-bottom: none;
+}
+
+.staff-install-ios-icon {
+    flex-shrink: 0;
+    width: 44px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-light);
+    color: var(--accent-blue);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
+
+.staff-install-ios-icon--done {
+    background: var(--bg-success-dim);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.staff-install-ios-icon svg {
+    display: block;
+    flex-shrink: 0;
+}
+
+.staff-install-ios-step-text {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 400;
+    line-height: 1.35;
+    color: var(--text-main);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.staff-install-ios-step-text strong {
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.staff-install-ios-browser-hint {
+    background: var(--bg-body);
+    border: 1px dashed var(--border-focus);
+    border-radius: 10px;
+    padding: 9px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.staff-install-ios-browser-text {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.35;
+    color: var(--text-muted);
+    flex: 1 1 165px;
+    min-width: 0;
+}
+
+.staff-install-copy-btn {
+    flex-shrink: 0;
+    padding: 7px 11px;
+    border-radius: 7px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-focus);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.staff-install-copy-btn:active {
+    opacity: 0.85;
+}
+
+.staff-install-copy-btn.is-copied {
+    background: var(--bg-success-dim);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.staff-install-ios-open-btn {
+    padding: 13px 14px;
+    font-size: 15px;
+    line-height: 1.25;
+}
+
+.staff-install-spoiler {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    overflow: hidden;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.staff-install-spoiler-summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.staff-install-spoiler-summary::-webkit-details-marker {
+    display: none;
+}
+
+.staff-install-spoiler[open] > .staff-install-spoiler-summary {
+    color: var(--text-main);
+    border-bottom: 1px solid var(--border-main);
+}
+
+.staff-install-spoiler-chevron {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    transition: transform 0.2s ease;
+}
+
+.staff-install-spoiler[open] > .staff-install-spoiler-summary .staff-install-spoiler-chevron {
+    transform: rotate(180deg);
+}
+
+.staff-install-spoiler-body {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-sizing: border-box;
+}

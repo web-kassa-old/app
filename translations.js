@@ -859,6 +859,17 @@ const translations = {
       "Закройте это окно и откройте Trade Control с главного экрана устройства.",
     staff_inst_done_wait:
       "Иконка появится на главном экране в течение 5–10 секунд.",
+    staff_inst_ios_open_browser_btn: "Открыть кассу сейчас (в браузере)",
+    staff_inst_ios_quick_step1:
+      "Нажмите <strong>••• → Поделиться</strong> (или сразу значок <strong>Поделиться</strong> внизу экрана)",
+    staff_inst_ios_quick_step2: "Выберите <strong>На экран «Домой»</strong>",
+    staff_inst_ios_quick_step3:
+      "Нажмите <strong>Добавить</strong> — иконка появится на рабочем столе",
+    staff_inst_ios_safari_hint:
+      "Открылось не в Safari? Скопируйте ссылку и откройте в Safari",
+    staff_inst_ios_copy_btn: "Скопировать ссылку",
+    staff_inst_ios_copied_btn: "Скопировано ✓",
+    staff_inst_ios_spoiler_title: "Показать пошаговые скриншоты",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1721,5 +1732,17 @@ const translations = {
       "Бұл терезені жауып, құрылғының басты экранынан Trade Control белгішесін ашыңыз.",
     staff_inst_done_wait:
       "Белгіше басты экранда 5–10 секунд ішінде пайда болады.",
+    staff_inst_ios_open_browser_btn: "Кассаны қазір ашу (браузерде)",
+    staff_inst_ios_quick_step1:
+      "<strong>••• → Бөлісу</strong> батырмасын басыңыз (немесе төмендегі <strong>Бөлісу</strong> белгішесін)",
+    staff_inst_ios_quick_step2:
+      "<strong>«Басты экранға» қосу</strong> тармағын таңдаңыз",
+    staff_inst_ios_quick_step3:
+      "<strong>Қосу</strong> батырмасын басыңыз — белгіше басты экранда пайда болады",
+    staff_inst_ios_safari_hint:
+      "Safari-де ашылмады ма? Сілтемені көшіріп, Safari-де ашыңыз",
+    staff_inst_ios_copy_btn: "Сілтемені көшіру",
+    staff_inst_ios_copied_btn: "Көшірілді ✓",
+    staff_inst_ios_spoiler_title: "Қадамдық скриншоттарды көрсету",
   },
 };

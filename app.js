@@ -4900,11 +4900,172 @@ if ("serviceWorker" in navigator) {
   document.getElementById("app-version").innerText = "v: 5.5.1";
 }
 
+const IOS_INSTALL_DISMISSED_KEY = "tc_ios_install_dismissed";
+window._staffInstallCopyResetTimer = null;
+
 window._staffInstallState = {
   active: false,
   scenario: "none",
   storeName: "",
 };
+
+function isIosInstallDismissedInSession() {
+  try {
+    return sessionStorage.getItem(IOS_INSTALL_DISMISSED_KEY) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function dismissIosInstallScreen() {
+  try {
+    sessionStorage.setItem(IOS_INSTALL_DISMISSED_KEY, "1");
+  } catch (e) {}
+
+  if (window._staffInstallCopyResetTimer) {
+    clearTimeout(window._staffInstallCopyResetTimer);
+    window._staffInstallCopyResetTimer = null;
+  }
+  if (window._staffInstallState) {
+    window._staffInstallState.active = false;
+  }
+  if (document.documentElement) {
+    document.documentElement.classList.remove("is-joining");
+  }
+
+  const joinScreen = document.getElementById("join-screen");
+  const googleScreen = document.getElementById("google-screen");
+  const pinScreen = document.getElementById("pin-screen");
+  const installScreen = document.getElementById("staff-install-screen");
+  if (installScreen) installScreen.style.display = "none";
+  if (joinScreen) joinScreen.style.display = "none";
+  if (googleScreen) googleScreen.style.display = "none";
+  if (pinScreen) pinScreen.style.display = "flex";
+
+  checkBlockTimer();
+  displayAppVersion();
+}
+
+async function copyCurrentUrlOnInstallScreen(btnEl) {
+  const url = window.location.href;
+  let copied = false;
+  try {
+    if (
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === "function"
+    ) {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    }
+  } catch (e) {}
+
+  if (!copied) {
+    try {
+      const tmpArea = document.createElement("textarea");
+      tmpArea.value = url;
+      tmpArea.setAttribute("readonly", "");
+      tmpArea.style.position = "fixed";
+      tmpArea.style.top = "-9999px";
+      tmpArea.style.left = "-9999px";
+      document.body.appendChild(tmpArea);
+      tmpArea.focus();
+      tmpArea.select();
+      tmpArea.setSelectionRange(0, tmpArea.value.length);
+      copied = document.execCommand("copy");
+      document.body.removeChild(tmpArea);
+    } catch (e) {}
+  }
+
+  const dict = getStaffInstallDict();
+  if (!copied) {
+    try {
+      window.prompt(dict.staff_inst_ios_copy_btn || "Скопировать ссылку", url);
+    } catch (e) {}
+    return;
+  }
+
+  if (btnEl) {
+    btnEl.textContent = dict.staff_inst_ios_copied_btn || "Скопировано ✓";
+    btnEl.classList.add("is-copied");
+    if (window._staffInstallCopyResetTimer) {
+      clearTimeout(window._staffInstallCopyResetTimer);
+    }
+    window._staffInstallCopyResetTimer = setTimeout(() => {
+      window._staffInstallCopyResetTimer = null;
+      if (!btnEl.isConnected) return;
+      const latestDict = getStaffInstallDict();
+      btnEl.textContent =
+        latestDict.staff_inst_ios_copy_btn || "Скопировать ссылку";
+      btnEl.classList.remove("is-copied");
+    }, 2500);
+  }
+}
+
+function createIosQuickStepsCard(dict) {
+  const card = document.createElement("div");
+  card.className = "staff-install-ios-scheme";
+
+  const steps = [
+    {
+      iconHtml:
+        '<svg viewBox="0 0 40 24" width="36" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<circle cx="4" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
+        '<circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
+        '<circle cx="14" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
+        '<path d="M18 12h4m-1.8-2 2 2-2 2" stroke-width="1.5" />' +
+        '<path d="M27.5 10.5H26a1.5 1.5 0 0 0-1.5 1.5v6.5A1.5 1.5 0 0 0 26 20h10a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-1.5" />' +
+        '<path d="M31 14.5V4.5m0 0-3 3m3-3 3 3" />' +
+        "</svg>",
+      textHtml:
+        dict.staff_inst_ios_quick_step1 ||
+        "Нажмите <strong>••• → Поделиться</strong> (или сразу значок <strong>Поделиться</strong> внизу экрана)",
+      isDone: false,
+    },
+    {
+      iconHtml:
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<rect x="3.5" y="3.5" width="17" height="17" rx="4" />' +
+        '<path d="M12 8v8M8 12h8" />' +
+        "</svg>",
+      textHtml:
+        dict.staff_inst_ios_quick_step2 ||
+        "Выберите <strong>На экран «Домой»</strong>",
+      isDone: false,
+    },
+    {
+      iconHtml:
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<polyline points="5 12.5 10 17.5 19 7.5" />' +
+        "</svg>",
+      textHtml:
+        dict.staff_inst_ios_quick_step3 ||
+        "Нажмите <strong>Добавить</strong> — иконка появится на рабочем столе",
+      isDone: true,
+    },
+  ];
+
+  steps.forEach((step) => {
+    const row = document.createElement("div");
+    row.className = "staff-install-ios-row";
+
+    const iconBox = document.createElement("div");
+    iconBox.className = step.isDone
+      ? "staff-install-ios-icon staff-install-ios-icon--done"
+      : "staff-install-ios-icon";
+    iconBox.setAttribute("aria-hidden", "true");
+    iconBox.innerHTML = step.iconHtml;
+
+    const textEl = document.createElement("p");
+    textEl.className = "staff-install-ios-step-text";
+    textEl.innerHTML = step.textHtml;
+
+    row.appendChild(iconBox);
+    row.appendChild(textEl);
+    card.appendChild(row);
+  });
+
+  return card;
+}
 
 function detectStaffInstallEnv() {
   const ua = navigator.userAgent || navigator.vendor || window.opera || "";
@@ -5051,9 +5212,24 @@ function renderStaffInstallScreen() {
   const cardEl = document.querySelector("#staff-install-screen .staff-install-card");
   const scenario = state.scenario || "none";
   const isInstalledScenario = scenario === "installed";
+  const wasSpoilerOpen = Boolean(
+    scenario === "ios" &&
+      state._preserveSpoiler &&
+      bodyEl &&
+      bodyEl.querySelector(".staff-install-spoiler[open]"),
+  );
+  if (state._preserveSpoiler) {
+    state._preserveSpoiler = false;
+  }
+
+  if (window._staffInstallCopyResetTimer) {
+    clearTimeout(window._staffInstallCopyResetTimer);
+    window._staffInstallCopyResetTimer = null;
+  }
 
   if (cardEl) {
     cardEl.classList.toggle("staff-install-card--success", isInstalledScenario);
+    cardEl.classList.toggle("staff-install-card--ios", scenario === "ios");
   }
 
   if (!bodyEl || !titleEl) return;
@@ -5098,7 +5274,75 @@ function renderStaffInstallScreen() {
   if (scenario === "ios") {
     titleEl.textContent =
       dict.staff_inst_safari_title || "Выведите иконку кассы на экран";
-    bodyEl.appendChild(
+
+    // 1. Компактная универсальная 3-шаговая схема с inline-SVG
+    bodyEl.appendChild(createIosQuickStepsCard(dict));
+
+    // 2. Подсказка для сторонних браузеров (Яндекс, Chrome, WhatsApp) с кнопкой копирования URL
+    const browserHintEl = document.createElement("div");
+    browserHintEl.className = "staff-install-ios-browser-hint";
+
+    const browserHintText = document.createElement("p");
+    browserHintText.className = "staff-install-ios-browser-text";
+    browserHintText.textContent =
+      dict.staff_inst_ios_safari_hint ||
+      "Открылось не в Safari? Скопируйте ссылку и откройте в Safari";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "staff-install-copy-btn";
+    copyBtn.textContent =
+      dict.staff_inst_ios_copy_btn || "Скопировать ссылку";
+    copyBtn.addEventListener("click", () => {
+      copyCurrentUrlOnInstallScreen(copyBtn);
+    });
+
+    browserHintEl.appendChild(browserHintText);
+    browserHintEl.appendChild(copyBtn);
+    bodyEl.appendChild(browserHintEl);
+
+    // 3. Заметная кнопка входа в кассу сразу в браузере (снимает жёсткую блокировку на iOS)
+    const openBrowserBtn = document.createElement("button");
+    openBrowserBtn.type = "button";
+    openBrowserBtn.className =
+      "staff-install-primary-btn staff-install-ios-open-btn";
+    openBrowserBtn.textContent =
+      dict.staff_inst_ios_open_browser_btn ||
+      "Открыть кассу сейчас (в браузере)";
+    openBrowserBtn.addEventListener("click", () => {
+      dismissIosInstallScreen();
+    });
+    bodyEl.appendChild(openBrowserBtn);
+
+    // 4. Пошаговые скриншоты Safari — под сворачиваемым спойлером (закрыт по умолчанию)
+    const spoilerEl = document.createElement("details");
+    spoilerEl.className = "staff-install-spoiler";
+    if (wasSpoilerOpen) {
+      spoilerEl.open = true;
+    }
+
+    const summaryEl = document.createElement("summary");
+    summaryEl.className = "staff-install-spoiler-summary";
+
+    const summaryLabel = document.createElement("span");
+    summaryLabel.textContent =
+      dict.staff_inst_ios_spoiler_title || "Показать пошаговые скриншоты";
+
+    const chevronEl = document.createElement("span");
+    chevronEl.className = "staff-install-spoiler-chevron";
+    chevronEl.setAttribute("aria-hidden", "true");
+    chevronEl.innerHTML =
+      '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="5 8 10 13 15 8" />' +
+      "</svg>";
+
+    summaryEl.appendChild(summaryLabel);
+    summaryEl.appendChild(chevronEl);
+    spoilerEl.appendChild(summaryEl);
+
+    const spoilerBodyEl = document.createElement("div");
+    spoilerBodyEl.className = "staff-install-spoiler-body";
+    spoilerBodyEl.appendChild(
       createStaffInstallStepEl(
         "1",
         dict.staff_inst_ios_step1 ||
@@ -5108,7 +5352,7 @@ function renderStaffInstallScreen() {
         dict.staff_inst_ios_step1_tag || "Если открыли из Telegram / WhatsApp",
       ),
     );
-    bodyEl.appendChild(
+    spoilerBodyEl.appendChild(
       createStaffInstallStepEl(
         "2",
         dict.staff_inst_safari_step1 ||
@@ -5117,7 +5361,7 @@ function renderStaffInstallScreen() {
         false,
       ),
     );
-    bodyEl.appendChild(
+    spoilerBodyEl.appendChild(
       createStaffInstallStepEl(
         "3",
         dict.staff_inst_safari_step2 ||
@@ -5131,7 +5375,10 @@ function renderStaffInstallScreen() {
     noteEl.textContent =
       dict.staff_inst_safari_note ||
       "После этого открывайте кассу через иконку на рабочем столе";
-    bodyEl.appendChild(noteEl);
+    spoilerBodyEl.appendChild(noteEl);
+
+    spoilerEl.appendChild(spoilerBodyEl);
+    bodyEl.appendChild(spoilerEl);
   } else if (scenario === "android") {
     titleEl.textContent =
       dict.staff_inst_chrome_title || "Выведите иконку кассы на экран";
@@ -5228,6 +5475,7 @@ window.setStaffInstallLang = function (lang) {
   }
   syncStaffInstallLangButtons();
   if (window._staffInstallState && window._staffInstallState.active) {
+    window._staffInstallState._preserveSpoiler = true;
     renderStaffInstallScreen();
   }
 };
@@ -5485,11 +5733,15 @@ async function handleJoinLinkOnStartup(joinKey) {
         document.documentElement.classList.remove("is-joining");
       }
 
+      const isIosDismissed =
+        installEnv.scenario === "ios" && isIosInstallDismissedInSession();
+
       // На мобильных устройствах НЕ из установленной иконки показываем пошаговый экран установки
       if (
         installEnv.isMobile &&
         !installEnv.isStandalone &&
-        installEnv.scenario !== "none"
+        installEnv.scenario !== "none" &&
+        !isIosDismissed
       ) {
         showStaffInstallScreen(installEnv.scenario, data.store_name || "");
         displayAppVersion();
