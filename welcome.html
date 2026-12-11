@@ -1156,11 +1156,102 @@
                 updateHelpLink();
             }
 
-            function applyLang(lang, persist) {
-                currentLang = (lang === 'kz') ? 'kz' : 'ru';
+            var RETURN_SCROLL_KEY = 'welcome_return_scroll';
+
+            function instantScrollTo(y) {
+                var targetY = Math.max(0, Math.round(Number(y) || 0));
+                var root = document.documentElement;
+                var prevBehavior = root ? root.style.scrollBehavior : '';
+                if (root) root.style.scrollBehavior = 'auto';
+                try {
+                    window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+                } catch (e) {
+                    window.scrollTo(0, targetY);
+                }
+                if (root) root.style.scrollBehavior = prevBehavior;
+            }
+
+            function instantScrollBy(deltaY) {
+                if (!deltaY || Math.abs(deltaY) < 0.5) return;
+                var root = document.documentElement;
+                var prevBehavior = root ? root.style.scrollBehavior : '';
+                if (root) root.style.scrollBehavior = 'auto';
+                try {
+                    window.scrollBy({ top: deltaY, left: 0, behavior: 'instant' });
+                } catch (e) {
+                    window.scrollBy(0, deltaY);
+                }
+                if (root) root.style.scrollBehavior = prevBehavior;
+            }
+
+            function findScrollAnchor() {
+                if ((window.scrollY || 0) <= 4) return null;
+                var header = document.querySelector('.topbar');
+                var topOffset = header ? header.getBoundingClientRect().bottom : 56;
+                var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+
+                var selector = 'h1, h2, h3, .callout, .feature-item, .perk-box, .pc-list li, details.faq-item, .cta-actions, .card';
+                var nodes = document.querySelectorAll(selector);
+                var firstBelow = null;
+                var firstBelowTop = Infinity;
+                var closest = null;
+                var closestDist = Infinity;
+
+                for (var i = 0; i < nodes.length; i++) {
+                    var el = nodes[i];
+                    var rect = el.getBoundingClientRect();
+                    if (rect.width === 0 && rect.height === 0) continue;
+                    if (rect.bottom <= topOffset + 4 || rect.top >= vh) continue;
+
+                    var isCard = el.classList && el.classList.contains('card');
+
+                    if (!isCard && rect.top >= topOffset - 8 && rect.top < firstBelowTop) {
+                        firstBelow = el;
+                        firstBelowTop = rect.top;
+                    }
+
+                    var dist = Math.abs(rect.top - topOffset) + (isCard ? 200 : 0);
+                    if (dist < closestDist) {
+                        closest = el;
+                        closestDist = dist;
+                    }
+                }
+
+                var anchor = firstBelow || closest;
+                if (!anchor) return null;
+                return { el: anchor, oldTop: anchor.getBoundingClientRect().top };
+            }
+
+            function restoreReturnScroll() {
+                try {
+                    var saved = sessionStorage.getItem(RETURN_SCROLL_KEY);
+                    if (saved === null || saved === '') return false;
+                    sessionStorage.removeItem(RETURN_SCROLL_KEY);
+                    var targetY = Number(saved);
+                    if (!isFinite(targetY) || targetY < 0) return false;
+                    instantScrollTo(targetY);
+                    if (typeof window.requestAnimationFrame === 'function') {
+                        window.requestAnimationFrame(function () {
+                            instantScrollTo(targetY);
+                            window.requestAnimationFrame(function () {
+                                instantScrollTo(targetY);
+                            });
+                        });
+                    }
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function setLang(lang, persist, preserveScroll) {
+                var nextLang = (lang === 'kz') ? 'kz' : 'ru';
+                var anchor = preserveScroll ? findScrollAnchor() : null;
+
+                currentLang = nextLang;
                 var pack = DICT[currentLang] || DICT.ru;
 
-                document.documentElement.setAttribute('lang', currentLang);
+                document.documentElement.setAttribute('lang', currentLang === 'kz' ? 'kk' : 'ru');
                 document.title = pack.page_title;
 
                 document.querySelectorAll('[data-i18n]').forEach(function (el) {
@@ -1184,6 +1275,11 @@
                 }
 
                 updateThemeUI();
+
+                if (anchor && anchor.el) {
+                    var newTop = anchor.el.getBoundingClientRect().top;
+                    instantScrollBy(newTop - anchor.oldTop);
+                }
             }
 
             function setTheme(theme, persist) {
@@ -1196,9 +1292,18 @@
 
             document.querySelectorAll('[data-lang-btn]').forEach(function (btn) {
                 btn.addEventListener('click', function () {
-                    applyLang(btn.getAttribute('data-lang-btn'), true);
+                    setLang(btn.getAttribute('data-lang-btn'), true, true);
                 });
             });
+
+            var helpLink = document.getElementById('welcome-help-link');
+            if (helpLink) {
+                helpLink.addEventListener('click', function () {
+                    try {
+                        sessionStorage.setItem(RETURN_SCROLL_KEY, String(Math.round(window.scrollY || 0)));
+                    } catch (e) {}
+                });
+            }
 
             var themeBtn = document.getElementById('welcome-theme-btn');
             if (themeBtn) {
@@ -1212,7 +1317,7 @@
                     setTheme(ev.newValue, false);
                 }
                 if (ev.key === 'pos_lang' && (ev.newValue === 'ru' || ev.newValue === 'kz')) {
-                    applyLang(ev.newValue, false);
+                    setLang(ev.newValue, false, true);
                 }
             });
 
@@ -1223,13 +1328,16 @@
                         setTheme(storedTheme, false);
                     }
                     var storedLang = localStorage.getItem('pos_lang');
+                    var hasReturnScroll = sessionStorage.getItem(RETURN_SCROLL_KEY) !== null;
                     if ((storedLang === 'ru' || storedLang === 'kz') && storedLang !== currentLang) {
-                        applyLang(storedLang, false);
+                        setLang(storedLang, false, !hasReturnScroll);
                     }
                 } catch (e) {}
+                restoreReturnScroll();
             });
 
-            applyLang(currentLang, false);
+            setLang(currentLang, false, false);
+            restoreReturnScroll();
         })();
     </script>
 </body>
