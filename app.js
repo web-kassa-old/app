@@ -5278,15 +5278,31 @@ function renderStaffInstallScreen() {
     // 1. Компактная универсальная 3-шаговая схема с inline-SVG
     bodyEl.appendChild(createIosQuickStepsCard(dict));
 
-    // 2. Подсказка для сторонних браузеров (Яндекс, Chrome, WhatsApp) с кнопкой копирования URL
+    // 2. Подсказка с иконкой компаса (Telegram) и кнопкой копирования URL (Яндекс / Chrome)
     const browserHintEl = document.createElement("div");
     browserHintEl.className = "staff-install-ios-browser-hint";
 
+    const browserHintRow = document.createElement("div");
+    browserHintRow.className = "staff-install-ios-browser-row";
+
+    const compassIconEl = document.createElement("div");
+    compassIconEl.className = "staff-install-ios-compass-icon";
+    compassIconEl.setAttribute("aria-hidden", "true");
+    compassIconEl.innerHTML =
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="9" />' +
+      '<polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8" />' +
+      '<circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />' +
+      "</svg>";
+
     const browserHintText = document.createElement("p");
     browserHintText.className = "staff-install-ios-browser-text";
-    browserHintText.textContent =
+    browserHintText.innerHTML =
       dict.staff_inst_ios_safari_hint ||
-      "Открылось не в Safari? Скопируйте ссылку и откройте в Safari";
+      "Открылось в <strong>Telegram</strong>? Нажмите значок <strong>компаса</strong> внизу справа, чтобы перейти в Safari. Если открылось в Яндекс/Chrome — скопируйте ссылку и откройте в Safari.";
+
+    browserHintRow.appendChild(compassIconEl);
+    browserHintRow.appendChild(browserHintText);
 
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
@@ -5297,7 +5313,7 @@ function renderStaffInstallScreen() {
       copyCurrentUrlOnInstallScreen(copyBtn);
     });
 
-    browserHintEl.appendChild(browserHintText);
+    browserHintEl.appendChild(browserHintRow);
     browserHintEl.appendChild(copyBtn);
     bodyEl.appendChild(browserHintEl);
 
@@ -5349,7 +5365,7 @@ function renderStaffInstallScreen() {
           "Если в правом нижнем углу есть значок компаса — сначала нажмите на него",
         "./help/img/setup/step5_ios_compass.png",
         true,
-        dict.staff_inst_ios_step1_tag || "Если открыли из Telegram / WhatsApp",
+        dict.staff_inst_ios_step1_tag || "Если открыли из Telegram",
       ),
     );
     spoilerBodyEl.appendChild(

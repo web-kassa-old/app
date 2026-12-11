@@ -845,7 +845,7 @@ const translations = {
     staff_inst_chrome_install_btn: "Установить иконку кассы",
     staff_inst_chrome_manual_desc:
       "Нажмите три точки (⋮) в правом верхнем углу → «Добавить на главный экран» → «Установить»",
-    staff_inst_ios_step1_tag: "Если открыли из Telegram / WhatsApp",
+    staff_inst_ios_step1_tag: "Если открыли из Telegram",
     staff_inst_ios_step1:
       "Если в правом нижнем углу есть значок компаса — сначала нажмите на него",
     staff_inst_android_step1:
@@ -866,7 +866,7 @@ const translations = {
     staff_inst_ios_quick_step3:
       "Нажмите <strong>Добавить</strong> — иконка появится на рабочем столе",
     staff_inst_ios_safari_hint:
-      "Открылось не в Safari? Скопируйте ссылку и откройте в Safari",
+      "Открылось в <strong>Telegram</strong>? Нажмите значок <strong>компаса</strong> внизу справа, чтобы перейти в Safari. Если открылось в Яндекс/Chrome — скопируйте ссылку и откройте в Safari.",
     staff_inst_ios_copy_btn: "Скопировать ссылку",
     staff_inst_ios_copied_btn: "Скопировано ✓",
     staff_inst_ios_spoiler_title: "Показать пошаговые скриншоты",
@@ -1718,7 +1718,7 @@ const translations = {
     staff_inst_chrome_install_btn: "Касса белгішесін орнату",
     staff_inst_chrome_manual_desc:
       "Жоғарғы оң жақ бұрыштағы үш нүктені (⋮) басыңыз → «Басты экранға қосу» → «Орнату»",
-    staff_inst_ios_step1_tag: "Егер Telegram / WhatsApp-тан ашсаңыз",
+    staff_inst_ios_step1_tag: "Егер Telegram-нан ашсаңыз",
     staff_inst_ios_step1:
       "Егер төменгі оң жақ бұрышта компас белгішесі болса — алдымен соны басыңыз",
     staff_inst_android_step1:
@@ -1740,7 +1740,7 @@ const translations = {
     staff_inst_ios_quick_step3:
       "<strong>Қосу</strong> батырмасын басыңыз — белгіше басты экранда пайда болады",
     staff_inst_ios_safari_hint:
-      "Safari-де ашылмады ма? Сілтемені көшіріп, Safari-де ашыңыз",
+      "<strong>Telegram</strong> ішінде ашылды ма? Safari-ге өту үшін төменгі оң жақтағы <strong>компас</strong> белгішесін басыңыз. Егер Яндекс/Chrome-да ашылса — сілтемені көшіріп, Safari-де ашыңыз.",
     staff_inst_ios_copy_btn: "Сілтемені көшіру",
     staff_inst_ios_copied_btn: "Көшірілді ✓",
     staff_inst_ios_spoiler_title: "Қадамдық скриншоттарды көрсету",

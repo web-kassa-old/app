@@ -6574,26 +6574,56 @@ html.is-joining #join-screen {
     border-radius: 10px;
     padding: 9px 10px;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 8px;
     box-sizing: border-box;
     width: 100%;
 }
 
+.staff-install-ios-browser-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: 100%;
+}
+
+.staff-install-ios-compass-icon {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-light);
+    color: var(--accent-blue);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    box-sizing: border-box;
+}
+
+.staff-install-ios-compass-icon svg {
+    display: block;
+    flex-shrink: 0;
+}
+
 .staff-install-ios-browser-text {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 400;
-    line-height: 1.35;
+    line-height: 1.38;
     color: var(--text-muted);
-    flex: 1 1 165px;
+    flex: 1 1 auto;
     min-width: 0;
 }
 
+.staff-install-ios-browser-text strong {
+    font-weight: 700;
+    color: var(--text-main);
+}
+
 .staff-install-copy-btn {
-    flex-shrink: 0;
+    width: 100%;
     padding: 7px 11px;
     border-radius: 7px;
     background: var(--bg-hover);
