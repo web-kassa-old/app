@@ -1219,6 +1219,9 @@ window.syncOfflineQueue = async function () {
     if (response && response.success) {
       window.safeLocalStorageSet("offlineQueue", "[]", { critical: true });
       window.updateQueueBadge();
+      if (typeof window.preloadTodayReportSilently === "function") {
+        setTimeout(() => window.preloadTodayReportSilently(true), 800);
+      }
     }
   } catch (err) {
     console.error("Связь оборвалась в пути или таймаут:", err.message);
@@ -3260,6 +3263,13 @@ async function login(user) {
       window.syncOfflineQueue();
     }
 
+    if (
+      typeof window.preloadTodayReportSilently === "function" &&
+      navigator.onLine
+    ) {
+      window.preloadTodayReportSilently(false);
+    }
+
     const isManagerUser = user && user.role === "manager";
     if (
       isManagerUser &&
@@ -3773,6 +3783,14 @@ async function load(isFullSync = false, options = {}) {
         typeof window.maybeShowPullSyncWarning === "function"
       ) {
         window.maybeShowPullSyncWarning(data.sync_warning);
+      }
+      if (
+        typeof window.preloadTodayReportSilently === "function" &&
+        navigator.onLine &&
+        typeof currentUser !== "undefined" &&
+        currentUser
+      ) {
+        window.preloadTodayReportSilently(false);
       }
     } catch (e) {
       console.error("Ошибка обработки полученных данных", e);
@@ -4536,6 +4554,10 @@ function showOfflineHelpNotice(langOverride) {
       timerProgressBar: true,
       background: "var(--bg-modal)",
       color: "var(--text-main)",
+      didOpen: (toastEl) => {
+        const container = toastEl && toastEl.closest(".swal2-container");
+        if (container) container.style.zIndex = "2147483640";
+      },
     });
   } else {
     alert(msg);
@@ -4946,6 +4968,131 @@ window.forceAppUpdate = function () {
   }
 };
 
+// === ЕДИНЫЕ ХЕЛПЕРЫ КЭША И ФОНОВОЙ ПРЕДЗАГРУЗКИ ОТЧЁТА ЗА СЕГОДНЯ ===
+function getLocalTodayISO_() {
+  const now = new Date();
+  return new Date(now - now.getTimezoneOffset() * 60000)
+    .toISOString()
+    .split("T")[0];
+}
+
+function formatReportHHMM_(dt) {
+  const d = dt instanceof Date && !Number.isNaN(dt.getTime()) ? dt : new Date();
+  return (
+    String(d.getHours()).padStart(2, "0") +
+    ":" +
+    String(d.getMinutes()).padStart(2, "0")
+  );
+}
+
+function getTodayReportCacheKey_() {
+  let ownerId = "";
+  if (typeof currentUser !== "undefined" && currentUser && currentUser.uid) {
+    ownerId = String(currentUser.uid).trim();
+  }
+  if (!ownerId) {
+    try {
+      ownerId = String(localStorage.getItem("user_uid") || "").trim();
+    } catch (e) {}
+  }
+  return `report_today_${ownerId || "all"}`;
+}
+
+function saveTodayReportCache_(reportArray, dateISO) {
+  const iso = dateISO || getLocalTodayISO_();
+  const now = new Date();
+  const payload = {
+    date: iso,
+    savedAt: now.getTime(),
+    timeLabel: formatReportHHMM_(now),
+    report: Array.isArray(reportArray) ? reportArray : [],
+  };
+  return window.safeLocalStorageSet(
+    getTodayReportCacheKey_(),
+    JSON.stringify(payload),
+  );
+}
+
+function readTodayReportCache_(expectedDateISO) {
+  const iso = expectedDateISO || getLocalTodayISO_();
+  const key = getTodayReportCacheKey_();
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.date === iso && Array.isArray(parsed.report)) {
+        return {
+          found: true,
+          report: parsed.report.slice(),
+          savedAt: parsed.savedAt || 0,
+          timeLabel:
+            parsed.timeLabel ||
+            (parsed.savedAt ? formatReportHHMM_(new Date(parsed.savedAt)) : ""),
+        };
+      }
+    }
+  } catch (e) {}
+  return { found: false, report: [], savedAt: 0, timeLabel: "" };
+}
+
+window._isPreloadingTodayReport = false;
+window._lastTodayReportPreloadAt = 0;
+
+window.preloadTodayReportSilently = async function (force = false) {
+  if (!navigator.onLine) return;
+  if (typeof currentUser === "undefined" || !currentUser) return;
+  if (typeof CLIENT_API_KEY === "undefined" || !CLIENT_API_KEY) return;
+  if (window._isPreloadingTodayReport) return;
+
+  const nowMs = Date.now();
+  if (!force && nowMs - (window._lastTodayReportPreloadAt || 0) < 15000) {
+    return;
+  }
+
+  window._isPreloadingTodayReport = true;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+  try {
+    let repToken = window.getSessionToken();
+    if (!repToken && typeof window.ensureSilentSessionReauth === "function") {
+      const reauth = await window.ensureSilentSessionReauth(false);
+      if (reauth && reauth.ok && reauth.token) {
+        repToken = reauth.token;
+      }
+    }
+    if (!repToken) return;
+
+    const todayISO = getLocalTodayISO_();
+    const serverToday = todayISO.split("-").reverse().join(".");
+    const repJoinKey = window.getStaffJoinKey();
+    const repJoinQs = repJoinKey
+      ? `&join_key=${encodeURIComponent(repJoinKey)}`
+      : "";
+    let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverToday)}&endDate=${encodeURIComponent(serverToday)}&api_key=${encodeURIComponent(CLIENT_API_KEY)}&session_token=${encodeURIComponent(repToken)}${repJoinQs}&t=${Date.now()}`;
+    if (currentUser && currentUser.role !== "manager") {
+      url += `&seller_id=${encodeURIComponent(currentUser.uid)}`;
+    }
+
+    const response = await fetch(url, {
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    const text = await response.text();
+    if (text.trim().startsWith("<")) return;
+    const data = JSON.parse(text);
+    if (data && !data.error && Array.isArray(data.report)) {
+      saveTodayReportCache_(data.report, todayISO);
+      window._lastTodayReportPreloadAt = Date.now();
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+  } finally {
+    window._isPreloadingTodayReport = false;
+  }
+};
+
 function openReport() {
   document.getElementById("report-modal").style.display = "flex";
   const role = localStorage.getItem("user_role");
@@ -5010,15 +5157,9 @@ async function renderReport() {
   const serverStart = fmt(start);
   const serverEnd = fmt(end);
 
-  const nowDate = new Date();
-  const todayISO = new Date(nowDate - nowDate.getTimezoneOffset() * 60000)
-    .toISOString()
-    .split("T")[0];
+  const todayISO = getLocalTodayISO_();
   const isTodayReport = start === todayISO && end === todayISO;
-  const formatHHMM = (dt) =>
-    String(dt.getHours()).padStart(2, "0") +
-    ":" +
-    String(dt.getMinutes()).padStart(2, "0");
+  const formatHHMM = formatReportHHMM_;
 
   const resetReportCardsToEmpty = () => {
     [
@@ -5053,28 +5194,23 @@ async function renderReport() {
   repList.innerHTML = `<div style="text-align:center; color:var(--accent-yellow); margin-top:30px; font-weight: bold; font-size: 14px;">⏳ ${translations[currentLang].msg_loading}</div>`;
 
   let reportDataToRender = [];
-  const repOwnerId = currentUser ? currentUser.uid : "all";
-  const todayCacheKey = `report_today_${repOwnerId}`;
+  const repOwnerId =
+    (typeof currentUser !== "undefined" && currentUser && currentUser.uid
+      ? String(currentUser.uid).trim()
+      : "") || "all";
   const legacyCacheKey = `report_${start}_${end}_${repOwnerId}`;
   let isOfflineReportView = false;
   let hasCachedTodaySnapshot = false;
   let offlineTimeLabel = "";
 
   const loadTodayCachedReport = () => {
-    try {
-      const rawToday = localStorage.getItem(todayCacheKey);
-      if (rawToday) {
-        const parsed = JSON.parse(rawToday);
-        if (parsed && parsed.date === todayISO && Array.isArray(parsed.report)) {
-          reportDataToRender = parsed.report.slice();
-          hasCachedTodaySnapshot = true;
-          offlineTimeLabel =
-            parsed.timeLabel ||
-            (parsed.savedAt ? formatHHMM(new Date(parsed.savedAt)) : "");
-          return;
-        }
-      }
-    } catch (e) {}
+    const cached = readTodayReportCache_(todayISO);
+    if (cached.found) {
+      reportDataToRender = cached.report;
+      hasCachedTodaySnapshot = true;
+      offlineTimeLabel = cached.timeLabel;
+      return;
+    }
     try {
       const legacyRaw = localStorage.getItem(legacyCacheKey);
       if (legacyRaw) {
@@ -5164,16 +5300,8 @@ async function renderReport() {
         reportDataToRender = data.report || [];
         // Кэшируем ТОЛЬКО текущий отчёт за сегодня (не копим тяжёлые периоды в localStorage)
         if (isTodayReport) {
-          const savedTime = formatHHMM(new Date());
-          window.safeLocalStorageSet(
-            todayCacheKey,
-            JSON.stringify({
-              date: todayISO,
-              savedAt: Date.now(),
-              timeLabel: savedTime,
-              report: reportDataToRender,
-            }),
-          );
+          saveTodayReportCache_(reportDataToRender, todayISO);
+          window._lastTodayReportPreloadAt = Date.now();
         }
       } else {
         throw new Error((data && data.error) || "REPORT_ERROR");
@@ -5198,14 +5326,16 @@ async function renderReport() {
   let queue = fullQueue.filter((item) => item.tx_type === "sale" || item.cart);
   if (queue.length > 0) {
     queue.forEach((qTx) => {
+      if (!qTx || !Array.isArray(qTx.cart) || !qTx.created_at) return;
       if (
         currentUser &&
         currentUser.role !== "manager" &&
         qTx.seller_id !== currentUser.uid
       )
         return;
-      let qDate = qTx.created_at.split(" ")[0];
-      let qTime = qTx.created_at.split(" ")[1].substring(0, 5);
+      const parts = String(qTx.created_at).trim().split(/\s+/);
+      let qDate = (parts[0] || "").replace(/,$/, "");
+      let qTime = (parts[1] || "00:00").substring(0, 5);
       if (qDate >= serverStart && qDate <= serverEnd) {
         let qTotal = qTx.cart.reduce((sum, c) => sum + c.qty * c.price, 0);
         reportDataToRender.push({

@@ -6693,3 +6693,8 @@ html.is-joining #join-screen {
     gap: 10px;
     box-sizing: border-box;
 }
+
+/* Toast-уведомления и алерты SweetAlert2 всегда поверх всех модалок (включая #context-help-modal с blur) */
+.swal2-container {
+    z-index: 2147483640 !important;
+}
