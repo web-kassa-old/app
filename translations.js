@@ -872,6 +872,10 @@ const translations = {
     staff_inst_ios_copy_btn: "Скопировать ссылку",
     staff_inst_ios_copied_btn: "Скопировано ✓",
     staff_inst_ios_spoiler_title: "Показать пошаговые скриншоты",
+    help_offline_notice: "Полная справка доступна при подключении к интернету",
+    report_offline_badge: "Офлайн-данные (на {time})",
+    report_offline_period_stub:
+      "Нет интернета. Отчёт за период доступен при подключении к сети",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1748,5 +1752,9 @@ const translations = {
     staff_inst_ios_copy_btn: "Сілтемені көшіру",
     staff_inst_ios_copied_btn: "Көшірілді ✓",
     staff_inst_ios_spoiler_title: "Қадамдық скриншоттарды көрсету",
+    help_offline_notice: "Толық анықтама интернетке қосылған кезде қолжетімді",
+    report_offline_badge: "Офлайн деректер ({time} жағдайы бойынша)",
+    report_offline_period_stub:
+      "Интернет жоқ. Кезеңдік есеп желіге қосылған кезде қолжетімді",
   },
 };

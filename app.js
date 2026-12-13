@@ -551,6 +551,8 @@ window.clearAllStoreBindingData = function () {
   blockUntil = 0;
   window._pendingJoinKey = "";
   window._currentStaffJoinKey = "";
+  window._activeSessionSecuredPin = "";
+  window._silentReauthPromise = null;
   CLIENT_API_KEY = "";
 
   const keysToClear = [
@@ -787,6 +789,16 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
   const needsSession = !detectedActions.some((act) =>
     NO_SESSION_ACTIONS.has(act),
   );
+  if (
+    needsSession &&
+    !window.getSessionToken() &&
+    typeof currentUser !== "undefined" &&
+    currentUser &&
+    navigator.onLine &&
+    typeof window.ensureSilentSessionReauth === "function"
+  ) {
+    await window.ensureSilentSessionReauth(false);
+  }
   if (payload && typeof payload === "object" && !Array.isArray(payload)) {
     const patch = {};
     if (needsSession) {
@@ -814,6 +826,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     }
   }
 
+  let silentReauthRetried = false;
   for (let i = 0; i < maxRetries; i++) {
     // Создаем контроллер для прерывания зависших запросов
     const controller = new AbortController();
@@ -847,8 +860,32 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
         return data;
       }
 
-      // 3.5. При истёкшей/отозванной сессии мягко возвращаем на ПИН без ретраев и без очистки offlineQueue
+      // 3.5. При истёкшей/отсутствующей сессии сначала пробуем тихую реавторизацию
       if (data && data.error === "AUTH_EXPIRED") {
+        if (
+          needsSession &&
+          !silentReauthRetried &&
+          typeof window.ensureSilentSessionReauth === "function"
+        ) {
+          silentReauthRetried = true;
+          const reauth = await window.ensureSilentSessionReauth(true);
+          if (reauth && reauth.ok && reauth.token) {
+            if (
+              finalPayload &&
+              typeof finalPayload === "object" &&
+              !Array.isArray(finalPayload)
+            ) {
+              finalPayload = Object.assign({}, finalPayload, {
+                session_token: reauth.token,
+              });
+            }
+            i = Math.max(-1, i - 1);
+            continue;
+          }
+          if (reauth && (reauth.reason === "network" || reauth.reason === "offline")) {
+            return null;
+          }
+        }
         window.handleAuthExpired(data.message);
         return data;
       }
@@ -967,25 +1004,157 @@ window.endBgSyncIndicator = function () {
   }
 };
 
+// === ТИХАЯ ФОНОВАЯ РЕАВТОРИЗАЦИЯ СЕССИИ (ПОСЛЕ ОФЛАЙН-ВХОДА / ИСТЕЧЕНИЯ ТОКЕНА) ===
+window._activeSessionSecuredPin = "";
+window._silentReauthPromise = null;
+
+function resolveActiveSecuredPinForReauth() {
+  if (window._activeSessionSecuredPin) {
+    return String(window._activeSessionSecuredPin).trim();
+  }
+  const activeUid =
+    typeof currentUser !== "undefined" && currentUser && currentUser.uid
+      ? String(currentUser.uid)
+      : "";
+  try {
+    const rawUser = localStorage.getItem("offline_user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      if (
+        parsed &&
+        parsed.secured_pin &&
+        (!activeUid || String(parsed.uid || "") === activeUid)
+      ) {
+        return String(parsed.secured_pin).trim();
+      }
+    }
+  } catch (e) {}
+  try {
+    const rawMap = localStorage.getItem("offline_pins_map");
+    if (rawMap && activeUid) {
+      const pinsMap = JSON.parse(rawMap);
+      if (pinsMap && typeof pinsMap === "object") {
+        const vals = Object.values(pinsMap);
+        const match = vals.find(
+          (u) => u && String(u.uid || "") === activeUid && u.secured_pin,
+        );
+        if (match && match.secured_pin) {
+          return String(match.secured_pin).trim();
+        }
+      }
+    }
+  } catch (e) {}
+  return "";
+}
+
+window.ensureSilentSessionReauth = async function (force = false) {
+  if (!navigator.onLine) {
+    return { ok: false, reason: "offline" };
+  }
+  const existingToken = window.getSessionToken();
+  if (!force && existingToken) {
+    return { ok: true, token: existingToken };
+  }
+  if (window._silentReauthPromise) {
+    return window._silentReauthPromise;
+  }
+
+  const securedPin = resolveActiveSecuredPinForReauth();
+  let activeApiKey = "";
+  try {
+    activeApiKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    activeApiKey =
+      typeof CLIENT_API_KEY !== "undefined"
+        ? String(CLIENT_API_KEY).trim()
+        : "";
+  }
+
+  if (!securedPin || !activeApiKey) {
+    return { ok: false, reason: "no_pin" };
+  }
+
+  window._silentReauthPromise = (async () => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    try {
+      const verifyPayload = {
+        api_key: activeApiKey,
+        action: "verifyPin",
+        pin: securedPin,
+      };
+      const staffJoinKey = window.getStaffJoinKey();
+      if (staffJoinKey) {
+        verifyPayload.join_key = staffJoinKey;
+      }
+
+      const response = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(verifyPayload),
+        redirect: "follow",
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      const textRes = await response.text();
+      if (textRes.trim().startsWith("<")) {
+        return { ok: false, reason: "network" };
+      }
+      const res = JSON.parse(textRes);
+      if (res && res.success && res.session_token) {
+        window.safeLocalStorageSet("session_token", res.session_token, {
+          critical: true,
+        });
+        if (res.driveData) {
+          window.safeLocalStorageSet("DRIVE_DATA", JSON.stringify(res.driveData));
+        }
+        return { ok: true, token: res.session_token, user: res.user || null };
+      }
+      if (res && res.error === "STAFF_KEY_REVOKED") {
+        window.handleStaffKeyRevoked(res.message);
+        return { ok: false, reason: "revoked" };
+      }
+      return {
+        ok: false,
+        reason: "rejected",
+        message: (res && (res.message || res.error)) || "",
+      };
+    } catch (err) {
+      clearTimeout(timeoutId);
+      console.warn("Тихая реавторизация не удалась (сеть/таймаут):", err);
+      return { ok: false, reason: "network" };
+    } finally {
+      window._silentReauthPromise = null;
+    }
+  })();
+
+  return window._silentReauthPromise;
+};
+
 window.syncOfflineQueue = async function () {
   if (window.isSyncing || !navigator.onLine) return;
 
-  let queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+  let queue = [];
+  try {
+    queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+    if (!Array.isArray(queue)) queue = [];
+  } catch (e) {
+    queue = [];
+  }
   if (queue.length === 0) return;
 
   window.isSyncing = true;
   window.beginBgSyncIndicator();
 
-  try {
-    const sessTok = window.getSessionToken();
-    if (!sessTok) {
-      return;
-    }
-
+  const sendBatchRequest = async (token) => {
     const payload = {
       action: "batch_sync",
       api_key: CLIENT_API_KEY,
-      session_token: sessTok,
+      session_token: token,
       tasks: queue,
     };
     const staffJk = window.getStaffJoinKey();
@@ -1000,16 +1169,45 @@ window.syncOfflineQueue = async function () {
     });
 
     const text = await res.text();
-
     if (text.trim().startsWith("<")) {
       throw new Error("Сервер вернул HTML вместо JSON. Гугл перегружен.");
     }
+    return JSON.parse(text);
+  };
 
-    const response = JSON.parse(text);
+  try {
+    let sessTok = window.getSessionToken();
+    if (!sessTok) {
+      const reauth = await window.ensureSilentSessionReauth(false);
+      if (!reauth || !reauth.ok || !reauth.token) {
+        return;
+      }
+      sessTok = reauth.token;
+    }
+
+    let response = await sendBatchRequest(sessTok);
 
     if (response && response.error === "STAFF_KEY_REVOKED") {
       window.handleStaffKeyRevoked(response.message);
       return;
+    }
+
+    if (response && response.error === "AUTH_EXPIRED") {
+      // Тихо обновляем session_token с сохранённым PIN и повторяем отправку без выброса на #pin-screen
+      const reauth = await window.ensureSilentSessionReauth(true);
+      if (reauth && reauth.ok && reauth.token) {
+        response = await sendBatchRequest(reauth.token);
+        if (response && response.error === "STAFF_KEY_REVOKED") {
+          window.handleStaffKeyRevoked(response.message);
+          return;
+        }
+      } else if (
+        reauth &&
+        (reauth.reason === "network" || reauth.reason === "offline")
+      ) {
+        // Очередь сохраняем, на #pin-screen не выкидываем
+        return;
+      }
     }
 
     if (response && response.error === "AUTH_EXPIRED") {
@@ -1030,6 +1228,42 @@ window.syncOfflineQueue = async function () {
   }
 };
 
+if (typeof window.manualSync !== "function") {
+  window.manualSync = async function () {
+    const statusEl = document.getElementById("sync-status");
+    if (!navigator.onLine) {
+      showSyncNotice("warning", "msg_no_internet");
+      return;
+    }
+    let queue = [];
+    try {
+      queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+      if (!Array.isArray(queue)) queue = [];
+    } catch (e) {
+      queue = [];
+    }
+    if (queue.length === 0) {
+      showSyncNotice("info", "msg_sync_empty");
+      return;
+    }
+    if (statusEl) statusEl.innerText = "⏳";
+    await window.syncOfflineQueue();
+    let remaining = [];
+    try {
+      remaining = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+      if (!Array.isArray(remaining)) remaining = [];
+    } catch (e) {
+      remaining = [];
+    }
+    if (statusEl) statusEl.innerText = remaining.length === 0 ? "✅" : "📡";
+    if (remaining.length === 0) {
+      showSyncNotice("success", "msg_sync_success");
+    } else {
+      showSyncNotice("error", "msg_sync_error");
+    }
+  };
+}
+
 // 4. Слушатель: Автоматическая отправка при появлении интернета
 window.addEventListener("online", () => {
   console.log("🌐 Интернет появился! Запускаем пакетную синхронизацию...");
@@ -1038,7 +1272,13 @@ window.addEventListener("online", () => {
 
 // 5. Запасной фоновый таймер (страховка)
 setInterval(() => {
-  let queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+  let queue = [];
+  try {
+    queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+    if (!Array.isArray(queue)) queue = [];
+  } catch (e) {
+    queue = [];
+  }
   if (queue.length > 0 && navigator.onLine && !window.isSyncing) {
     console.log(
       "🕒 Сработал запасной таймер: отправляем накопившиеся данные...",
@@ -2613,13 +2853,16 @@ function delPin() {
   document.getElementById("pin-field").value = currentPinInput;
 }
 
-function saveOfflinePinCache(offlineSaltedPin, user) {
+function saveOfflinePinCache(offlineSaltedPin, user, securedPin) {
   if (!offlineSaltedPin || !user) return;
   const safeUser = {
     uid: user.uid,
     name: user.name,
     role: user.role,
   };
+  if (securedPin) {
+    safeUser.secured_pin = String(securedPin).trim();
+  }
   window.safeLocalStorageSet("offline_pin", offlineSaltedPin, {
     critical: true,
   });
@@ -2705,7 +2948,12 @@ function findOfflinePinUser(offlineSaltedPin, securedPin) {
   return { user: null, hasAnyCachedPin };
 }
 
-function grantOfflinePinLogin(user, field, err) {
+function grantOfflinePinLogin(user, field, err, securedPin) {
+  if (securedPin) {
+    window._activeSessionSecuredPin = String(securedPin).trim();
+  } else if (user && user.secured_pin) {
+    window._activeSessionSecuredPin = String(user.secured_pin).trim();
+  }
   field.style.color = "var(--accent-green)";
   err.innerText =
     translations[currentLang].pin_granted +
@@ -2758,7 +3006,7 @@ async function handleAutoLogin(val) {
     const offlineMatch = findOfflinePinUser(offlineSaltedPin, securedPin);
 
     if (offlineMatch.user) {
-      grantOfflinePinLogin(offlineMatch.user, field, err);
+      grantOfflinePinLogin(offlineMatch.user, field, err, securedPin);
       return;
     } else {
       field.style.color = "var(--accent-red)";
@@ -2836,7 +3084,8 @@ async function handleAutoLogin(val) {
         });
       }
 
-      saveOfflinePinCache(offlineSaltedPin, res.user);
+      window._activeSessionSecuredPin = securedPin;
+      saveOfflinePinCache(offlineSaltedPin, res.user, securedPin);
 
       if (res.driveData) {
         window.safeLocalStorageSet("DRIVE_DATA", JSON.stringify(res.driveData));
@@ -2924,7 +3173,7 @@ async function handleAutoLogin(val) {
     if (!isWrongPin) {
       const offlineFallback = findOfflinePinUser(offlineSaltedPin, securedPin);
       if (offlineFallback.user) {
-        grantOfflinePinLogin(offlineFallback.user, field, err);
+        grantOfflinePinLogin(offlineFallback.user, field, err, securedPin);
         return;
       }
     }
@@ -3039,6 +3288,8 @@ function logout() {
     window.stopSharedQuaggaScanner();
   }
   currentUser = null;
+  window._activeSessionSecuredPin = "";
+  window._silentReauthPromise = null;
   db = [];
   staffList = [];
   window.suppliers = [];
@@ -3076,7 +3327,10 @@ function logout() {
   if (staffLinkInp) staffLinkInp.value = "";
   try {
     Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+      if (
+        (k.startsWith("report_") && !k.startsWith("report_today_")) ||
+        k.startsWith("totals_cache_")
+      ) {
         localStorage.removeItem(k);
       }
     });
@@ -3166,7 +3420,21 @@ async function load(isFullSync = false, options = {}) {
     if (typeof currentUser === "undefined" || !currentUser) return;
 
     // === БЛОК 1: МИКРО-ПИНГ (С ТАЙМ-АУТОМ 10 СЕК) ===
-    const activeSessionToken = window.getSessionToken();
+    let activeSessionToken = window.getSessionToken();
+    if (
+      !activeSessionToken &&
+      typeof window.ensureSilentSessionReauth === "function"
+    ) {
+      const reauth = await window.ensureSilentSessionReauth(false);
+      if (reauth && reauth.ok && reauth.token) {
+        activeSessionToken = reauth.token;
+      } else if (
+        reauth &&
+        (reauth.reason === "network" || reauth.reason === "offline")
+      ) {
+        return;
+      }
+    }
     const activeStaffJoinKey = window.getStaffJoinKey();
     if (!isFullSync && localStorage.getItem("db_cache")) {
       try {
@@ -3203,8 +3471,23 @@ async function load(isFullSync = false, options = {}) {
             return;
           }
           if (pingData && pingData.error === "AUTH_EXPIRED") {
-            window.handleAuthExpired(pingData.message);
-            return;
+            if (typeof window.ensureSilentSessionReauth === "function") {
+              const reauth = await window.ensureSilentSessionReauth(true);
+              if (reauth && reauth.ok && reauth.token) {
+                activeSessionToken = reauth.token;
+              } else if (
+                reauth &&
+                (reauth.reason === "network" || reauth.reason === "offline")
+              ) {
+                return;
+              } else {
+                window.handleAuthExpired(pingData.message);
+                return;
+              }
+            } else {
+              window.handleAuthExpired(pingData.message);
+              return;
+            }
           }
           if (
             pingData.success &&
@@ -3254,14 +3537,16 @@ async function load(isFullSync = false, options = {}) {
     const joinKeyQs = activeStaffJoinKey
       ? `&join_key=${encodeURIComponent(activeStaffJoinKey)}`
       : "";
-    const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(activeSessionToken)}${joinKeyQs}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
+    const buildInitialDataUrl = (tok) =>
+      `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(tok)}${joinKeyQs}&t=${Date.now()}&last_sync=${encodeURIComponent(timeToSend)}`;
 
+    let loadAuthRetried = false;
     for (let i = 0; i < 2; i++) {
       try {
         const dbController = new AbortController();
         const dbTimeout = setTimeout(() => dbController.abort(), 25000);
 
-        const res = await fetch(fetchUrl, {
+        const res = await fetch(buildInitialDataUrl(activeSessionToken), {
           redirect: "follow",
           signal: dbController.signal,
         });
@@ -3278,6 +3563,24 @@ async function load(isFullSync = false, options = {}) {
           return;
         }
         if (data && data.error === "AUTH_EXPIRED") {
+          if (
+            !loadAuthRetried &&
+            typeof window.ensureSilentSessionReauth === "function"
+          ) {
+            loadAuthRetried = true;
+            const reauth = await window.ensureSilentSessionReauth(true);
+            if (reauth && reauth.ok && reauth.token) {
+              activeSessionToken = reauth.token;
+              i = Math.max(-1, i - 1);
+              continue;
+            }
+            if (
+              reauth &&
+              (reauth.reason === "network" || reauth.reason === "offline")
+            ) {
+              return;
+            }
+          }
           window.handleAuthExpired(data.message);
           return;
         }
@@ -4199,6 +4502,46 @@ async function confirmTx() {
 
 let isSyncing = false;
 
+function showOfflineHelpNotice(langOverride) {
+  let lang = langOverride;
+  if (!lang) {
+    try {
+      lang =
+        (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+        (typeof currentLang === "string" && currentLang) ||
+        localStorage.getItem("pos_lang") ||
+        "ru";
+    } catch (e) {
+      lang = "ru";
+    }
+  }
+  const safeLang = lang === "kz" ? "kz" : "ru";
+  const dict =
+    typeof translations !== "undefined" && translations
+      ? translations[safeLang] || translations.ru || {}
+      : {};
+  const msg =
+    dict.help_offline_notice ||
+    (safeLang === "kz"
+      ? "Толық анықтама интернетке қосылған кезде қолжетімді"
+      : "Полная справка доступна при подключении к интернету");
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon: "info",
+      title: msg,
+      showConfirmButton: false,
+      timer: 3500,
+      timerProgressBar: true,
+      background: "var(--bg-modal)",
+      color: "var(--text-main)",
+    });
+  } else {
+    alert(msg);
+  }
+}
+
 function openHelpDocument() {
   // Определяем текущий язык интерфейса
   let lang = "ru";
@@ -4211,6 +4554,11 @@ function openHelpDocument() {
     localStorage.getItem("pos_lang") === "kz"
   ) {
     lang = "kz";
+  }
+
+  if (!navigator.onLine) {
+    showOfflineHelpNotice(lang);
+    return;
   }
 
   // Берем ссылку на оглавление из config.js (с фолбэком на встроенный справочник)
@@ -4662,42 +5010,181 @@ async function renderReport() {
   const serverStart = fmt(start);
   const serverEnd = fmt(end);
 
+  const nowDate = new Date();
+  const todayISO = new Date(nowDate - nowDate.getTimezoneOffset() * 60000)
+    .toISOString()
+    .split("T")[0];
+  const isTodayReport = start === todayISO && end === todayISO;
+  const formatHHMM = (dt) =>
+    String(dt.getHours()).padStart(2, "0") +
+    ":" +
+    String(dt.getMinutes()).padStart(2, "0");
+
+  const resetReportCardsToEmpty = () => {
+    [
+      "rep-sum-all",
+      "rep-sum-cash",
+      "rep-sum-qr",
+      "rep-sum-card",
+      "rep-sum-red",
+      "rep-sum-trans",
+      "rep-sum-market",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerText = "0 ₸";
+    });
+    if (totalsBox) totalsBox.innerHTML = "";
+  };
+
+  const renderOfflinePeriodStub = () => {
+    resetReportCardsToEmpty();
+    const dict =
+      (typeof translations !== "undefined" &&
+        (translations[currentLang] || translations.ru)) ||
+      {};
+    const stubText =
+      dict.report_offline_period_stub ||
+      (currentLang === "kz"
+        ? "Интернет жоқ. Кезеңдік есеп желіге қосылған кезде қолжетімді"
+        : "Нет интернета. Отчёт за период доступен при подключении к сети");
+    repList.innerHTML = `<div style="margin:24px auto; max-width:340px; padding:18px 16px; border-radius:10px; border:1px dashed var(--border-light); background:var(--bg-panel); text-align:center; color:var(--text-muted); font-size:13px; line-height:1.45;"><div style="font-size:26px; margin-bottom:8px;">📡</div><div>${window.escapeHtml(stubText)}</div></div>`;
+  };
+
   repList.innerHTML = `<div style="text-align:center; color:var(--accent-yellow); margin-top:30px; font-weight: bold; font-size: 14px;">⏳ ${translations[currentLang].msg_loading}</div>`;
 
   let reportDataToRender = [];
-  const cacheKey = `report_${start}_${end}_${currentUser ? currentUser.uid : "all"}`;
+  const repOwnerId = currentUser ? currentUser.uid : "all";
+  const todayCacheKey = `report_today_${repOwnerId}`;
+  const legacyCacheKey = `report_${start}_${end}_${repOwnerId}`;
+  let isOfflineReportView = false;
+  let hasCachedTodaySnapshot = false;
+  let offlineTimeLabel = "";
+
+  const loadTodayCachedReport = () => {
+    try {
+      const rawToday = localStorage.getItem(todayCacheKey);
+      if (rawToday) {
+        const parsed = JSON.parse(rawToday);
+        if (parsed && parsed.date === todayISO && Array.isArray(parsed.report)) {
+          reportDataToRender = parsed.report.slice();
+          hasCachedTodaySnapshot = true;
+          offlineTimeLabel =
+            parsed.timeLabel ||
+            (parsed.savedAt ? formatHHMM(new Date(parsed.savedAt)) : "");
+          return;
+        }
+      }
+    } catch (e) {}
+    try {
+      const legacyRaw = localStorage.getItem(legacyCacheKey);
+      if (legacyRaw) {
+        const parsedLegacy = JSON.parse(legacyRaw);
+        if (Array.isArray(parsedLegacy)) {
+          reportDataToRender = parsedLegacy.slice();
+          hasCachedTodaySnapshot = true;
+        }
+      }
+    } catch (e) {}
+  };
 
   if (!navigator.onLine) {
-    const cachedReport = localStorage.getItem(cacheKey);
-    if (cachedReport) reportDataToRender = JSON.parse(cachedReport);
+    isOfflineReportView = true;
+    if (!isTodayReport) {
+      renderOfflinePeriodStub();
+      return;
+    }
+    loadTodayCachedReport();
   } else {
-    try {
+    const fetchReportOnce = async (token) => {
       const repJoinKey = window.getStaffJoinKey();
       const repJoinQs = repJoinKey
         ? `&join_key=${encodeURIComponent(repJoinKey)}`
         : "";
-      let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverStart)}&endDate=${encodeURIComponent(serverEnd)}&api_key=${encodeURIComponent(CLIENT_API_KEY)}&session_token=${encodeURIComponent(window.getSessionToken())}${repJoinQs}&t=${Date.now()}`;
+      let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverStart)}&endDate=${encodeURIComponent(serverEnd)}&api_key=${encodeURIComponent(CLIENT_API_KEY)}&session_token=${encodeURIComponent(token)}${repJoinQs}&t=${Date.now()}`;
       if (currentUser && currentUser.role !== "manager")
         url += `&seller_id=${encodeURIComponent(currentUser.uid)}`;
-      const response = await fetch(url, { redirect: "follow" });
-      const data = await response.json();
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(url, {
+          redirect: "follow",
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        const text = await response.text();
+        if (text.trim().startsWith("<")) throw new Error("SERVER_HTML");
+        return JSON.parse(text);
+      } catch (e) {
+        clearTimeout(timeoutId);
+        throw e;
+      }
+    };
+
+    try {
+      let repToken = window.getSessionToken();
+      if (!repToken && typeof window.ensureSilentSessionReauth === "function") {
+        const reauth = await window.ensureSilentSessionReauth(false);
+        if (reauth && reauth.ok && reauth.token) {
+          repToken = reauth.token;
+        } else if (
+          reauth &&
+          (reauth.reason === "network" || reauth.reason === "offline")
+        ) {
+          throw new Error("OFFLINE_REAUTH");
+        }
+      }
+
+      let data = await fetchReportOnce(repToken);
       if (data && data.error === "STAFF_KEY_REVOKED") {
         window.handleStaffKeyRevoked(data.message);
         return;
       }
       if (data && data.error === "AUTH_EXPIRED") {
-        window.handleAuthExpired(data.message);
-        return;
+        if (typeof window.ensureSilentSessionReauth === "function") {
+          const reauth = await window.ensureSilentSessionReauth(true);
+          if (reauth && reauth.ok && reauth.token) {
+            data = await fetchReportOnce(reauth.token);
+            if (data && data.error === "STAFF_KEY_REVOKED") {
+              window.handleStaffKeyRevoked(data.message);
+              return;
+            }
+          } else if (
+            reauth &&
+            (reauth.reason === "network" || reauth.reason === "offline")
+          ) {
+            throw new Error("OFFLINE_REAUTH");
+          }
+        }
+        if (data && data.error === "AUTH_EXPIRED") {
+          window.handleAuthExpired(data.message);
+          return;
+        }
       }
-      if (!data.error) {
+      if (data && !data.error) {
         reportDataToRender = data.report || [];
-        window.safeLocalStorageSet(cacheKey, JSON.stringify(reportDataToRender));
+        // Кэшируем ТОЛЬКО текущий отчёт за сегодня (не копим тяжёлые периоды в localStorage)
+        if (isTodayReport) {
+          const savedTime = formatHHMM(new Date());
+          window.safeLocalStorageSet(
+            todayCacheKey,
+            JSON.stringify({
+              date: todayISO,
+              savedAt: Date.now(),
+              timeLabel: savedTime,
+              report: reportDataToRender,
+            }),
+          );
+        }
+      } else {
+        throw new Error((data && data.error) || "REPORT_ERROR");
       }
     } catch (error) {
-      try {
-        const cachedReport = localStorage.getItem(cacheKey);
-        if (cachedReport) reportDataToRender = JSON.parse(cachedReport);
-      } catch (cacheErr) {}
+      isOfflineReportView = true;
+      if (!isTodayReport) {
+        renderOfflinePeriodStub();
+        return;
+      }
+      loadTodayCachedReport();
     }
   }
 
@@ -4850,8 +5337,35 @@ async function renderReport() {
   if (marketCardSum)
     marketCardSum.innerText = (cardSums.market || 0).toLocaleString() + " ₸";
 
+  const offlineBannerHtml = (() => {
+    if (!isOfflineReportView) return "";
+    const dict =
+      (typeof translations !== "undefined" &&
+        (translations[currentLang] || translations.ru)) ||
+      {};
+    const timeStr = offlineTimeLabel || formatHHMM(new Date());
+    const tpl =
+      dict.report_offline_badge ||
+      (currentLang === "kz"
+        ? "Офлайн деректер ({time} жағдайы бойынша)"
+        : "Офлайн-данные (на {time})");
+    const label = String(tpl).replace("{time}", timeStr);
+    return `<div style="display:flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px; margin-bottom:8px; border-radius:6px; background:var(--bg-panel); border:1px solid var(--border-light); color:var(--accent-yellow); font-size:12px; font-weight:bold;"><span>📡</span><span>${window.escapeHtml(label)}</span></div>`;
+  })();
+
+  if (
+    isOfflineReportView &&
+    !hasCachedTodaySnapshot &&
+    (!reportDataToRender || reportDataToRender.length === 0)
+  ) {
+    renderOfflinePeriodStub();
+    return;
+  }
+
   if (!reportDataToRender || reportDataToRender.length === 0) {
-    repList.innerHTML = `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size: 13px;">${translations[currentLang].msg_no_data}</div>`;
+    repList.innerHTML =
+      offlineBannerHtml +
+      `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size: 13px;">${translations[currentLang].msg_no_data}</div>`;
     totalsBox.innerHTML = "";
     return;
   }
@@ -5045,9 +5559,9 @@ async function renderReport() {
   }
 
   if (htmlString === "") {
-    htmlString = `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size:13px;">ОПЕРАЦИЙ НЕ НАЙДЕНО</div>`;
+    htmlString = `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size:13px;">${window.escapeHtml((translations[currentLang] && translations[currentLang].msg_no_data) || "ОПЕРАЦИЙ НЕ НАЙДЕНО")}</div>`;
   }
-  repList.innerHTML = htmlString;
+  repList.innerHTML = offlineBannerHtml + htmlString;
 
   // ==========================================
   // ШАГ 3: ОБНОВЛЕНИЕ ПОДВАЛА
@@ -12106,6 +12620,10 @@ window.openContextHelp = function (sectionKey) {
     guideBtn.className = "ctx-help-btn ctx-help-btn--guide";
     guideBtn.textContent = guideLabel;
     guideBtn.addEventListener("click", () => {
+      if (!navigator.onLine) {
+        showOfflineHelpNotice(lang);
+        return;
+      }
       closeModal();
       window.openContextHelpViewer(fullGuideUrl, backLabel);
     });
@@ -12641,6 +13159,10 @@ window.goHelpBack = goHelpBack;
 
 window.openContextHelpViewer = function (url, backLabel) {
   if (!url) return;
+  if (!navigator.onLine) {
+    showOfflineHelpNotice();
+    return;
+  }
 
   const existing = document.getElementById("context-help-viewer");
   if (existing) existing.remove();
