@@ -1402,6 +1402,9 @@ function toggleTheme() {
   if (!hasOwnHelpTheme) {
     window.setHelpViewerTheme(currentTheme, false);
   }
+  if (typeof syncStaffInstallThemeButton === "function") {
+    syncStaffInstallThemeButton();
+  }
 }
 
 window.suppliersList = JSON.parse(
@@ -5982,6 +5985,9 @@ function createIosQuickStepsCard(dict) {
   const card = document.createElement("div");
   card.className = "staff-install-ios-scheme";
 
+  const activeStepNum =
+    (window._staffInstallState && window._staffInstallState.activeIosStep) || "";
+
   const steps = [
     {
       num: "1",
@@ -5994,7 +6000,6 @@ function createIosQuickStepsCard(dict) {
       text:
         dict.staff_inst_ios_v2_step1 ||
         "Если внизу справа есть значок компаса — нажмите его (откроется Safari).",
-      rowModifier: "staff-install-ios-row--accent",
       iconModifier: "staff-install-ios-icon--compass",
     },
     {
@@ -6008,7 +6013,6 @@ function createIosQuickStepsCard(dict) {
       text:
         dict.staff_inst_ios_v2_step2 ||
         "Нажмите значок «Поделиться» в браузере.",
-      rowModifier: "",
       iconModifier: "",
     },
     {
@@ -6021,16 +6025,42 @@ function createIosQuickStepsCard(dict) {
       text:
         dict.staff_inst_ios_v2_step3 ||
         "Пролистайте вниз → «На экран „Домой“» → «Добавить».",
-      rowModifier: "",
       iconModifier: "staff-install-ios-icon--done",
     },
   ];
 
+  const selectStepRow = (targetRow, stepNum) => {
+    const allRows = card.querySelectorAll(".staff-install-ios-row--clickable");
+    allRows.forEach((el) => {
+      const isTarget = el === targetRow;
+      el.classList.toggle("is-active", isTarget);
+      el.setAttribute("aria-pressed", isTarget ? "true" : "false");
+    });
+    if (window._staffInstallState) {
+      window._staffInstallState.activeIosStep = stepNum;
+    }
+  };
+
   steps.forEach((step) => {
+    const isInitialActive = activeStepNum === step.num;
     const row = document.createElement("div");
-    row.className = step.rowModifier
-      ? "staff-install-ios-row " + step.rowModifier
-      : "staff-install-ios-row";
+    row.className = isInitialActive
+      ? "staff-install-ios-row staff-install-ios-row--clickable is-active"
+      : "staff-install-ios-row staff-install-ios-row--clickable";
+    row.setAttribute("role", "button");
+    row.setAttribute("tabindex", "0");
+    row.setAttribute("aria-pressed", isInitialActive ? "true" : "false");
+    row.dataset.step = step.num;
+
+    row.addEventListener("click", () => {
+      selectStepRow(row, step.num);
+    });
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectStepRow(row, step.num);
+      }
+    });
 
     const iconBox = document.createElement("div");
     iconBox.className = step.iconModifier
@@ -6116,6 +6146,29 @@ function syncStaffInstallLangButtons() {
   if (kzBtn) kzBtn.classList.toggle("active", lang === "kz");
 }
 
+function syncStaffInstallThemeButton() {
+  const btn = document.getElementById("staff-install-theme-btn");
+  if (!btn) return;
+  const isLight =
+    document.body && document.body.classList.contains("light-theme");
+  const dict = getStaffInstallDict();
+  const label = dict.theme_toggle || "Смена темы";
+
+  btn.innerHTML = isLight
+    ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>'
+    : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>';
+  btn.setAttribute("aria-label", label);
+  btn.setAttribute("title", label);
+  btn.setAttribute("aria-pressed", isLight ? "true" : "false");
+}
+
+window.toggleStaffInstallTheme = function () {
+  if (typeof toggleTheme === "function") {
+    toggleTheme();
+  }
+  syncStaffInstallThemeButton();
+};
+
 function createStaffInstallStepEl(numText, descText, imgSrc, isPortrait, tagText) {
   const stepEl = document.createElement("div");
   stepEl.className = "staff-install-step";
@@ -6191,6 +6244,7 @@ function renderStaffInstallScreen() {
   const bodyEl = document.getElementById("staff-install-body");
 
   syncStaffInstallLangButtons();
+  syncStaffInstallThemeButton();
 
   if (storeEl) {
     if (state.storeName) {
@@ -6393,6 +6447,7 @@ window.setStaffInstallLang = function (lang) {
     window.safeLocalStorageSet("pos_lang", safeLang);
   }
   syncStaffInstallLangButtons();
+  syncStaffInstallThemeButton();
   if (window._staffInstallState && window._staffInstallState.active) {
     window._staffInstallState._preserveSpoiler = true;
     renderStaffInstallScreen();

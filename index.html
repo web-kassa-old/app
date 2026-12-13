@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.28"></script>
+    <script src="config.js?v=6.0.29"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.28" />
+    <link rel="stylesheet" href="style.css?v=6.0.29" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -261,23 +261,38 @@
             <span class="staff-install-brand-name">TRADE CONTROL</span>
             <span id="staff-install-store" class="staff-install-store" style="display: none"></span>
           </div>
-          <div class="staff-install-lang-switch" role="group" aria-label="Language">
+          <div class="staff-install-controls">
             <button
               type="button"
-              id="staff-install-lang-ru"
-              class="staff-install-lang-btn active"
-              onclick="setStaffInstallLang('ru')"
+              id="staff-install-theme-btn"
+              class="staff-install-theme-btn"
+              onclick="toggleStaffInstallTheme()"
+              aria-label="Смена темы"
+              title="Смена темы"
             >
-              RU
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
             </button>
-            <button
-              type="button"
-              id="staff-install-lang-kz"
-              class="staff-install-lang-btn"
-              onclick="setStaffInstallLang('kz')"
-            >
-              KZ
-            </button>
+            <div class="staff-install-lang-switch" role="group" aria-label="Language">
+              <button
+                type="button"
+                id="staff-install-lang-ru"
+                class="staff-install-lang-btn active"
+                onclick="setStaffInstallLang('ru')"
+              >
+                RU
+              </button>
+              <button
+                type="button"
+                id="staff-install-lang-kz"
+                class="staff-install-lang-btn"
+                onclick="setStaffInstallLang('kz')"
+              >
+                KZ
+              </button>
+            </div>
           </div>
         </div>
 
@@ -4447,7 +4462,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.28";
+        const buildVersion = "6.0.29";
         const version = buildVersion;
 
         const localScripts = [

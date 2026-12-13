@@ -6278,6 +6278,39 @@ html.is-joining #join-screen {
     white-space: nowrap;
 }
 
+.staff-install-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.staff-install-theme-btn {
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    color: var(--accent-yellow);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.staff-install-theme-btn:active {
+    transform: scale(0.95);
+}
+
+body.light-theme .staff-install-theme-btn {
+    color: var(--accent-blue);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
 .staff-install-lang-switch {
     display: inline-flex;
     align-items: center;
@@ -6544,15 +6577,80 @@ html.is-joining #join-screen {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 10px;
+    padding: 10px 10px 10px 9px;
     border-bottom: 1px solid var(--border-main);
+    border-left: 3px solid transparent;
     box-sizing: border-box;
+    transition: background-color 0.16s ease, border-left-color 0.16s ease;
 }
 
-.staff-install-ios-row--accent {
-    background: var(--bg-hover);
-    border-left: 3px solid var(--accent-yellow);
-    padding-left: 8px;
+.staff-install-ios-row--clickable {
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.staff-install-ios-row--clickable.is-active {
+    background: rgba(52, 152, 219, 0.14);
+    border-left-color: var(--accent-blue);
+}
+
+body.light-theme .staff-install-card {
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+body.light-theme .staff-install-ios-scheme {
+    background: #f8f8fb;
+    border-color: #d1d1d6;
+}
+
+body.light-theme .staff-install-ios-row--clickable.is-active {
+    background: rgba(0, 123, 255, 0.1);
+    border-left-color: var(--accent-blue);
+}
+
+body.light-theme .staff-install-ios-icon {
+    background: rgba(0, 123, 255, 0.1);
+    border-color: rgba(0, 123, 255, 0.32);
+    color: #0066d6;
+}
+
+body.light-theme .staff-install-ios-icon--compass {
+    background: rgba(154, 123, 0, 0.1);
+    border-color: rgba(154, 123, 0, 0.45);
+    color: #7c6200;
+}
+
+body.light-theme .staff-install-ios-icon--done {
+    background: #e8f5e9;
+    border-color: #27ae60;
+    color: #1e8449;
+}
+
+body.light-theme .staff-install-ios-browser-hint {
+    background: #f2f2f7;
+    border-color: #aeaeb2;
+}
+
+body.light-theme .staff-install-ios-browser-text {
+    color: #3a3a3c;
+}
+
+body.light-theme .staff-install-copy-btn {
+    background: #ffffff;
+    border-color: #8e8e93;
+    color: #111111;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+body.light-theme .staff-install-copy-btn.is-copied {
+    background: #e8f5e9;
+    border-color: #27ae60;
+    color: #1e8449;
+}
+
+body.light-theme .staff-install-lang-switch {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 .staff-install-ios-row:last-child {
