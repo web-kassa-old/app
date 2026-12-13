@@ -8,7 +8,8 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.26"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="config.js?v=6.0.27"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +100,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.26" />
+    <link rel="stylesheet" href="style.css?v=6.0.27" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -111,8 +112,22 @@
   <body>
     <script>
       // 1. Агрессивный детектор In-App браузеров СРАЗУ при запуске
-      //    (In-App браузеры Telegram/Instagram/Facebook отсекаются всегда, включая ссылки ?k=...)
+      //    В Telegram Mini App (initData) и при наличии ссылки магазина (?k=...) / привязанной кассы
+      //    не блокируем загрузку: TMA сразу пускает в кассу, а обычная ссылка показывает #staff-install-screen.
       (function checkBadBrowser() {
+        const isTMA = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+        if (isTMA) return;
+
+        var hasJoinOrBound = false;
+        try {
+          var p = new URLSearchParams(window.location.search);
+          if ((p.get("k") || "").trim()) hasJoinOrBound = true;
+          if (!hasJoinOrBound && (localStorage.getItem("CLIENT_API_KEY") || "").trim()) {
+            hasJoinOrBound = true;
+          }
+        } catch (e) {}
+        if (hasJoinOrBound) return;
+
         const ua = navigator.userAgent || navigator.vendor || window.opera || "";
         const isBad =
           ua.indexOf("Telegram") > -1 ||
@@ -759,81 +774,6 @@
       </div>
     </div>
 
-    <!-- Компактная ненавязчивая плашка установки PWA «Добавить на экран Домой» (iOS и Android вне standalone) -->
-    <div id="ios-a2hs-banner" class="ios-a2hs-banner" style="display: none" role="region" aria-label="Добавить на экран Домой">
-      <div class="ios-a2hs-banner-main">
-        <span class="ios-a2hs-banner-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 15V3" />
-            <path d="M8 7l4-4 4 4" />
-            <path d="M4 11v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-          </svg>
-        </span>
-        <span class="ios-a2hs-banner-text" data-i18n="ios_a2hs_banner_text">Добавить на экран Домой</span>
-      </div>
-      <div class="ios-a2hs-banner-actions">
-        <button
-          type="button"
-          id="ios-a2hs-action-btn"
-          class="ios-a2hs-how-btn"
-          onclick="handlePwaBannerAction()"
-          data-i18n="ios_a2hs_banner_how"
-        >Как?</button>
-        <button
-          type="button"
-          class="ios-a2hs-close-btn"
-          onclick="dismissIosA2hsBanner()"
-          data-i18n-aria="ios_a2hs_banner_close"
-          aria-label="Закрыть"
-        >✕</button>
-      </div>
-    </div>
-
-    <!-- Пошаговая подсказка iOS «Поделиться → На экран Домой» -->
-    <div
-      id="ios-a2hs-modal"
-      class="ios-a2hs-modal-overlay"
-      style="display: none"
-      onclick="if (event.target === this) closeIosA2hsHintModal()"
-    >
-      <div class="ios-a2hs-modal-card" role="dialog" aria-modal="true" aria-labelledby="ios-a2hs-modal-title">
-        <button
-          type="button"
-          class="ios-a2hs-modal-x"
-          onclick="closeIosA2hsHintModal()"
-          data-i18n-aria="ios_a2hs_banner_close"
-          aria-label="Закрыть"
-        >✕</button>
-        <div class="ios-a2hs-share-icon-wrap" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 15V3" />
-            <path d="M7.5 7.5L12 3l4.5 4.5" />
-            <path d="M4.5 10.5H4a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 4 21h16a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-.5" />
-          </svg>
-        </div>
-        <h3 id="ios-a2hs-modal-title" class="ios-a2hs-modal-title" data-i18n="ios_a2hs_hint_title">
-          Добавить на экран Домой
-        </h3>
-        <ol class="ios-a2hs-steps">
-          <li data-i18n="ios_a2hs_step_1">
-            Если открыли из мессенджера — сначала нажмите значок компаса (Safari) внизу справа.
-          </li>
-          <li data-i18n="ios_a2hs_step_2">
-            Нажмите значок «Поделиться» (квадрат со стрелкой вверх).
-          </li>
-          <li data-i18n="ios_a2hs_step_3">
-            Пролистайте меню вниз → «На экран „Домой“» → «Добавить».
-          </li>
-        </ol>
-        <button
-          type="button"
-          class="ios-a2hs-modal-ok"
-          onclick="closeIosA2hsHintModal()"
-          data-i18n="ios_a2hs_hint_ok"
-        >Понятно</button>
-      </div>
-    </div>
-
     <div class="cat-bar" id="categoryBar"></div>
 
     <div id="catalog"></div>
@@ -1244,6 +1184,17 @@
               <span>📁</span>
             </button>
           </div>
+          <!-- Кнопка добавления ярлыка на экран Домой в Telegram Mini App -->
+          <button
+            type="button"
+            id="btn-tma-add-home"
+            class="s-btn"
+            onclick="triggerTmaAddToHomeScreen()"
+            style="display: none; margin-top: 8px; margin-bottom: 0"
+          >
+            <span data-i18n="tma_add_home_btn">На экран Домой</span>
+            <span>📲</span>
+          </button>
         </div>
 
         <div
@@ -4511,7 +4462,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.26";
+        const buildVersion = "6.0.27";
         const version = buildVersion;
 
         const localScripts = [

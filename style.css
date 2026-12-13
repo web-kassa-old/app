@@ -6585,6 +6585,24 @@ html.is-joining #join-screen {
     color: var(--accent-green);
 }
 
+.staff-install-ios-icon--lg {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+}
+
+.staff-install-ios-step-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.staff-install-ios-num {
+    margin-top: 1px;
+}
+
 .staff-install-ios-icon svg {
     display: block;
     flex-shrink: 0;
@@ -6720,213 +6738,6 @@ html.is-joining #join-screen {
 /* Toast-уведомления и алерты SweetAlert2 всегда поверх всех модалок (включая #context-help-modal с blur) */
 .swal2-container {
     z-index: 2147483640 !important;
-}
-
-/* =========================================
-   КОМПАКТНАЯ ПЛАШКА iOS «НА ЭКРАН ДОМОЙ»
-   ========================================= */
-.ios-a2hs-banner {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 8px;
-    background: var(--bg-card);
-    border-bottom: 1px solid var(--border-main);
-    color: var(--text-main);
-    font-size: 12px;
-    box-sizing: border-box;
-}
-
-body.keyboard-open .ios-a2hs-banner {
-    display: none !important;
-}
-
-.ios-a2hs-banner-main {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
-.ios-a2hs-banner-icon {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    background: rgba(52, 152, 219, 0.14);
-    color: var(--accent-blue, #3498db);
-}
-
-.ios-a2hs-banner-text {
-    font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.ios-a2hs-banner-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-}
-
-.ios-a2hs-how-btn {
-    padding: 4px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--accent-blue, #3498db);
-    background: rgba(52, 152, 219, 0.14);
-    color: var(--accent-blue, #3498db);
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    line-height: 1.2;
-    touch-action: manipulation;
-}
-
-.ios-a2hs-how-btn:active {
-    opacity: 0.8;
-}
-
-.ios-a2hs-close-btn {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border-radius: 6px;
-    border: 1px solid var(--border-light);
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 13px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    line-height: 1;
-    touch-action: manipulation;
-}
-
-.ios-a2hs-modal-overlay {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    background: var(--bg-overlay, rgba(0, 0, 0, 0.72));
-    z-index: 10080;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
-    box-sizing: border-box;
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
-}
-
-.ios-a2hs-modal-card {
-    position: relative;
-    width: 100%;
-    max-width: 330px;
-    background: var(--bg-modal, var(--bg-panel));
-    color: var(--text-main);
-    border: 1px solid var(--border-light);
-    border-radius: 14px;
-    padding: 24px 20px 18px;
-    box-sizing: border-box;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-}
-
-.ios-a2hs-modal-x {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    border: 1px solid var(--border-light);
-    background: var(--bg-hover);
-    color: var(--text-muted);
-    font-size: 14px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-}
-
-.ios-a2hs-share-icon-wrap {
-    width: 84px;
-    height: 84px;
-    border-radius: 20px;
-    background: rgba(52, 152, 219, 0.14);
-    border: 1px solid rgba(52, 152, 219, 0.35);
-    color: var(--accent-blue, #3498db);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 4px;
-}
-
-.ios-a2hs-modal-title {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 800;
-    color: var(--text-main);
-}
-
-.ios-a2hs-modal-text {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.45;
-    color: var(--text-muted);
-}
-
-.ios-a2hs-steps {
-    margin: 2px 0 4px;
-    padding: 0 0 0 20px;
-    width: 100%;
-    box-sizing: border-box;
-    text-align: left;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 13.5px;
-    line-height: 1.4;
-    color: var(--text-main);
-}
-
-.ios-a2hs-steps li {
-    padding-left: 2px;
-}
-
-.ios-a2hs-steps li::marker {
-    color: var(--accent-blue, #3498db);
-    font-weight: 800;
-}
-
-.ios-a2hs-modal-ok {
-    width: 100%;
-    margin-top: 4px;
-    padding: 11px 16px;
-    border: none;
-    border-radius: 8px;
-    background: var(--accent-blue, #2980b9);
-    color: #ffffff;
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-    touch-action: manipulation;
 }
 
 /* =========================================

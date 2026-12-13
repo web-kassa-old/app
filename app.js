@@ -3324,8 +3324,8 @@ async function login(user) {
   badge.style.display = "inline-block";
   clearPin();
   document.getElementById("sb").blur();
-  if (typeof window.updateIosA2hsBannerVisibility === "function") {
-    window.updateIosA2hsBannerVisibility();
+  if (typeof window.syncTmaAddHomeButton === "function") {
+    window.syncTmaAddHomeButton();
   }
 
   // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
@@ -3386,11 +3386,6 @@ function logout() {
   if (typeof window.stopSharedQuaggaScanner === "function") {
     window.stopSharedQuaggaScanner();
   }
-  if (typeof window.closeIosA2hsHintModal === "function") {
-    window.closeIosA2hsHintModal();
-  }
-  const iosBannerEl = document.getElementById("ios-a2hs-banner");
-  if (iosBannerEl) iosBannerEl.style.display = "none";
   currentUser = null;
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
@@ -5891,10 +5886,47 @@ if ("serviceWorker" in navigator) {
   document.getElementById("app-version").innerText = "v: 5.5.1";
 }
 
-const IOS_INSTALL_DISMISSED_KEY = "tc_ios_install_dismissed";
-const IOS_A2HS_DISMISSED_AT_KEY = "tc_ios_a2hs_dismissed_at";
-const IOS_A2HS_DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 window._staffInstallCopyResetTimer = null;
+
+window.isTelegramMiniApp = function () {
+  return !!(window.Telegram?.WebApp?.initData);
+};
+
+window.syncTmaAddHomeButton = function () {
+  const btn = document.getElementById("btn-tma-add-home");
+  if (!btn) return;
+  const isTMA = window.isTelegramMiniApp();
+  const canAdd =
+    isTMA && typeof window.Telegram?.WebApp?.addToHomeScreen === "function";
+  btn.style.display = canAdd ? "flex" : "none";
+};
+
+window.triggerTmaAddToHomeScreen = function () {
+  try {
+    if (
+      window.isTelegramMiniApp() &&
+      typeof window.Telegram?.WebApp?.addToHomeScreen === "function"
+    ) {
+      window.Telegram.WebApp.addToHomeScreen();
+    }
+  } catch (e) {
+    console.warn("Telegram WebApp addToHomeScreen error:", e);
+  }
+};
+
+function initTelegramMiniApp() {
+  const isTMA = window.isTelegramMiniApp();
+  if (isTMA) {
+    try {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    } catch (e) {
+      console.warn("Telegram WebApp init error:", e);
+    }
+  }
+  window.syncTmaAddHomeButton();
+  return isTMA;
+}
 
 window.isIosBrowserDevice = function () {
   const ua = navigator.userAgent || navigator.vendor || window.opera || "";
@@ -5923,154 +5955,17 @@ window.isStandalonePwaMode = function () {
   );
 };
 
-function isIosA2hsBannerDismissed() {
-  try {
-    const rawTs = localStorage.getItem(IOS_A2HS_DISMISSED_AT_KEY);
-    if (!rawTs) return false;
-    const ts = Number(rawTs);
-    if (!Number.isFinite(ts) || ts <= 0) return false;
-    return Date.now() - ts < IOS_A2HS_DISMISS_TTL_MS;
-  } catch (e) {
-    return false;
-  }
+function shouldRequirePwaInstallScreen() {
+  if (window.isTelegramMiniApp()) return false;
+  const env = detectStaffInstallEnv();
+  return Boolean(env.isMobile && !env.isStandalone && env.scenario !== "none");
 }
-
-window.updateIosA2hsBannerVisibility = function () {
-  const banner = document.getElementById("ios-a2hs-banner");
-  if (!banner) return;
-
-  const canShowBase =
-    Boolean(currentUser) &&
-    !window.isStandalonePwaMode() &&
-    !window._staffAppInstalled &&
-    !isIosA2hsBannerDismissed();
-
-  let mode = "";
-  if (canShowBase) {
-    if (window.isIosBrowserDevice()) {
-      mode = "ios";
-    } else if (
-      window.isAndroidBrowserDevice() &&
-      Boolean(window._deferredInstallPrompt)
-    ) {
-      mode = "android";
-    }
-  }
-
-  if (!mode) {
-    banner.style.display = "none";
-    banner.dataset.pwaMode = "";
-    return;
-  }
-
-  banner.dataset.pwaMode = mode;
-  const actionBtn = document.getElementById("ios-a2hs-action-btn");
-  if (actionBtn) {
-    const key =
-      mode === "android" ? "pwa_banner_install_btn" : "ios_a2hs_banner_how";
-    const dict =
-      (typeof translations !== "undefined" &&
-        translations &&
-        (translations[currentLang] || translations.ru)) ||
-      {};
-    actionBtn.setAttribute("data-i18n", key);
-    actionBtn.textContent =
-      dict[key] || (mode === "android" ? "Установить" : "Как?");
-  }
-
-  banner.style.display = "flex";
-};
-
-window.handlePwaBannerAction = async function () {
-  const banner = document.getElementById("ios-a2hs-banner");
-  const mode = (banner && banner.dataset.pwaMode) || "";
-
-  if (mode === "android" && window._deferredInstallPrompt) {
-    const deferredPrompt = window._deferredInstallPrompt;
-    try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      window._deferredInstallPrompt = null;
-      if (choice && choice.outcome === "accepted") {
-        window._staffAppInstalled = true;
-      }
-    } catch (e) {
-      console.warn("PWA install prompt error:", e);
-      window._deferredInstallPrompt = null;
-    }
-    window.updateIosA2hsBannerVisibility();
-    return;
-  }
-
-  window.openIosA2hsHintModal();
-};
-
-window.dismissIosA2hsBanner = function () {
-  const nowStr = String(Date.now());
-  if (typeof window.safeLocalStorageSet === "function") {
-    window.safeLocalStorageSet(IOS_A2HS_DISMISSED_AT_KEY, nowStr);
-  } else {
-    try {
-      localStorage.setItem(IOS_A2HS_DISMISSED_AT_KEY, nowStr);
-    } catch (e) {}
-  }
-  const banner = document.getElementById("ios-a2hs-banner");
-  if (banner) banner.style.display = "none";
-  window.closeIosA2hsHintModal();
-};
-
-window.openIosA2hsHintModal = function () {
-  const modal = document.getElementById("ios-a2hs-modal");
-  if (modal) modal.style.display = "flex";
-};
-
-window.closeIosA2hsHintModal = function () {
-  const modal = document.getElementById("ios-a2hs-modal");
-  if (modal) modal.style.display = "none";
-};
 
 window._staffInstallState = {
   active: false,
   scenario: "none",
   storeName: "",
 };
-
-function isIosInstallDismissedInSession() {
-  try {
-    return sessionStorage.getItem(IOS_INSTALL_DISMISSED_KEY) === "1";
-  } catch (e) {
-    return false;
-  }
-}
-
-function dismissIosInstallScreen() {
-  try {
-    sessionStorage.setItem(IOS_INSTALL_DISMISSED_KEY, "1");
-  } catch (e) {}
-
-  if (window._staffInstallCopyResetTimer) {
-    clearTimeout(window._staffInstallCopyResetTimer);
-    window._staffInstallCopyResetTimer = null;
-  }
-  if (window._staffInstallState) {
-    window._staffInstallState.active = false;
-  }
-  if (document.documentElement) {
-    document.documentElement.classList.remove("is-joining");
-  }
-
-  const joinScreen = document.getElementById("join-screen");
-  const googleScreen = document.getElementById("google-screen");
-  const pinScreen = document.getElementById("pin-screen");
-  const installScreen = document.getElementById("staff-install-screen");
-  if (installScreen) installScreen.style.display = "none";
-  if (joinScreen) joinScreen.style.display = "none";
-  if (googleScreen) googleScreen.style.display = "none";
-  if (pinScreen) pinScreen.style.display = "flex";
-
-  checkBlockTimer();
-  displayAppVersion();
-}
 
 async function copyCurrentUrlOnInstallScreen(btnEl) {
   const url = window.location.href;
@@ -6133,54 +6028,43 @@ function createIosQuickStepsCard(dict) {
 
   const steps = [
     {
+      num: "1",
       iconHtml:
-        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<circle cx="12" cy="12" r="9" />' +
-        '<polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8" />' +
-        '<circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />' +
+        '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="9.5" />' +
+        '<polygon points="16.4 7.6 14.2 14.2 7.6 16.4 9.8 9.8 16.4 7.6" />' +
+        '<circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />' +
         "</svg>",
-      textHtml:
-        dict.staff_inst_ios_quick_telegram ||
-        "Если открылось в <strong>Telegram</strong> — нажмите значок <strong>компаса</strong> внизу справа, чтобы перейти в Safari",
+      text:
+        dict.staff_inst_ios_v2_step1 ||
+        "Если внизу справа есть значок компаса — нажмите его (откроется Safari).",
       rowModifier: "staff-install-ios-row--accent",
       iconModifier: "staff-install-ios-icon--compass",
     },
     {
+      num: "2",
       iconHtml:
-        '<svg viewBox="0 0 40 24" width="36" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<circle cx="4" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
-        '<circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
-        '<circle cx="14" cy="12" r="1.4" fill="currentColor" stroke="none" />' +
-        '<path d="M18 12h4m-1.8-2 2 2-2 2" stroke-width="1.5" />' +
-        '<path d="M27.5 10.5H26a1.5 1.5 0 0 0-1.5 1.5v6.5A1.5 1.5 0 0 0 26 20h10a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-1.5" />' +
-        '<path d="M31 14.5V4.5m0 0-3 3m3-3 3 3" />' +
+        '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M12 15V3" />' +
+        '<path d="M7.5 7.5 12 3l4.5 4.5" />' +
+        '<path d="M5 10.5H4.5A1.5 1.5 0 0 0 3 12v7.5A1.5 1.5 0 0 0 4.5 21h15a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5H19" />' +
         "</svg>",
-      textHtml:
-        dict.staff_inst_ios_quick_step1 ||
-        "Нажмите <strong>••• → Поделиться</strong> (или сразу значок <strong>Поделиться</strong> внизу экрана)",
+      text:
+        dict.staff_inst_ios_v2_step2 ||
+        "Нажмите значок «Поделиться» в браузере.",
       rowModifier: "",
       iconModifier: "",
     },
     {
+      num: "3",
       iconHtml:
-        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<rect x="3.5" y="3.5" width="17" height="17" rx="4" />' +
         '<path d="M12 8v8M8 12h8" />' +
         "</svg>",
-      textHtml:
-        dict.staff_inst_ios_quick_step2 ||
-        "Выберите <strong>На экран «Домой»</strong>",
-      rowModifier: "",
-      iconModifier: "",
-    },
-    {
-      iconHtml:
-        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<polyline points="5 12.5 10 17.5 19 7.5" />' +
-        "</svg>",
-      textHtml:
-        dict.staff_inst_ios_quick_step3 ||
-        "Нажмите <strong>Добавить</strong> — иконка появится на рабочем столе",
+      text:
+        dict.staff_inst_ios_v2_step3 ||
+        "Пролистайте вниз → «На экран „Домой“» → «Добавить».",
       rowModifier: "",
       iconModifier: "staff-install-ios-icon--done",
     },
@@ -6194,17 +6078,26 @@ function createIosQuickStepsCard(dict) {
 
     const iconBox = document.createElement("div");
     iconBox.className = step.iconModifier
-      ? "staff-install-ios-icon " + step.iconModifier
-      : "staff-install-ios-icon";
+      ? "staff-install-ios-icon staff-install-ios-icon--lg " + step.iconModifier
+      : "staff-install-ios-icon staff-install-ios-icon--lg";
     iconBox.setAttribute("aria-hidden", "true");
     iconBox.innerHTML = step.iconHtml;
 
+    const textWrap = document.createElement("div");
+    textWrap.className = "staff-install-ios-step-body";
+
+    const numBadge = document.createElement("span");
+    numBadge.className = "staff-install-step-num staff-install-ios-num";
+    numBadge.textContent = step.num;
+
     const textEl = document.createElement("p");
     textEl.className = "staff-install-ios-step-text";
-    textEl.innerHTML = step.textHtml;
+    textEl.textContent = step.text;
 
+    textWrap.appendChild(numBadge);
+    textWrap.appendChild(textEl);
     row.appendChild(iconBox);
-    row.appendChild(textEl);
+    row.appendChild(textWrap);
     card.appendChild(row);
   });
 
@@ -6419,10 +6312,10 @@ function renderStaffInstallScreen() {
     titleEl.textContent =
       dict.staff_inst_safari_title || "Выведите иконку кассы на экран";
 
-    // 1. Компактная универсальная 3-шаговая схема с inline-SVG
+    // Чёткая 3-шаговая инструкция с крупными SVG-иконками (без кнопки обхода в браузере)
     bodyEl.appendChild(createIosQuickStepsCard(dict));
 
-    // 2. Компактная строка для Яндекс / Chrome с кнопкой копирования URL
+    // Компактная подсказка для Яндекс / Chrome с кнопкой копирования ссылки
     const browserHintEl = document.createElement("div");
     browserHintEl.className = "staff-install-ios-browser-hint";
 
@@ -6445,84 +6338,12 @@ function renderStaffInstallScreen() {
     browserHintEl.appendChild(copyBtn);
     bodyEl.appendChild(browserHintEl);
 
-    // 3. Заметная кнопка входа в кассу сразу в браузере (снимает жёсткую блокировку на iOS)
-    const openBrowserBtn = document.createElement("button");
-    openBrowserBtn.type = "button";
-    openBrowserBtn.className =
-      "staff-install-primary-btn staff-install-ios-open-btn";
-    openBrowserBtn.textContent =
-      dict.staff_inst_ios_open_browser_btn ||
-      "Открыть кассу сейчас (в браузере)";
-    openBrowserBtn.addEventListener("click", () => {
-      dismissIosInstallScreen();
-    });
-    bodyEl.appendChild(openBrowserBtn);
-
-    // 4. Пошаговые скриншоты Safari — под сворачиваемым спойлером (закрыт по умолчанию)
-    const spoilerEl = document.createElement("details");
-    spoilerEl.className = "staff-install-spoiler";
-    if (wasSpoilerOpen) {
-      spoilerEl.open = true;
-    }
-
-    const summaryEl = document.createElement("summary");
-    summaryEl.className = "staff-install-spoiler-summary";
-
-    const summaryLabel = document.createElement("span");
-    summaryLabel.textContent =
-      dict.staff_inst_ios_spoiler_title || "Показать пошаговые скриншоты";
-
-    const chevronEl = document.createElement("span");
-    chevronEl.className = "staff-install-spoiler-chevron";
-    chevronEl.setAttribute("aria-hidden", "true");
-    chevronEl.innerHTML =
-      '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<polyline points="5 8 10 13 15 8" />' +
-      "</svg>";
-
-    summaryEl.appendChild(summaryLabel);
-    summaryEl.appendChild(chevronEl);
-    spoilerEl.appendChild(summaryEl);
-
-    const spoilerBodyEl = document.createElement("div");
-    spoilerBodyEl.className = "staff-install-spoiler-body";
-    spoilerBodyEl.appendChild(
-      createStaffInstallStepEl(
-        "1",
-        dict.staff_inst_ios_step1 ||
-          "Если в правом нижнем углу есть значок компаса — сначала нажмите на него",
-        "./help/img/setup/step5_ios_compass.png",
-        true,
-        dict.staff_inst_ios_step1_tag || "Если открыли из Telegram",
-      ),
-    );
-    spoilerBodyEl.appendChild(
-      createStaffInstallStepEl(
-        "2",
-        dict.staff_inst_safari_step1 ||
-          "Нажмите кнопку «Поделиться» внизу экрана",
-        "./help/img/setup/step4_ios_share.png",
-        false,
-      ),
-    );
-    spoilerBodyEl.appendChild(
-      createStaffInstallStepEl(
-        "3",
-        dict.staff_inst_safari_step2 ||
-          'Выберите «На экран "Домой"» и нажмите «Добавить»',
-        "./help/img/setup/step4_ios_homescreen.png",
-        true,
-      ),
-    );
     const noteEl = document.createElement("p");
     noteEl.className = "staff-install-note";
     noteEl.textContent =
       dict.staff_inst_safari_note ||
       "После этого открывайте кассу через иконку на рабочем столе";
-    spoilerBodyEl.appendChild(noteEl);
-
-    spoilerEl.appendChild(spoilerBodyEl);
-    bodyEl.appendChild(spoilerEl);
+    bodyEl.appendChild(noteEl);
   } else if (scenario === "android") {
     titleEl.textContent =
       dict.staff_inst_chrome_title || "Выведите иконку кассы на экран";
@@ -6531,8 +6352,7 @@ function renderStaffInstallScreen() {
       const installBtn = document.createElement("button");
       installBtn.type = "button";
       installBtn.className = "staff-install-primary-btn";
-      installBtn.textContent =
-        dict.staff_inst_chrome_install_btn || "Установить иконку кассы";
+      installBtn.textContent = dict.pwa_banner_install_btn || "Установить";
       installBtn.addEventListener("click", () => {
         triggerAndroidInstallPrompt(installBtn);
       });
@@ -6545,33 +6365,32 @@ function renderStaffInstallScreen() {
         "Нажмите кнопку, подтвердите «Установить» — иконка появится на главном экране через 5–10 секунд";
       bodyEl.appendChild(hintEl);
     } else {
-      bodyEl.appendChild(
-        createStaffInstallStepEl(
-          "1",
-          dict.staff_inst_android_step1 ||
-            "Нажмите три точки (⋮) в правом верхнем углу и выберите «Установить и создать ярлык»",
-          "./help/img/setup/step4_android_menu.png",
-          true,
-        ),
-      );
-      bodyEl.appendChild(
-        createStaffInstallStepEl(
-          "2",
-          dict.staff_inst_android_step2 ||
-            "Выберите верхний пункт «Установить» (не «Создать ярлык»)",
-          "./help/img/setup/step4_android_install.png",
-          false,
-        ),
-      );
-      bodyEl.appendChild(
-        createStaffInstallStepEl(
-          "3",
-          dict.staff_inst_android_step3 ||
-            "В появившемся окне подтвердите — нажмите «Установить»",
-          "./help/img/setup/step4_android_confirm.png",
-          false,
-        ),
-      );
+      const fallbackCard = document.createElement("div");
+      fallbackCard.className = "staff-install-ios-scheme";
+
+      const row = document.createElement("div");
+      row.className = "staff-install-ios-row";
+
+      const iconBox = document.createElement("div");
+      iconBox.className = "staff-install-ios-icon staff-install-ios-icon--lg";
+      iconBox.setAttribute("aria-hidden", "true");
+      iconBox.innerHTML =
+        '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true">' +
+        '<circle cx="12" cy="5.5" r="2" />' +
+        '<circle cx="12" cy="12" r="2" />' +
+        '<circle cx="12" cy="18.5" r="2" />' +
+        "</svg>";
+
+      const hintText = document.createElement("p");
+      hintText.className = "staff-install-ios-step-text";
+      hintText.textContent =
+        dict.staff_inst_android_short_hint ||
+        "Нажмите ⋮ в углу → Установить приложение";
+
+      row.appendChild(iconBox);
+      row.appendChild(hintText);
+      fallbackCard.appendChild(row);
+      bodyEl.appendChild(fallbackCard);
 
       const noteEl = document.createElement("p");
       noteEl.className = "staff-install-note";
@@ -6632,9 +6451,6 @@ window.onStaffInstallPromptReady = function () {
   ) {
     renderStaffInstallScreen();
   }
-  if (typeof window.updateIosA2hsBannerVisibility === "function") {
-    window.updateIosA2hsBannerVisibility();
-  }
 };
 
 function showStaffInstalledSuccessScreen() {
@@ -6646,9 +6462,6 @@ function showStaffInstalledSuccessScreen() {
 window.onStaffAppInstalled = function () {
   if (window._staffInstallState && window._staffInstallState.active) {
     showStaffInstalledSuccessScreen();
-  }
-  if (typeof window.updateIosA2hsBannerVisibility === "function") {
-    window.updateIosA2hsBannerVisibility();
   }
 };
 
@@ -6961,8 +6774,13 @@ async function handleJoinLinkOnStartup(joinKey) {
         document.documentElement.classList.remove("is-joining");
       }
 
-      // На iOS и Android не блокируем вход экраном установки PWA — сразу пускаем на #pin-screen / в кассу;
-      // внутри кассы показывается компактная плашка установки (iOS: «Как?», Android: «Установить» в 1 клик).
+      // На мобильных устройствах вне TMA и вне режима PWA строго требуем установку ярлыка до #pin-screen
+      if (shouldRequirePwaInstallScreen()) {
+        showStaffInstallScreen(installEnv.scenario, data.store_name || "");
+        displayAppVersion();
+        return;
+      }
+
       const joinScreen = document.getElementById("join-screen");
       const googleScreen = document.getElementById("google-screen");
       const pinScreen = document.getElementById("pin-screen");
@@ -7060,6 +6878,7 @@ async function validateBoundStaffJoinKeyOnStartup() {
 }
 
 window.addEventListener("load", () => {
+  initTelegramMiniApp();
   checkBlockTimer();
   applyLanguage(currentLang);
   if (!window.tokenClient && typeof initGoogleAuth === "function") {
@@ -7069,9 +6888,14 @@ window.addEventListener("load", () => {
   if (window._pendingJoinKey) {
     handleJoinLinkOnStartup(window._pendingJoinKey);
   } else if (CLIENT_API_KEY) {
-    // Если ключ уже есть в памяти телефона, пропускаем Google и сразу показываем ПИН-код
-    document.getElementById("google-screen").style.display = "none";
-    document.getElementById("pin-screen").style.display = "flex";
+    if (shouldRequirePwaInstallScreen()) {
+      const installEnv = detectStaffInstallEnv();
+      showStaffInstallScreen(installEnv.scenario, "");
+    } else {
+      // Если ключ уже есть в памяти телефона, пропускаем Google и сразу показываем ПИН-код
+      document.getElementById("google-screen").style.display = "none";
+      document.getElementById("pin-screen").style.display = "flex";
+    }
     // Для устройств сотрудников тихо проверяем актуальность Ссылки магазина при старте
     validateBoundStaffJoinKeyOnStartup();
   } else {
