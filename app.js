@@ -3324,9 +3324,6 @@ async function login(user) {
   badge.style.display = "inline-block";
   clearPin();
   document.getElementById("sb").blur();
-  if (typeof window.syncTmaAddHomeButton === "function") {
-    window.syncTmaAddHomeButton();
-  }
 
   // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
   // Мгновенно открываем кассу на локальном кэше и запускаем лёгкий ping -> delta/full
@@ -5888,46 +5885,6 @@ if ("serviceWorker" in navigator) {
 
 window._staffInstallCopyResetTimer = null;
 
-window.isTelegramMiniApp = function () {
-  return !!(window.Telegram?.WebApp?.initData);
-};
-
-window.syncTmaAddHomeButton = function () {
-  const btn = document.getElementById("btn-tma-add-home");
-  if (!btn) return;
-  const isTMA = window.isTelegramMiniApp();
-  const canAdd =
-    isTMA && typeof window.Telegram?.WebApp?.addToHomeScreen === "function";
-  btn.style.display = canAdd ? "flex" : "none";
-};
-
-window.triggerTmaAddToHomeScreen = function () {
-  try {
-    if (
-      window.isTelegramMiniApp() &&
-      typeof window.Telegram?.WebApp?.addToHomeScreen === "function"
-    ) {
-      window.Telegram.WebApp.addToHomeScreen();
-    }
-  } catch (e) {
-    console.warn("Telegram WebApp addToHomeScreen error:", e);
-  }
-};
-
-function initTelegramMiniApp() {
-  const isTMA = window.isTelegramMiniApp();
-  if (isTMA) {
-    try {
-      window.Telegram.WebApp.ready();
-      window.Telegram.WebApp.expand();
-    } catch (e) {
-      console.warn("Telegram WebApp init error:", e);
-    }
-  }
-  window.syncTmaAddHomeButton();
-  return isTMA;
-}
-
 window.isIosBrowserDevice = function () {
   const ua = navigator.userAgent || navigator.vendor || window.opera || "";
   const maxTouch = Number(navigator.maxTouchPoints) || 0;
@@ -5956,7 +5913,6 @@ window.isStandalonePwaMode = function () {
 };
 
 function shouldRequirePwaInstallScreen() {
-  if (window.isTelegramMiniApp()) return false;
   const env = detectStaffInstallEnv();
   return Boolean(env.isMobile && !env.isStandalone && env.scenario !== "none");
 }
@@ -6774,7 +6730,7 @@ async function handleJoinLinkOnStartup(joinKey) {
         document.documentElement.classList.remove("is-joining");
       }
 
-      // На мобильных устройствах вне TMA и вне режима PWA строго требуем установку ярлыка до #pin-screen
+      // На мобильных устройствах вне режима PWA строго требуем установку ярлыка до #pin-screen
       if (shouldRequirePwaInstallScreen()) {
         showStaffInstallScreen(installEnv.scenario, data.store_name || "");
         displayAppVersion();
@@ -6878,7 +6834,6 @@ async function validateBoundStaffJoinKeyOnStartup() {
 }
 
 window.addEventListener("load", () => {
-  initTelegramMiniApp();
   checkBlockTimer();
   applyLanguage(currentLang);
   if (!window.tokenClient && typeof initGoogleAuth === "function") {

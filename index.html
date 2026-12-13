@@ -8,8 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="config.js?v=6.0.27"></script>
+    <script src="config.js?v=6.0.28"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -100,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.27" />
+    <link rel="stylesheet" href="style.css?v=6.0.28" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -112,12 +111,9 @@
   <body>
     <script>
       // 1. Агрессивный детектор In-App браузеров СРАЗУ при запуске
-      //    В Telegram Mini App (initData) и при наличии ссылки магазина (?k=...) / привязанной кассы
-      //    не блокируем загрузку: TMA сразу пускает в кассу, а обычная ссылка показывает #staff-install-screen.
+      //    При наличии ссылки магазина (?k=...) или привязанной кассы не обрываем загрузку —
+      //    мобильный пользователь увидит #staff-install-screen с пошаговой инструкцией установки PWA.
       (function checkBadBrowser() {
-        const isTMA = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
-        if (isTMA) return;
-
         var hasJoinOrBound = false;
         try {
           var p = new URLSearchParams(window.location.search);
@@ -1184,17 +1180,6 @@
               <span>📁</span>
             </button>
           </div>
-          <!-- Кнопка добавления ярлыка на экран Домой в Telegram Mini App -->
-          <button
-            type="button"
-            id="btn-tma-add-home"
-            class="s-btn"
-            onclick="triggerTmaAddToHomeScreen()"
-            style="display: none; margin-top: 8px; margin-bottom: 0"
-          >
-            <span data-i18n="tma_add_home_btn">На экран Домой</span>
-            <span>📲</span>
-          </button>
         </div>
 
         <div
@@ -4462,7 +4447,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.27";
+        const buildVersion = "6.0.28";
         const version = buildVersion;
 
         const localScripts = [
