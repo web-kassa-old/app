@@ -2399,7 +2399,11 @@ function openExcelSheetSelectorModal(validSheets, processedSheets, fileRegistryK
 
       if (!processedSheets.includes(sheetData.name)) {
         processedSheets.push(sheetData.name);
-        sessionStorage.setItem(fileRegistryKey, JSON.stringify(processedSheets));
+        try {
+          sessionStorage.setItem(fileRegistryKey, JSON.stringify(processedSheets));
+        } catch (storageErr) {
+          console.warn("sessionStorage quota/access error (processedSheets):", storageErr);
+        }
       }
 
       cleanup();
@@ -2856,9 +2860,15 @@ window.processInvoiceFile = async function () {
     } else {
       // Инициализируем реестр обработанных листов для этого файла
       const fileRegistryKey = `processed_${window.mapper2State.fileName}`;
-      const processedSheets = JSON.parse(
-        sessionStorage.getItem(fileRegistryKey) || "[]",
-      );
+      let processedSheets = [];
+      try {
+        processedSheets = JSON.parse(
+          sessionStorage.getItem(fileRegistryKey) || "[]",
+        );
+        if (!Array.isArray(processedSheets)) processedSheets = [];
+      } catch (storageErr) {
+        processedSheets = [];
+      }
 
       // Если листов несколько — прячем системный лоадер и открываем выбор/предпросмотр
       window.hideLoading();

@@ -131,7 +131,11 @@ window.renderSmartMapperModal = function (complexColumns) {
     let cols = complexColumns || window.complexColumnsToTokenize || [];
     cols = cols.map(c => typeof c === 'string' ? { colName: c, example: "" } : c);
 
-    const lang = window.currentLang || localStorage.getItem("pos_lang") || "ru";
+    let storedLang = "";
+    try {
+      storedLang = localStorage.getItem("pos_lang") || "";
+    } catch (e) {}
+    const lang = window.currentLang || storedLang || "ru";
     const t =
       typeof translations !== "undefined" && translations[lang]
         ? translations[lang]
@@ -297,7 +301,11 @@ window.renderSmartMapperModal = function (complexColumns) {
                 const label = this.closest(".checkbox-item");
                 if (this.checked) label.classList.add("active"); else label.classList.remove("active");
                 const selected = Array.from(checkboxes).filter((box) => box.checked).map((box) => box.dataset.name);
-                const curLang = window.currentLang || localStorage.getItem("pos_lang") || "ru";
+                let storedCurLang = "";
+                try {
+                    storedCurLang = localStorage.getItem("pos_lang") || "";
+                } catch (e) {}
+                const curLang = window.currentLang || storedCurLang || "ru";
                 const curTr = (typeof translations !== "undefined" && translations[curLang]) || {};
                 const curEmptyText = curTr.smart_mapper_empty || emptyChipsLabel;
                 chipsContainer.innerHTML = selected.length > 0 ? selected.map((name) => `<span class="chip">${name}</span>`).join("") : `<span class="empty-chips" data-i18n="smart_mapper_empty">${curEmptyText}</span>`;
@@ -523,7 +531,11 @@ window.showTokenizer = function (columnName, tokensArray, paramsList) {
   if (!overlay) return;
 
   // 1. Получаем текущие переводы
-  const lang = window.currentLang || localStorage.getItem("pos_lang") || "ru";
+  let storedTokLang = "";
+  try {
+    storedTokLang = localStorage.getItem("pos_lang") || "";
+  } catch (e) {}
+  const lang = window.currentLang || storedTokLang || "ru";
   const tr =
     typeof translations !== "undefined" && translations[lang]
       ? translations[lang]

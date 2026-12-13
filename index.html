@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.0"></script>
+    <script src="config.js?v=6.0.21"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.20" />
+    <link rel="stylesheet" href="style.css?v=6.0.21" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -174,9 +174,13 @@
           if (rawKey && rawKey.trim()) {
             const cleanKey = rawKey.trim();
             let existingApiKey = "";
+            let existingJoinKey = "";
             try {
               existingApiKey = String(
                 localStorage.getItem("CLIENT_API_KEY") || "",
+              ).trim();
+              existingJoinKey = String(
+                localStorage.getItem("STAFF_JOIN_KEY") || "",
               ).trim();
             } catch (storageErr) {}
 
@@ -193,11 +197,16 @@
                 document.documentElement.classList.add("is-joining");
               } else {
                 try {
-                  if (!localStorage.getItem("STAFF_JOIN_KEY")) {
+                  if (!existingJoinKey) {
                     localStorage.setItem("STAFF_JOIN_KEY", cleanKey);
                   }
                 } catch (jkErr) {}
               }
+            } else if (existingApiKey && existingJoinKey && existingJoinKey === cleanKey) {
+              // Повторный вход в обычном браузере по той же ссылке магазина:
+              // не блокируем запуск сетевым resolveJoinKey — сразу открываем #pin-screen из кэша
+              window._pendingJoinKey = "";
+              document.documentElement.classList.remove("is-joining");
             } else {
               window._pendingJoinKey = cleanKey;
               document.documentElement.classList.add("is-joining");
@@ -4437,11 +4446,9 @@
     <!-- Автоматический загрузчик локальных скриптов (Zero-Manual-Step) -->
     <script>
       (function () {
-        // Метка времени. Math.floor(Date.now() / 3600000) сбрасывает кэш раз в час.
-        // Если хотите, чтобы кэш сбрасывался вообще при каждом обновлении страницы (F5),
-        // используйте просто: const version = Date.now();
-        const buildVersion = "6.0.20";
-        const version = buildVersion + "_" + Date.now();
+        // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
+        const buildVersion = "6.0.21";
+        const version = buildVersion;
 
         const localScripts = [
           "translations.js",

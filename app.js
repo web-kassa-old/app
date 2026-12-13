@@ -173,9 +173,15 @@ function initGoogleAuth() {
                   );
                 }
               } else if (serverResult.status === "EXISTING_CLIENT") {
-                localStorage.removeItem("STAFF_JOIN_KEY");
+                try {
+                  localStorage.removeItem("STAFF_JOIN_KEY");
+                } catch (e) {}
                 if (serverResult.api_key) {
-                  localStorage.setItem("CLIENT_API_KEY", serverResult.api_key);
+                  window.safeLocalStorageSet(
+                    "CLIENT_API_KEY",
+                    serverResult.api_key,
+                    { critical: true },
+                  );
                   CLIENT_API_KEY = serverResult.api_key;
                 }
                 googleScreen.style.display = "none";
@@ -351,6 +357,77 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+// === БЕЗОПАСНАЯ ЗАПИСЬ В LOCALSTORAGE (ЗАЩИТА ОТ QUOTAEXCEEDEDERROR НА iOS) ===
+window.safeLocalStorageSet = function (key, value, options) {
+  const opts = options || {};
+  const strKey = String(key || "");
+  const strVal = String(value);
+  try {
+    localStorage.setItem(strKey, strVal);
+    return true;
+  } catch (err) {
+    const isQuota =
+      err &&
+      (err.name === "QuotaExceededError" ||
+        err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+        err.code === 22 ||
+        err.code === 1014);
+    if (isQuota) {
+      // Освобождаем некритичные кэши (в первую очередь накопленные отчёты report_*)
+      try {
+        const disposablePrefixes = ["report_", "totals_cache_"];
+        const disposableKeys = [
+          "kaspiTemplatesCache",
+          "suppliersCache",
+          "suppliers_cache",
+          "logistics_blocks_cache",
+          "logistics_markers_cache",
+        ];
+        Object.keys(localStorage).forEach((k) => {
+          if (k === strKey) return;
+          if (
+            disposablePrefixes.some((p) => k.startsWith(p)) ||
+            disposableKeys.includes(k)
+          ) {
+            try {
+              localStorage.removeItem(k);
+            } catch (rmErr) {}
+          }
+        });
+      } catch (cleanupErr) {}
+      try {
+        localStorage.setItem(strKey, strVal);
+        return true;
+      } catch (retryErr) {
+        // Для критических записей (офлайн-очередь чеков, авторизация) можем освободить db_cache
+        if (opts.critical && strKey !== "db_cache") {
+          try {
+            localStorage.removeItem("db_cache");
+            localStorage.removeItem("staff_cache");
+          } catch (rmDbErr) {}
+          try {
+            localStorage.setItem(strKey, strVal);
+            return true;
+          } catch (finalErr) {
+            console.warn(
+              `[Storage] Не удалось сохранить критический ключ "${strKey}" после очистки кэша:`,
+              finalErr,
+            );
+            return false;
+          }
+        }
+        console.warn(
+          `[Storage] Переполнение localStorage при записи "${strKey}":`,
+          retryErr,
+        );
+        return false;
+      }
+    }
+    console.warn(`[Storage] Ошибка записи localStorage "${strKey}":`, err);
+    return false;
+  }
+};
+
 // 1. Читаем адресную строку и режим запуска (обычный браузер vs установленный ярлык)
 const isStandaloneApp =
   (window.matchMedia &&
@@ -361,14 +438,32 @@ window._isStandaloneMode = isStandaloneApp;
 const urlParams = new URLSearchParams(window.location.search);
 const langParam = urlParams.get("lang") || window._pendingLangParam || null;
 const rawUrlJoinKey = urlParams.get("k");
-const existingStoredApiKey = String(
-  localStorage.getItem("CLIENT_API_KEY") || "",
-).trim();
+let existingStoredApiKey = "";
+let existingStoredJoinKey = "";
+try {
+  existingStoredApiKey = String(
+    localStorage.getItem("CLIENT_API_KEY") || "",
+  ).trim();
+  existingStoredJoinKey = String(
+    localStorage.getItem("STAFF_JOIN_KEY") || "",
+  ).trim();
+} catch (storageInitErr) {}
 
-// Если приложение открыто как установленный ярлык и ключ магазина уже в localStorage,
-// повторный resolveJoinKey не нужен — достаточно очистить адресную строку
+const cleanUrlJoinKey = String(
+  window._pendingJoinKey || rawUrlJoinKey || "",
+).trim();
+const isSameCachedStaffJoin = Boolean(
+  cleanUrlJoinKey &&
+    existingStoredApiKey &&
+    existingStoredJoinKey &&
+    existingStoredJoinKey === cleanUrlJoinKey,
+);
+
+// Если приложение открыто как установленный ярлык (ключ уже в localStorage) ИЛИ
+// в обычном браузере по той же ссылке ?k=..., что уже привязана к устройству —
+// не блокируем запуск сетевым resolveJoinKey, стартуем мгновенно из кэша
 if (window._pendingJoinKey) {
-  if (isStandaloneApp && existingStoredApiKey) {
+  if ((isStandaloneApp && existingStoredApiKey) || isSameCachedStaffJoin) {
     window._pendingJoinKey = "";
     if (document.documentElement) {
       document.documentElement.classList.remove("is-joining");
@@ -377,7 +472,7 @@ if (window._pendingJoinKey) {
     document.documentElement.classList.add("is-joining");
   }
 } else if (rawUrlJoinKey && String(rawUrlJoinKey).trim()) {
-  if (!isStandaloneApp || !existingStoredApiKey) {
+  if ((!isStandaloneApp || !existingStoredApiKey) && !isSameCachedStaffJoin) {
     window._pendingJoinKey = String(rawUrlJoinKey).trim();
     if (document.documentElement) {
       document.documentElement.classList.add("is-joining");
@@ -391,10 +486,14 @@ let currentLang;
 // 2. Проверяем, пришел ли язык из ссылки
 if (langParam === "kz" || langParam === "ru") {
   currentLang = langParam;
-  localStorage.setItem("pos_lang", langParam); // Сохраняем в кэш
+  window.safeLocalStorageSet("pos_lang", langParam); // Сохраняем в кэш
 } else {
   // Если кассир зашел по обычной ссылке без параметра, достаем язык из памяти
-  currentLang = localStorage.getItem("pos_lang") || "ru";
+  let savedInitLang = "ru";
+  try {
+    savedInitLang = localStorage.getItem("pos_lang") || "ru";
+  } catch (e) {}
+  currentLang = savedInitLang;
 }
 
 // В установленном ярлыке (standalone) стираем ?k=... из адресной строки;
@@ -755,7 +854,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
 
       // 4. Успех! Тихо сохраняем в кэш только при валидном cacheKey и не-деструктивном action
       if (canUseCache && data && data.success) {
-        localStorage.setItem(normalizedCacheKey, text);
+        window.safeLocalStorageSet(normalizedCacheKey, text);
       }
 
       return data;
@@ -801,9 +900,17 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
 
 // 1. Функция добавления любой задачи в кузов (очередь)
 window.addToOfflineQueue = function (task) {
-  let queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+  let queue = [];
+  try {
+    queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+    if (!Array.isArray(queue)) queue = [];
+  } catch (e) {
+    queue = [];
+  }
   queue.push(task);
-  localStorage.setItem("offlineQueue", JSON.stringify(queue));
+  window.safeLocalStorageSet("offlineQueue", JSON.stringify(queue), {
+    critical: true,
+  });
 
   window.updateQueueBadge(); // Обновляем красную шестеренку на экране
 
@@ -815,7 +922,13 @@ window.addToOfflineQueue = function (task) {
 
 // 2. Функция визуального счетчика (красная шестеренка)
 window.updateQueueBadge = function () {
-  let queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+  let queue = [];
+  try {
+    queue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+    if (!Array.isArray(queue)) queue = [];
+  } catch (e) {
+    queue = [];
+  }
   const badge = document.getElementById("queue-counter");
   const settingsBtn = document.getElementById("btn-settings");
 
@@ -905,7 +1018,7 @@ window.syncOfflineQueue = async function () {
     }
 
     if (response && response.success) {
-      localStorage.setItem("offlineQueue", "[]");
+      window.safeLocalStorageSet("offlineQueue", "[]", { critical: true });
       window.updateQueueBadge();
     }
   } catch (err) {
@@ -1032,7 +1145,7 @@ window.toggleHelpViewerTheme = function () {
 function toggleTheme() {
   const isLight = document.body.classList.toggle("light-theme");
   currentTheme = isLight ? "light" : "dark";
-  localStorage.setItem("pos_theme", currentTheme);
+  window.safeLocalStorageSet("pos_theme", currentTheme);
   let hasOwnHelpTheme = false;
   try {
     const savedHelpTheme = String(
@@ -2128,7 +2241,7 @@ window.saveQuickEdit = function (id) {
   // ==========================================
   // === СОХРАНЯЕМ ИЗМЕНЕНИЯ В КЭШ, ЧТОБЫ ОНИ НЕ ИСЧЕЗЛИ ===
   if (typeof db !== "undefined") {
-    localStorage.setItem("db_cache", JSON.stringify(db));
+    window.safeLocalStorageSet("db_cache", JSON.stringify(db));
   }
   // =======================================================
 
@@ -2262,7 +2375,7 @@ window.saveNewProduct = function () {
             stock: qty,
           });
           // === ДОБАВЛЯЕМ ЭТУ СТРОКУ, ЧТОБЫ ТОВАР НЕ СТИРАЛСЯ ДО СИНХРОНИЗАЦИИ ===
-          localStorage.setItem("db_cache", JSON.stringify(db));
+          window.safeLocalStorageSet("db_cache", JSON.stringify(db));
         }
 
         // Если есть функция обновления витрины
@@ -2424,7 +2537,7 @@ function applyLanguage(lang) {
   }
 
   currentLang = lang;
-  localStorage.setItem("pos_lang", lang);
+  window.safeLocalStorageSet("pos_lang", lang);
   document.getElementById("lang-ru").classList.toggle("active", lang === "ru");
   document.getElementById("lang-kz").classList.toggle("active", lang === "kz");
 
@@ -2614,16 +2727,24 @@ async function handleAutoLogin(val) {
 
       // Записываем session_token в localStorage ДО вызова login() / load()!
       if (res.session_token) {
-        localStorage.setItem("session_token", res.session_token);
+        window.safeLocalStorageSet("session_token", res.session_token, {
+          critical: true,
+        });
       }
 
-      localStorage.setItem("offline_pin", offlineSaltedPin);
-      localStorage.setItem("offline_user", JSON.stringify(res.user));
+      window.safeLocalStorageSet("offline_pin", offlineSaltedPin, {
+        critical: true,
+      });
+      window.safeLocalStorageSet("offline_user", JSON.stringify(res.user), {
+        critical: true,
+      });
 
       if (res.driveData) {
-        localStorage.setItem("DRIVE_DATA", JSON.stringify(res.driveData));
+        window.safeLocalStorageSet("DRIVE_DATA", JSON.stringify(res.driveData));
       } else {
-        localStorage.removeItem("DRIVE_DATA");
+        try {
+          localStorage.removeItem("DRIVE_DATA");
+        } catch (e) {}
       }
 
       field.style.color = "var(--accent-green)";
@@ -2675,8 +2796,8 @@ async function handleAutoLogin(val) {
     if (error.message === "RATE_LIMITED") {
       const retrySec = Math.max(1, Number(error.retryAfterSec) || 300);
       blockUntil = Date.now() + retrySec * 1000;
-      localStorage.setItem("pos_block", String(blockUntil));
-      localStorage.setItem("pos_block_source", "server");
+      window.safeLocalStorageSet("pos_block", String(blockUntil));
+      window.safeLocalStorageSet("pos_block_source", "server");
       field.classList.add("error-shake");
       setTimeout(() => {
         field.classList.remove("error-shake");
@@ -2706,15 +2827,17 @@ async function handleAutoLogin(val) {
           typeof error.attemptsUsed === "number"
             ? error.attemptsUsed
             : Math.max(0, 5 - attemptsLeft);
-        localStorage.setItem("pos_fails", failedAttempts);
+        window.safeLocalStorageSet("pos_fails", failedAttempts);
       } else {
         failedAttempts++;
-        localStorage.setItem("pos_fails", failedAttempts);
+        window.safeLocalStorageSet("pos_fails", failedAttempts);
 
         if (failedAttempts >= 5) {
           blockUntil = Date.now() + 5 * 60 * 1000;
-          localStorage.setItem("pos_block", blockUntil);
-          localStorage.removeItem("pos_block_source");
+          window.safeLocalStorageSet("pos_block", blockUntil);
+          try {
+            localStorage.removeItem("pos_block_source");
+          } catch (e) {}
           field.classList.add("error-shake");
           setTimeout(() => {
             field.classList.remove("error-shake");
@@ -2746,8 +2869,8 @@ async function handleAutoLogin(val) {
 }
 async function login(user) {
   currentUser = user;
-  localStorage.setItem("user_role", user.role);
-  localStorage.setItem("user_uid", user.uid);
+  window.safeLocalStorageSet("user_role", user.role, { critical: true });
+  window.safeLocalStorageSet("user_uid", user.uid, { critical: true });
   document.getElementById("pin-screen").style.display = "none";
   const badge = document.getElementById("cashier-info");
   badge.innerText = `👤 ${user.name.toUpperCase()} (${user.uid})`;
@@ -3144,22 +3267,25 @@ async function load(isFullSync = false, options = {}) {
             currentCategory = normCurrentCat;
           }
         }
-        localStorage.setItem("db_cache", JSON.stringify(db));
+        window.safeLocalStorageSet("db_cache", JSON.stringify(db));
       }
 
       if (data.staff) {
         staffList = data.staff;
-        localStorage.setItem("staff_cache", JSON.stringify(staffList));
+        window.safeLocalStorageSet("staff_cache", JSON.stringify(staffList));
       }
       if (data.synonyms && Object.keys(data.synonyms).length > 0)
         invoiceSynonyms = data.synonyms;
       if (data.suppliers) {
         window.suppliersList = data.suppliers;
-        localStorage.setItem("suppliers_cache", JSON.stringify(data.suppliers));
+        window.safeLocalStorageSet(
+          "suppliers_cache",
+          JSON.stringify(data.suppliers),
+        );
       }
       if (Array.isArray(data.logisticsBlocks)) {
         window.logisticsBlocks = data.logisticsBlocks;
-        localStorage.setItem(
+        window.safeLocalStorageSet(
           "logistics_blocks_cache",
           JSON.stringify(data.logisticsBlocks),
         );
@@ -3169,7 +3295,7 @@ async function load(isFullSync = false, options = {}) {
         typeof data.logisticsBlockMarkers === "object"
       ) {
         window.logisticsBlockMarkers = data.logisticsBlockMarkers;
-        localStorage.setItem(
+        window.safeLocalStorageSet(
           "logistics_markers_cache",
           JSON.stringify(data.logisticsBlockMarkers),
         );
@@ -3199,7 +3325,7 @@ async function load(isFullSync = false, options = {}) {
 
       if (typeof render === "function") render();
 
-      localStorage.setItem(cacheKey, JSON.stringify(t));
+      window.safeLocalStorageSet(cacheKey, JSON.stringify(t));
 
       const nextServerTs =
         data.server_timestamp !== undefined &&
@@ -3213,14 +3339,17 @@ async function load(isFullSync = false, options = {}) {
             : "";
 
       if (nextServerTs) {
-        localStorage.setItem("db_timestamp", nextServerTs);
+        window.safeLocalStorageSet("db_timestamp", nextServerTs);
       }
       if (
         data.catalog_sig !== undefined &&
         data.catalog_sig !== null &&
         String(data.catalog_sig).trim() !== ""
       ) {
-        localStorage.setItem("db_catalog_sig", String(data.catalog_sig).trim());
+        window.safeLocalStorageSet(
+          "db_catalog_sig",
+          String(data.catalog_sig).trim(),
+        );
       }
       if (window._pendingTimestamp !== undefined) {
         delete window._pendingTimestamp;
@@ -3937,7 +4066,7 @@ async function confirmTx() {
       }
     });
     render();
-    localStorage.setItem("db_cache", JSON.stringify(db));
+    window.safeLocalStorageSet("db_cache", JSON.stringify(db));
 
     cart = [];
     update();
@@ -4278,10 +4407,16 @@ async function regenerateStaffJoinLink() {
     if (nextKey) {
       window._currentStaffJoinKey = String(nextKey).trim();
       if (window.getStaffJoinKey()) {
-        localStorage.setItem("STAFF_JOIN_KEY", window._currentStaffJoinKey);
+        window.safeLocalStorageSet(
+          "STAFF_JOIN_KEY",
+          window._currentStaffJoinKey,
+          { critical: true },
+        );
       }
       if (res.session_token) {
-        localStorage.setItem("session_token", res.session_token);
+        window.safeLocalStorageSet("session_token", res.session_token, {
+          critical: true,
+        });
       }
       if (inputEl) {
         inputEl.value = buildStaffJoinUrl(window._currentStaffJoinKey);
@@ -4446,15 +4581,23 @@ async function renderReport() {
       }
       if (!data.error) {
         reportDataToRender = data.report || [];
-        localStorage.setItem(cacheKey, JSON.stringify(reportDataToRender));
+        window.safeLocalStorageSet(cacheKey, JSON.stringify(reportDataToRender));
       }
     } catch (error) {
-      const cachedReport = localStorage.getItem(cacheKey);
-      if (cachedReport) reportDataToRender = JSON.parse(cachedReport);
+      try {
+        const cachedReport = localStorage.getItem(cacheKey);
+        if (cachedReport) reportDataToRender = JSON.parse(cachedReport);
+      } catch (cacheErr) {}
     }
   }
 
-  let fullQueue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+  let fullQueue = [];
+  try {
+    fullQueue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+    if (!Array.isArray(fullQueue)) fullQueue = [];
+  } catch (e) {
+    fullQueue = [];
+  }
   let queue = fullQueue.filter((item) => item.tx_type === "sale" || item.cart);
   if (queue.length > 0) {
     queue.forEach((qTx) => {
@@ -5489,7 +5632,7 @@ window.setStaffInstallLang = function (lang) {
     applyLanguage(safeLang);
   } else {
     currentLang = safeLang;
-    localStorage.setItem("pos_lang", safeLang);
+    window.safeLocalStorageSet("pos_lang", safeLang);
   }
   syncStaffInstallLangButtons();
   if (window._staffInstallState && window._staffInstallState.active) {
@@ -5653,10 +5796,100 @@ function showJoinErrorState(titleKey, descKey, options = {}) {
   }
 }
 
+function clearStaleCachesOnTenantSwitch() {
+  const staleKeys = [
+    "session_token",
+    "DRIVE_DATA",
+    "offline_user",
+    "offline_pin",
+    "user_role",
+    "user_uid",
+    "db_cache",
+    "db_timestamp",
+    "db_catalog_sig",
+    "kaspiTemplatesCache",
+    "suppliersCache",
+    "suppliers_cache",
+    "staff_cache",
+    "pos_fails",
+    "pos_block",
+    "pos_block_source",
+  ];
+  staleKeys.forEach((k) => {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {}
+  });
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
+  failedAttempts = 0;
+  blockUntil = 0;
+}
+
 async function handleJoinLinkOnStartup(joinKey) {
   const cleanKey = String(joinKey || "").trim();
   if (!cleanKey) {
     exitJoinScreenToFallback();
+    return;
+  }
+
+  // Мгновенный старт из локального кэша: если ?k= совпадает с уже привязанным STAFF_JOIN_KEY
+  // и CLIENT_API_KEY уже есть, не блокируем запуск сетевым запросом resolveJoinKey
+  let savedApiKey = "";
+  try {
+    savedApiKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    savedApiKey =
+      typeof CLIENT_API_KEY !== "undefined"
+        ? String(CLIENT_API_KEY).trim()
+        : "";
+  }
+  const savedJoinKey =
+    typeof window.getStaffJoinKey === "function"
+      ? window.getStaffJoinKey()
+      : "";
+
+  if (savedApiKey && savedJoinKey && savedJoinKey === cleanKey) {
+    CLIENT_API_KEY = savedApiKey;
+    window._pendingJoinKey = "";
+
+    const installEnv = detectStaffInstallEnv();
+    if (installEnv.isStandalone && window.location.search) {
+      try {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      } catch (e) {}
+    }
+
+    if (document.documentElement) {
+      document.documentElement.classList.remove("is-joining");
+    }
+
+    const joinScreen = document.getElementById("join-screen");
+    const googleScreen = document.getElementById("google-screen");
+    const pinScreen = document.getElementById("pin-screen");
+    const installScreen = document.getElementById("staff-install-screen");
+    if (window._staffInstallState) window._staffInstallState.active = false;
+    if (installScreen) installScreen.style.display = "none";
+    if (joinScreen) joinScreen.style.display = "none";
+    if (googleScreen) googleScreen.style.display = "none";
+    if (pinScreen) pinScreen.style.display = "flex";
+
+    checkBlockTimer();
+    displayAppVersion();
+    // Тихая фоновая проверка/обновление ключа (при офлайне или таймауте просто продолжаем на кэше)
+    validateBoundStaffJoinKeyOnStartup();
     return;
   }
 
@@ -5695,42 +5928,29 @@ async function handleJoinLinkOnStartup(joinKey) {
 
     if (data && data.success && data.api_key) {
       const nextApiKey = String(data.api_key).trim();
-      const prevApiKey = String(
-        localStorage.getItem("CLIENT_API_KEY") ||
-          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
-      ).trim();
-
-      if (prevApiKey && prevApiKey !== nextApiKey) {
-        const staleKeys = [
-          "session_token",
-          "DRIVE_DATA",
-          "offline_user",
-          "offline_pin",
-          "user_role",
-          "user_uid",
-          "db_cache",
-          "db_timestamp",
-          "db_catalog_sig",
-          "kaspiTemplatesCache",
-          "suppliersCache",
-          "suppliers_cache",
-          "staff_cache",
-          "pos_fails",
-          "pos_block",
-          "pos_block_source",
-        ];
-        staleKeys.forEach((k) => localStorage.removeItem(k));
-        Object.keys(localStorage).forEach((k) => {
-          if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
-            localStorage.removeItem(k);
-          }
-        });
-        failedAttempts = 0;
-        blockUntil = 0;
+      let prevApiKey = "";
+      try {
+        prevApiKey = String(
+          localStorage.getItem("CLIENT_API_KEY") ||
+            (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+        ).trim();
+      } catch (e) {
+        prevApiKey =
+          typeof CLIENT_API_KEY !== "undefined"
+            ? String(CLIENT_API_KEY).trim()
+            : "";
       }
 
-      localStorage.setItem("CLIENT_API_KEY", nextApiKey);
-      localStorage.setItem("STAFF_JOIN_KEY", cleanKey);
+      if (prevApiKey && prevApiKey !== nextApiKey) {
+        clearStaleCachesOnTenantSwitch();
+      }
+
+      window.safeLocalStorageSet("CLIENT_API_KEY", nextApiKey, {
+        critical: true,
+      });
+      window.safeLocalStorageSet("STAFF_JOIN_KEY", cleanKey, {
+        critical: true,
+      });
       CLIENT_API_KEY = nextApiKey;
       window._pendingJoinKey = "";
 
@@ -5808,9 +6028,9 @@ async function handleJoinLinkOnStartup(joinKey) {
 async function validateBoundStaffJoinKeyOnStartup() {
   const staffJk = window.getStaffJoinKey();
   if (!staffJk || !navigator.onLine) return;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
     const response = await fetch(APPS_SCRIPT_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -5825,10 +6045,41 @@ async function validateBoundStaffJoinKeyOnStartup() {
     const text = await response.text();
     if (text.trim().startsWith("<")) return;
     const data = JSON.parse(text);
-    if (data && data.success === false && (data.error === "INVALID_JOIN_KEY" || data.error === "TENANT_BLOCKED")) {
+    if (
+      data &&
+      data.success === false &&
+      (data.error === "INVALID_JOIN_KEY" || data.error === "TENANT_BLOCKED")
+    ) {
       window.handleStaffKeyRevoked(data.message);
+      return;
     }
-  } catch (e) {}
+    if (data && data.success && data.api_key) {
+      const nextApiKey = String(data.api_key).trim();
+      let prevApiKey = "";
+      try {
+        prevApiKey = String(
+          localStorage.getItem("CLIENT_API_KEY") ||
+            (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+        ).trim();
+      } catch (e) {
+        prevApiKey =
+          typeof CLIENT_API_KEY !== "undefined"
+            ? String(CLIENT_API_KEY).trim()
+            : "";
+      }
+      if (nextApiKey && nextApiKey !== prevApiKey) {
+        if (prevApiKey) {
+          clearStaleCachesOnTenantSwitch();
+        }
+        window.safeLocalStorageSet("CLIENT_API_KEY", nextApiKey, {
+          critical: true,
+        });
+        CLIENT_API_KEY = nextApiKey;
+      }
+    }
+  } catch (e) {
+    clearTimeout(timeoutId);
+  }
 }
 
 window.addEventListener("load", () => {
@@ -5952,20 +6203,19 @@ function renderPhotoPreviewImg(previewEl, safeSrc) {
 }
 
 function persistDbAfterPhotoOp(updatedAt) {
-  try {
-    localStorage.setItem("db_cache", JSON.stringify(db));
-  } catch (storageErr) {
-    console.error("Ошибка обновления db_cache после фото-операции:", storageErr);
-  }
+  window.safeLocalStorageSet("db_cache", JSON.stringify(db));
   if (
     updatedAt !== undefined &&
     updatedAt !== null &&
     String(updatedAt).trim() !== ""
   ) {
     const nextTs = Number(updatedAt);
-    const currTs = Number(localStorage.getItem("db_timestamp") || "0");
+    let currTs = 0;
+    try {
+      currTs = Number(localStorage.getItem("db_timestamp") || "0");
+    } catch (e) {}
     if (!Number.isFinite(currTs) || (Number.isFinite(nextTs) && nextTs >= currTs)) {
-      localStorage.setItem("db_timestamp", String(updatedAt).trim());
+      window.safeLocalStorageSet("db_timestamp", String(updatedAt).trim());
     }
   }
 }
@@ -6825,7 +7075,7 @@ function applyCategoryMarkup() {
 
   if (changedCount > 0) {
     // Мгновенно перерисовываем каталог, сохраняем кэш и закрываем окно!
-    localStorage.setItem("db_cache", JSON.stringify(db));
+    window.safeLocalStorageSet("db_cache", JSON.stringify(db));
     render();
     closeCategoryMarkup();
 
@@ -7265,7 +7515,7 @@ function toggleSetupTheme() {
   // Используем штатный механизм кассы (класс 'light-theme' на body)
   const isLight = document.body.classList.toggle("light-theme");
   currentTheme = isLight ? "light" : "dark";
-  localStorage.setItem("pos_theme", currentTheme); // Запоминаем навсегда
+  window.safeLocalStorageSet("pos_theme", currentTheme); // Запоминаем навсегда
   notifyHelpViewerTheme(currentTheme);
 
   const btn = document.getElementById("setup-btn-theme");
@@ -7280,7 +7530,7 @@ function toggleSetupTheme() {
 
 function toggleSetupLang() {
   currentLang = currentLang === "ru" ? "kz" : "ru";
-  localStorage.setItem("pos_lang", currentLang); // Запоминаем навсегда
+  window.safeLocalStorageSet("pos_lang", currentLang); // Запоминаем навсегда
 
   const btn = document.getElementById("setup-btn-lang");
   btn.innerText = currentLang === "ru" ? "KZ" : "RU";
@@ -7527,7 +7777,9 @@ async function submitSetup(email) {
     const result = await regRes.json();
 
     if (result.success) {
-      localStorage.setItem("CLIENT_API_KEY", result.api_key);
+      window.safeLocalStorageSet("CLIENT_API_KEY", result.api_key, {
+        critical: true,
+      });
       document.getElementById("google-screen").innerHTML = `
                     <div style="text-align: center; max-width: 400px;">
                         <div style="font-size: 50px; margin-bottom: 15px;">✅</div>
@@ -9774,7 +10026,7 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
       const liveFolderId = String(res.folderId).trim();
       if (driveData[dataKey] !== liveFolderId) {
         driveData[dataKey] = liveFolderId;
-        localStorage.setItem("DRIVE_DATA", JSON.stringify(driveData));
+        window.safeLocalStorageSet("DRIVE_DATA", JSON.stringify(driveData));
       }
       clearFolderRecovering(dataKey);
 
