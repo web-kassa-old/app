@@ -1675,7 +1675,7 @@ window.openQuickEditModal = function (id) {
 
   // 3. HTML И СТИЛИ С ПОДДЕРЖКОЙ СВЕТЛОЙ ТЕМЫ
   const modalHtml = `
-        <div id="quickEditModal" onclick="if(event.target.id === 'quickEditModal') window.closeQeNumpad()" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 9999; display: flex; justify-content: center; align-items: flex-start; padding-top: 3vh; font-family: 'Roboto', sans-serif;">
+        <div id="quickEditModal" onclick="if(event.target.id === 'quickEditModal') window.closeQeNumpad()" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 9999; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 0 calc(20px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; font-family: 'Roboto', sans-serif;">
             
             <style>
                 .no-spinners::-webkit-outer-spin-button,
@@ -1953,6 +1953,41 @@ let quaggaScanCount = 0;
 let lastScannedCode = "";
 let activeQuaggaSession = null;
 let quaggaSessionSeq = 0;
+let quaggaLifecycleBound = false;
+
+function prepareQuaggaVideoElement(videoEl) {
+  if (!videoEl || videoEl.nodeName !== "VIDEO") return;
+  try {
+    videoEl.muted = true;
+    videoEl.defaultMuted = true;
+    videoEl.playsInline = true;
+    videoEl.autoplay = true;
+    videoEl.setAttribute("muted", "");
+    videoEl.setAttribute("playsinline", "true");
+    videoEl.setAttribute("webkit-playsinline", "true");
+    videoEl.setAttribute("autoplay", "true");
+    videoEl.style.width = "100%";
+    videoEl.style.height = "100%";
+    videoEl.style.objectFit = "cover";
+  } catch (e) {}
+}
+
+function bindQuaggaLifecycleAutoStop() {
+  if (quaggaLifecycleBound) return;
+  quaggaLifecycleBound = true;
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && activeQuaggaSession) {
+      window.stopSharedQuaggaScanner();
+    }
+  });
+
+  window.addEventListener("pagehide", function () {
+    if (activeQuaggaSession) {
+      window.stopSharedQuaggaScanner();
+    }
+  });
+}
 
 function getScannerTr(key, fallback) {
   const lang =
@@ -2018,6 +2053,11 @@ window.stopSharedQuaggaScanner = function (expectedContainerId) {
 
   if (session && session.escHandler) {
     document.removeEventListener("keydown", session.escHandler);
+  }
+  if (session && session.videoObserver) {
+    try {
+      session.videoObserver.disconnect();
+    } catch (e) {}
   }
 
   try {
@@ -2105,6 +2145,22 @@ window.startSharedQuaggaScanner = function (options) {
     return;
   }
 
+  // Pre-check доступности камеры (на iOS без HTTPS или при запрете WebKit getUserMedia отсутствует)
+  if (
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getUserMedia !== "function"
+  ) {
+    alert(
+      getScannerTr(
+        "scanner_camera_unavailable",
+        "Камера недоступна в этом браузере. Проверьте разрешения и подключение по HTTPS.",
+      ),
+    );
+    return;
+  }
+
+  bindQuaggaLifecycleAutoStop();
+
   // Гарантированно закрываем любую другую активную сессию камеры
   if (activeQuaggaSession) {
     window.stopSharedQuaggaScanner();
@@ -2112,6 +2168,12 @@ window.startSharedQuaggaScanner = function (options) {
 
   const sessionId = ++quaggaSessionSeq;
   const displayMode = opts.displayMode || "block";
+  const isIos =
+    typeof window.isIosBrowserDevice === "function"
+      ? window.isIosBrowserDevice()
+      : /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+        ((Number(navigator.maxTouchPoints) || 0) > 1 &&
+          /Macintosh/i.test(navigator.userAgent || ""));
 
   let escHandler = null;
   if (opts.closeOnEsc) {
@@ -2123,12 +2185,36 @@ window.startSharedQuaggaScanner = function (options) {
     document.addEventListener("keydown", escHandler);
   }
 
+  // На iOS WebKit атрибуты muted/playsinline/webkit-playsinline должны стоять на <video> ДО play()
+  let videoObserver = null;
+  if (typeof MutationObserver === "function") {
+    videoObserver = new MutationObserver(function (mutations) {
+      for (let i = 0; i < mutations.length; i++) {
+        const added = mutations[i].addedNodes;
+        for (let j = 0; j < added.length; j++) {
+          const node = added[j];
+          if (!node || node.nodeType !== 1) continue;
+          if (node.nodeName === "VIDEO") {
+            prepareQuaggaVideoElement(node);
+          } else if (typeof node.querySelectorAll === "function") {
+            const videos = node.querySelectorAll("video");
+            for (let k = 0; k < videos.length; k++) {
+              prepareQuaggaVideoElement(videos[k]);
+            }
+          }
+        }
+      }
+    });
+    videoObserver.observe(target, { childList: true, subtree: true });
+  }
+
   activeQuaggaSession = {
     id: sessionId,
     containerId: opts.containerId,
     targetId: opts.targetId,
     onDetected: opts.onDetected,
     escHandler: escHandler,
+    videoObserver: videoObserver,
   };
 
   quaggaScanCount = 0;
@@ -2157,9 +2243,12 @@ window.startSharedQuaggaScanner = function (options) {
           right: "0%",
         },
       },
-      numOfWorkers: navigator.hardwareConcurrency
-        ? Math.min(navigator.hardwareConcurrency, 4)
-        : 2,
+      // На iOS WebKit воркеры Quagga2 вешают вкладку — принудительно 0
+      numOfWorkers: isIos
+        ? 0
+        : navigator.hardwareConcurrency
+          ? Math.min(navigator.hardwareConcurrency, 4)
+          : 2,
       decoder: {
         // Все основные кассовые форматы
         readers: [
@@ -2193,10 +2282,7 @@ window.startSharedQuaggaScanner = function (options) {
 
       const videoEl = target.querySelector("video");
       if (videoEl) {
-        videoEl.style.width = "100%";
-        videoEl.style.height = "100%";
-        videoEl.style.objectFit = "cover";
-        videoEl.setAttribute("playsinline", "true");
+        prepareQuaggaVideoElement(videoEl);
       }
 
       Quagga.offDetected(window.handleQuaggaDetection);
@@ -3238,6 +3324,9 @@ async function login(user) {
   badge.style.display = "inline-block";
   clearPin();
   document.getElementById("sb").blur();
+  if (typeof window.updateIosA2hsBannerVisibility === "function") {
+    window.updateIosA2hsBannerVisibility();
+  }
 
   // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
   // Мгновенно открываем кассу на локальном кэше и запускаем лёгкий ping -> delta/full
@@ -3297,6 +3386,11 @@ function logout() {
   if (typeof window.stopSharedQuaggaScanner === "function") {
     window.stopSharedQuaggaScanner();
   }
+  if (typeof window.closeIosA2hsHintModal === "function") {
+    window.closeIosA2hsHintModal();
+  }
+  const iosBannerEl = document.getElementById("ios-a2hs-banner");
+  if (iosBannerEl) iosBannerEl.style.display = "none";
   currentUser = null;
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
@@ -5798,7 +5892,74 @@ if ("serviceWorker" in navigator) {
 }
 
 const IOS_INSTALL_DISMISSED_KEY = "tc_ios_install_dismissed";
+const IOS_A2HS_DISMISSED_AT_KEY = "tc_ios_a2hs_dismissed_at";
+const IOS_A2HS_DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 window._staffInstallCopyResetTimer = null;
+
+window.isIosBrowserDevice = function () {
+  const ua = navigator.userAgent || navigator.vendor || window.opera || "";
+  const maxTouch = Number(navigator.maxTouchPoints) || 0;
+  return (
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (maxTouch > 1 && /Macintosh/i.test(ua))
+  );
+};
+
+window.isStandalonePwaMode = function () {
+  return (
+    Boolean(
+      window.matchMedia &&
+        window.matchMedia("(display-mode: standalone)").matches,
+    ) || window.navigator.standalone === true
+  );
+};
+
+function isIosA2hsBannerDismissed() {
+  try {
+    const rawTs = localStorage.getItem(IOS_A2HS_DISMISSED_AT_KEY);
+    if (!rawTs) return false;
+    const ts = Number(rawTs);
+    if (!Number.isFinite(ts) || ts <= 0) return false;
+    return Date.now() - ts < IOS_A2HS_DISMISS_TTL_MS;
+  } catch (e) {
+    return false;
+  }
+}
+
+window.updateIosA2hsBannerVisibility = function () {
+  const banner = document.getElementById("ios-a2hs-banner");
+  if (!banner) return;
+  const shouldShow =
+    Boolean(currentUser) &&
+    window.isIosBrowserDevice() &&
+    !window.isStandalonePwaMode() &&
+    !isIosA2hsBannerDismissed();
+  banner.style.display = shouldShow ? "flex" : "none";
+};
+
+window.dismissIosA2hsBanner = function () {
+  const nowStr = String(Date.now());
+  if (typeof window.safeLocalStorageSet === "function") {
+    window.safeLocalStorageSet(IOS_A2HS_DISMISSED_AT_KEY, nowStr);
+  } else {
+    try {
+      localStorage.setItem(IOS_A2HS_DISMISSED_AT_KEY, nowStr);
+    } catch (e) {}
+  }
+  const banner = document.getElementById("ios-a2hs-banner");
+  if (banner) banner.style.display = "none";
+  window.closeIosA2hsHintModal();
+};
+
+window.openIosA2hsHintModal = function () {
+  const modal = document.getElementById("ios-a2hs-modal");
+  if (modal) modal.style.display = "flex";
+};
+
+window.closeIosA2hsHintModal = function () {
+  const modal = document.getElementById("ios-a2hs-modal");
+  if (modal) modal.style.display = "none";
+};
 
 window._staffInstallState = {
   active: false,
@@ -6726,15 +6887,13 @@ async function handleJoinLinkOnStartup(joinKey) {
         document.documentElement.classList.remove("is-joining");
       }
 
-      const isIosDismissed =
-        installEnv.scenario === "ios" && isIosInstallDismissedInSession();
-
-      // На мобильных устройствах НЕ из установленной иконки показываем пошаговый экран установки
+      // На iOS не показываем блокирующую заглушку установки PWA — сразу пускаем на #pin-screen / в кассу.
+      // Для Android (вне standalone) сохраняем прежний экран установки ярлыка.
       if (
         installEnv.isMobile &&
         !installEnv.isStandalone &&
-        installEnv.scenario !== "none" &&
-        !isIosDismissed
+        !installEnv.isIOS &&
+        installEnv.scenario === "android"
       ) {
         showStaffInstallScreen(installEnv.scenario, data.store_name || "");
         displayAppVersion();
@@ -6860,25 +7019,58 @@ window.addEventListener("load", () => {
   setTimeout(displayAppVersion, 500);
   load();
 
-  // === НАЧАЛО: ФИКС ДЛЯ КЛАВИАТУРЫ iOS SAFARI (УМНЫЙ ФОКУС) ===
+  // === НАЧАЛО: ФИКС ДЛЯ КЛАВИАТУРЫ iOS SAFARI / CHROME / ЯНДЕКС (УМНЫЙ ФОКУС) ===
   if (window.visualViewport) {
-    // Запоминаем изначальную высоту экрана телефона
-    const baseHeight = window.innerHeight;
+    // Динамически отслеживаем базовую высоту видимой области, чтобы адресная строка не ломала 100dvh
+    let baseHeight = Math.max(
+      window.innerHeight || 0,
+      window.visualViewport.height || 0,
+    );
+    let wasKeyboardOpen = false;
 
-    window.visualViewport.addEventListener("resize", () => {
-      const currentHeight = window.visualViewport.height;
-      document.body.style.height = currentHeight + "px";
+    const syncViewportLayout = () => {
+      const currentHeight = window.visualViewport.height || window.innerHeight;
+      const layoutHeight = window.innerHeight || currentHeight;
+      const csEl = document.getElementById("cs");
 
-      // Если видимая высота стала меньше 75% (значит, вылезла клавиатура)
-      if (currentHeight < baseHeight * 0.75) {
-        document.body.classList.add("keyboard-open"); // Прячем лишние кнопки
-        document.getElementById("cs").style.maxHeight = "65%"; // Расширяем лимит корзины
-      } else {
-        // Клавиатура скрыта - возвращаем всё как было
-        document.body.classList.remove("keyboard-open");
-        document.getElementById("cs").style.maxHeight = "40dvh";
+      if (layoutHeight > baseHeight) {
+        baseHeight = layoutHeight;
       }
-      window.scrollTo(0, 0);
+
+      // Клавиатура считается открытой, если visualViewport заметно сжался (более 25% или > 150px)
+      const isKeyboardOpen =
+        baseHeight > 0 &&
+        currentHeight < baseHeight * 0.75 &&
+        baseHeight - currentHeight > 140;
+
+      if (isKeyboardOpen) {
+        document.body.style.height = currentHeight + "px";
+        document.body.classList.add("keyboard-open");
+        if (csEl) csEl.style.maxHeight = "65%";
+        wasKeyboardOpen = true;
+        window.scrollTo(0, 0);
+      } else {
+        // Клавиатура скрыта — возвращаем управление CSS 100dvh, чтобы адресная строка браузера работала корректно
+        document.body.style.height = "";
+        document.body.classList.remove("keyboard-open");
+        if (csEl) csEl.style.maxHeight = "40dvh";
+        baseHeight = Math.max(layoutHeight, currentHeight);
+        if (wasKeyboardOpen) {
+          wasKeyboardOpen = false;
+          window.scrollTo(0, 0);
+        }
+      }
+    };
+
+    window.visualViewport.addEventListener("resize", syncViewportLayout);
+    window.addEventListener("orientationchange", () => {
+      setTimeout(() => {
+        baseHeight = Math.max(
+          window.innerHeight || 0,
+          (window.visualViewport && window.visualViewport.height) || 0,
+        );
+        syncViewportLayout();
+      }, 250);
     });
   }
   // === КОНЕЦ ФИКСА ===
@@ -10825,7 +11017,10 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
 }
 
 function closeDriveModal() {
-  document.getElementById("drive-base-modal").style.display = "none";
+  const driveModal = document.getElementById("drive-base-modal");
+  if (driveModal) driveModal.style.display = "none";
+  document.documentElement.classList.remove("lock");
+  document.body.classList.remove("lock");
 }
 
 // ==========================================
@@ -11119,6 +11314,8 @@ async function openDeepRestoreModal() {
 function closeDeepRestoreModal() {
   const deepModal = document.getElementById("deep-restore-modal");
   if (deepModal) deepModal.style.display = "none";
+  document.documentElement.classList.remove("lock");
+  document.body.classList.remove("lock");
 }
 
 // --- 3. Отрисовка найденных файлов ---
@@ -11371,6 +11568,165 @@ window.resolveExportMerchantSku = function (item, cabinetId) {
 };
 
 // Генерация итогового прайс-листа для Kaspi
+window.downloadExcelBlobSmart = function (blob, fileName) {
+  const safeName = String(fileName || "export.xlsx");
+  const blobUrl = URL.createObjectURL(blob);
+  const scheduleRevoke = () => {
+    setTimeout(() => {
+      try {
+        URL.revokeObjectURL(blobUrl);
+      } catch (e) {}
+    }, 60000);
+  };
+
+  const triggerAnchorDownload = () => {
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = safeName;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const isIos =
+    typeof window.isIosBrowserDevice === "function"
+      ? window.isIosBrowserDevice()
+      : /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+        ((Number(navigator.maxTouchPoints) || 0) > 1 &&
+          /Macintosh/i.test(navigator.userAgent || ""));
+
+  if (!isIos) {
+    triggerAnchorDownload();
+    scheduleRevoke();
+    return Promise.resolve(true);
+  }
+
+  // На iOS длинный await сбрасывает user gesture, поэтому дополнительно показываем
+  // явное окно с кнопкой «Сохранить / Поделиться» (navigator.share) и прямой blob:-ссылкой.
+  let shareFile = null;
+  let canShareFile = false;
+  try {
+    if (typeof File === "function") {
+      shareFile = new File([blob], safeName, {
+        type:
+          blob.type ||
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      if (
+        typeof navigator.share === "function" &&
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [shareFile] })
+      ) {
+        canShareFile = true;
+      }
+    }
+  } catch (e) {
+    canShareFile = false;
+  }
+
+  const lang =
+    (typeof currentLang !== "undefined" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      translations &&
+      (translations[lang] || translations.ru)) ||
+    {};
+
+  const titleText = dict.ios_export_modal_title || "Файл готов к сохранению";
+  const descText =
+    dict.ios_export_modal_desc ||
+    "Нажмите кнопку ниже, чтобы скачать или сохранить Excel-файл на iPhone/iPad:";
+  const shareText = dict.ios_export_btn_share || "Сохранить / Поделиться";
+  const downloadText = dict.ios_export_btn_download || "Скачать файл";
+  const doneText = dict.ios_export_btn_done || "Готово";
+
+  return new Promise((resolve) => {
+    const existing = document.getElementById("ios-excel-download-modal");
+    if (existing) existing.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "ios-excel-download-modal";
+    overlay.className = "ios-export-modal-overlay";
+
+    const card = document.createElement("div");
+    card.className = "ios-export-modal-card";
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+
+    const titleEl = document.createElement("h3");
+    titleEl.className = "ios-export-modal-title";
+    titleEl.textContent = titleText;
+
+    const descEl = document.createElement("p");
+    descEl.className = "ios-export-modal-desc";
+    descEl.textContent = descText;
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "ios-export-modal-filename";
+    nameEl.textContent = safeName;
+
+    const actionsEl = document.createElement("div");
+    actionsEl.className = "ios-export-modal-actions";
+
+    const finish = () => {
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      scheduleRevoke();
+      resolve(true);
+    };
+
+    if (canShareFile && shareFile) {
+      const shareBtn = document.createElement("button");
+      shareBtn.type = "button";
+      shareBtn.className = "ios-export-btn ios-export-btn--primary";
+      shareBtn.textContent = "↗ " + shareText;
+      shareBtn.addEventListener("click", async () => {
+        try {
+          await navigator.share({ files: [shareFile], title: safeName });
+        } catch (err) {
+          // Если пользователь отменил системный Share Sheet или браузер отказал — оставляем окно открытым
+          if (err && err.name !== "AbortError") {
+            console.warn("iOS navigator.share fallback:", err);
+          }
+        }
+      });
+      actionsEl.appendChild(shareBtn);
+    }
+
+    const downloadLink = document.createElement("a");
+    downloadLink.href = blobUrl;
+    downloadLink.download = safeName;
+    downloadLink.target = "_blank";
+    downloadLink.rel = "noopener";
+    downloadLink.className = canShareFile
+      ? "ios-export-btn ios-export-btn--secondary"
+      : "ios-export-btn ios-export-btn--primary";
+    downloadLink.textContent = "⬇ " + downloadText;
+    actionsEl.appendChild(downloadLink);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "ios-export-btn ios-export-btn--ghost";
+    closeBtn.textContent = doneText;
+    closeBtn.addEventListener("click", finish);
+    actionsEl.appendChild(closeBtn);
+
+    card.appendChild(titleEl);
+    card.appendChild(descEl);
+    card.appendChild(nameEl);
+    card.appendChild(actionsEl);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    // Пробуем также нативное скачивание (может сработать, если жест ещё активен)
+    try {
+      triggerAnchorDownload();
+    } catch (e) {}
+  });
+};
+
 window.generateExportFile = async function (target = "local") {
   const formatTr = (key, params = {}) => {
     let text = typeof t === "function" ? t(key) : "";
@@ -12121,18 +12477,18 @@ window.generateExportFile = async function (target = "local") {
     }
 
     if (target === "local") {
-      // ШАГ 2: Скачиваем сформированный Excel-файл
+      // ШАГ 2: Скачиваем сформированный Excel-файл (с надёжным iOS-фолбэком и revokeObjectURL через 60с)
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = blobUrl;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+      if (
+        typeof window.isIosBrowserDevice === "function" &&
+        window.isIosBrowserDevice() &&
+        typeof window.hideLoading === "function"
+      ) {
+        window.hideLoading();
+      }
+      await window.downloadExcelBlobSmart(blob, fileName);
 
       // ШАГ 3 (строгий await): Пометка выгруженных позиций в базе
       const exportMode = String(activeCtx.mode || "pending_batch").trim();

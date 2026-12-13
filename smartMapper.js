@@ -589,7 +589,7 @@ window.showTokenizer = function (columnName, tokensArray, paramsList) {
                 </div>
             </div>
 
-            <div class="params-list" style="max-height: 40vh; overflow-y: auto; padding-right: 5px; margin-bottom: 10px;">
+            <div class="params-list" style="overflow-y: auto; padding-right: 5px; margin-bottom: 10px;">
                 ${paramsHtml}
             </div>
 

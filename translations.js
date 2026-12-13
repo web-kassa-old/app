@@ -876,6 +876,20 @@ const translations = {
     report_offline_badge: "Офлайн-данные (на {time})",
     report_offline_period_stub:
       "Нет интернета. Отчёт за период доступен при подключении к сети",
+    ios_a2hs_banner_text: "Добавить на экран Домой",
+    ios_a2hs_banner_how: "Как?",
+    ios_a2hs_banner_close: "Закрыть",
+    ios_a2hs_hint_title: "Добавить на экран Домой",
+    ios_a2hs_hint_text: "Найдите этот значок в браузере → «На экран Домой»",
+    ios_a2hs_hint_ok: "Понятно",
+    scanner_camera_unavailable:
+      "Камера недоступна в этом браузере. Проверьте разрешения и подключение по HTTPS.",
+    ios_export_modal_title: "Файл готов к сохранению",
+    ios_export_modal_desc:
+      "Нажмите кнопку ниже, чтобы скачать или сохранить Excel-файл на iPhone/iPad:",
+    ios_export_btn_share: "Сохранить / Поделиться",
+    ios_export_btn_download: "Скачать файл",
+    ios_export_btn_done: "Готово",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1756,5 +1770,19 @@ const translations = {
     report_offline_badge: "Офлайн деректер ({time} жағдайы бойынша)",
     report_offline_period_stub:
       "Интернет жоқ. Кезеңдік есеп желіге қосылған кезде қолжетімді",
+    ios_a2hs_banner_text: "Басты экранға қосу",
+    ios_a2hs_banner_how: "Қалай?",
+    ios_a2hs_banner_close: "Жабу",
+    ios_a2hs_hint_title: "Басты экранға қосу",
+    ios_a2hs_hint_text: "Браузерден осы белгішені табыңыз → «Басты экранға»",
+    ios_a2hs_hint_ok: "Түсінікті",
+    scanner_camera_unavailable:
+      "Бұл браузерде камера қолжетімсіз. Рұқсаттар мен HTTPS қосылымын тексеріңіз.",
+    ios_export_modal_title: "Файл сақтауға дайын",
+    ios_export_modal_desc:
+      "Excel файлын iPhone/iPad құрылғысына жүктеу немесе сақтау үшін төмендегі батырманы басыңыз:",
+    ios_export_btn_share: "Сақтау / Бөлісу",
+    ios_export_btn_download: "Файлды жүктеу",
+    ios_export_btn_done: "Дайын",
   },
 };

@@ -8435,9 +8435,9 @@ window.openAttributeEditor = function (index) {
     modal = document.createElement("div");
     modal.id = "attrEditModal";
     modal.style.cssText =
-      "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:999999; display:flex; align-items:center; justify-content:center; padding: 20px; box-sizing:border-box; backdrop-filter:blur(3px);";
+      "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:999999; display:flex; align-items:center; justify-content:center; padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; overflow-y:auto; -webkit-overflow-scrolling:touch; backdrop-filter:blur(3px);";
     modal.innerHTML = `
-            <div style="background:var(--bg-panel, #222); width:100%; max-width:400px; border-radius:10px; display:flex; flex-direction:column; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
+            <div style="background:var(--bg-panel, #222); width:100%; max-width:400px; max-height:90dvh; overflow-y:auto; border-radius:10px; display:flex; flex-direction:column; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
                 <div style="padding:15px; border-bottom:1px solid var(--border-light, #333); display:flex; justify-content:space-between; align-items:center;">
                     <b style="color:var(--text-main, #fff); font-size: 15px;">Параметры товара</b>
                     <span onclick="document.getElementById('attrEditModal').style.display='none'" style="cursor:pointer; color:#888; font-size:24px; line-height:1;">&times;</span>
@@ -13216,14 +13216,18 @@ window.checkMapperReadiness = function () {
       const dd = String(now.getDate()).padStart(2, "0");
       const fileName = `Initial_Stock_Kaspi_${yyyy}-${mm}-${dd}.xlsx`;
 
-      const downloadUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = downloadUrl;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 2000);
+      if (typeof window.downloadExcelBlobSmart === "function") {
+        await window.downloadExcelBlobSmart(blob, fileName);
+      } else {
+        const downloadUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = downloadUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 60000);
+      }
     } catch (e) {
       console.error("Ошибка генерации шаблона начальных остатков:", e);
       await window.showKaspiNotice(trKpi("kpi_initial_stock_err") + (e.message || ""), {
