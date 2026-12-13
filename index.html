@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.25"></script>
+    <script src="config.js?v=6.0.26"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.25" />
+    <link rel="stylesheet" href="style.css?v=6.0.26" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -759,7 +759,7 @@
       </div>
     </div>
 
-    <!-- Компактная ненавязчивая плашка iOS «Добавить на экран Домой» (только iOS вне standalone) -->
+    <!-- Компактная ненавязчивая плашка установки PWA «Добавить на экран Домой» (iOS и Android вне standalone) -->
     <div id="ios-a2hs-banner" class="ios-a2hs-banner" style="display: none" role="region" aria-label="Добавить на экран Домой">
       <div class="ios-a2hs-banner-main">
         <span class="ios-a2hs-banner-icon" aria-hidden="true">
@@ -774,8 +774,9 @@
       <div class="ios-a2hs-banner-actions">
         <button
           type="button"
+          id="ios-a2hs-action-btn"
           class="ios-a2hs-how-btn"
-          onclick="openIosA2hsHintModal()"
+          onclick="handlePwaBannerAction()"
           data-i18n="ios_a2hs_banner_how"
         >Как?</button>
         <button
@@ -788,7 +789,7 @@
       </div>
     </div>
 
-    <!-- Универсальная подсказка iOS «Поделиться → На экран Домой» -->
+    <!-- Пошаговая подсказка iOS «Поделиться → На экран Домой» -->
     <div
       id="ios-a2hs-modal"
       class="ios-a2hs-modal-overlay"
@@ -813,9 +814,17 @@
         <h3 id="ios-a2hs-modal-title" class="ios-a2hs-modal-title" data-i18n="ios_a2hs_hint_title">
           Добавить на экран Домой
         </h3>
-        <p class="ios-a2hs-modal-text" data-i18n="ios_a2hs_hint_text">
-          Найдите этот значок в браузере → «На экран Домой»
-        </p>
+        <ol class="ios-a2hs-steps">
+          <li data-i18n="ios_a2hs_step_1">
+            Если открыли из мессенджера — сначала нажмите значок компаса (Safari) внизу справа.
+          </li>
+          <li data-i18n="ios_a2hs_step_2">
+            Нажмите значок «Поделиться» (квадрат со стрелкой вверх).
+          </li>
+          <li data-i18n="ios_a2hs_step_3">
+            Пролистайте меню вниз → «На экран „Домой“» → «Добавить».
+          </li>
+        </ol>
         <button
           type="button"
           class="ios-a2hs-modal-ok"
@@ -4502,7 +4511,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.25";
+        const buildVersion = "6.0.26";
         const version = buildVersion;
 
         const localScripts = [

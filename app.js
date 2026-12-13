@@ -5905,6 +5905,15 @@ window.isIosBrowserDevice = function () {
   );
 };
 
+window.isAndroidBrowserDevice = function () {
+  const ua = navigator.userAgent || navigator.vendor || window.opera || "";
+  const maxTouch = Number(navigator.maxTouchPoints) || 0;
+  return (
+    /Android/i.test(ua) ||
+    (!window.isIosBrowserDevice() && maxTouch > 1 && /Linux/i.test(ua))
+  );
+};
+
 window.isStandalonePwaMode = function () {
   return (
     Boolean(
@@ -5929,12 +5938,71 @@ function isIosA2hsBannerDismissed() {
 window.updateIosA2hsBannerVisibility = function () {
   const banner = document.getElementById("ios-a2hs-banner");
   if (!banner) return;
-  const shouldShow =
+
+  const canShowBase =
     Boolean(currentUser) &&
-    window.isIosBrowserDevice() &&
     !window.isStandalonePwaMode() &&
+    !window._staffAppInstalled &&
     !isIosA2hsBannerDismissed();
-  banner.style.display = shouldShow ? "flex" : "none";
+
+  let mode = "";
+  if (canShowBase) {
+    if (window.isIosBrowserDevice()) {
+      mode = "ios";
+    } else if (
+      window.isAndroidBrowserDevice() &&
+      Boolean(window._deferredInstallPrompt)
+    ) {
+      mode = "android";
+    }
+  }
+
+  if (!mode) {
+    banner.style.display = "none";
+    banner.dataset.pwaMode = "";
+    return;
+  }
+
+  banner.dataset.pwaMode = mode;
+  const actionBtn = document.getElementById("ios-a2hs-action-btn");
+  if (actionBtn) {
+    const key =
+      mode === "android" ? "pwa_banner_install_btn" : "ios_a2hs_banner_how";
+    const dict =
+      (typeof translations !== "undefined" &&
+        translations &&
+        (translations[currentLang] || translations.ru)) ||
+      {};
+    actionBtn.setAttribute("data-i18n", key);
+    actionBtn.textContent =
+      dict[key] || (mode === "android" ? "Установить" : "Как?");
+  }
+
+  banner.style.display = "flex";
+};
+
+window.handlePwaBannerAction = async function () {
+  const banner = document.getElementById("ios-a2hs-banner");
+  const mode = (banner && banner.dataset.pwaMode) || "";
+
+  if (mode === "android" && window._deferredInstallPrompt) {
+    const deferredPrompt = window._deferredInstallPrompt;
+    try {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      window._deferredInstallPrompt = null;
+      if (choice && choice.outcome === "accepted") {
+        window._staffAppInstalled = true;
+      }
+    } catch (e) {
+      console.warn("PWA install prompt error:", e);
+      window._deferredInstallPrompt = null;
+    }
+    window.updateIosA2hsBannerVisibility();
+    return;
+  }
+
+  window.openIosA2hsHintModal();
 };
 
 window.dismissIosA2hsBanner = function () {
@@ -6564,6 +6632,9 @@ window.onStaffInstallPromptReady = function () {
   ) {
     renderStaffInstallScreen();
   }
+  if (typeof window.updateIosA2hsBannerVisibility === "function") {
+    window.updateIosA2hsBannerVisibility();
+  }
 };
 
 function showStaffInstalledSuccessScreen() {
@@ -6575,6 +6646,9 @@ function showStaffInstalledSuccessScreen() {
 window.onStaffAppInstalled = function () {
   if (window._staffInstallState && window._staffInstallState.active) {
     showStaffInstalledSuccessScreen();
+  }
+  if (typeof window.updateIosA2hsBannerVisibility === "function") {
+    window.updateIosA2hsBannerVisibility();
   }
 };
 
@@ -6887,19 +6961,8 @@ async function handleJoinLinkOnStartup(joinKey) {
         document.documentElement.classList.remove("is-joining");
       }
 
-      // На iOS не показываем блокирующую заглушку установки PWA — сразу пускаем на #pin-screen / в кассу.
-      // Для Android (вне standalone) сохраняем прежний экран установки ярлыка.
-      if (
-        installEnv.isMobile &&
-        !installEnv.isStandalone &&
-        !installEnv.isIOS &&
-        installEnv.scenario === "android"
-      ) {
-        showStaffInstallScreen(installEnv.scenario, data.store_name || "");
-        displayAppVersion();
-        return;
-      }
-
+      // На iOS и Android не блокируем вход экраном установки PWA — сразу пускаем на #pin-screen / в кассу;
+      // внутри кассы показывается компактная плашка установки (iOS: «Как?», Android: «Установить» в 1 клик).
       const joinScreen = document.getElementById("join-screen");
       const googleScreen = document.getElementById("google-screen");
       const pinScreen = document.getElementById("pin-screen");

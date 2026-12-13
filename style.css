@@ -6892,6 +6892,29 @@ body.keyboard-open .ios-a2hs-banner {
     color: var(--text-muted);
 }
 
+.ios-a2hs-steps {
+    margin: 2px 0 4px;
+    padding: 0 0 0 20px;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--text-main);
+}
+
+.ios-a2hs-steps li {
+    padding-left: 2px;
+}
+
+.ios-a2hs-steps li::marker {
+    color: var(--accent-blue, #3498db);
+    font-weight: 800;
+}
+
 .ios-a2hs-modal-ok {
     width: 100%;
     margin-top: 4px;
