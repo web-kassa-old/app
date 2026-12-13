@@ -560,6 +560,7 @@ window.clearAllStoreBindingData = function () {
     "DRIVE_DATA",
     "offline_user",
     "offline_pin",
+    "offline_pins_map",
     "offlineQueue",
     "user_role",
     "user_uid",
@@ -2612,6 +2613,115 @@ function delPin() {
   document.getElementById("pin-field").value = currentPinInput;
 }
 
+function saveOfflinePinCache(offlineSaltedPin, user) {
+  if (!offlineSaltedPin || !user) return;
+  const safeUser = {
+    uid: user.uid,
+    name: user.name,
+    role: user.role,
+  };
+  window.safeLocalStorageSet("offline_pin", offlineSaltedPin, {
+    critical: true,
+  });
+  window.safeLocalStorageSet("offline_user", JSON.stringify(safeUser), {
+    critical: true,
+  });
+  let pinsMap = {};
+  try {
+    const rawMap = localStorage.getItem("offline_pins_map");
+    const parsed = rawMap ? JSON.parse(rawMap) : {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      pinsMap = parsed;
+    }
+  } catch (e) {
+    pinsMap = {};
+  }
+  pinsMap[offlineSaltedPin] = safeUser;
+  window.safeLocalStorageSet("offline_pins_map", JSON.stringify(pinsMap), {
+    critical: true,
+  });
+}
+
+function findOfflinePinUser(offlineSaltedPin, securedPin) {
+  let hasAnyCachedPin = false;
+
+  // 1. Мульти-пользовательская карта офлайн-PIN (все сотрудники, входившие на этом терминале)
+  try {
+    const rawMap = localStorage.getItem("offline_pins_map");
+    if (rawMap) {
+      const pinsMap = JSON.parse(rawMap);
+      if (pinsMap && typeof pinsMap === "object" && !Array.isArray(pinsMap)) {
+        if (Object.keys(pinsMap).length > 0) hasAnyCachedPin = true;
+        const matched = pinsMap[offlineSaltedPin];
+        if (matched && matched.uid && matched.role) {
+          return { user: matched, hasAnyCachedPin: true };
+        }
+      }
+    }
+  } catch (e) {}
+
+  // 2. Основной кэш последнего вошедшего сотрудника (offline_pin + offline_user)
+  try {
+    const savedPin = localStorage.getItem("offline_pin");
+    const savedUserRaw = localStorage.getItem("offline_user");
+    if (savedPin && savedUserRaw) {
+      hasAnyCachedPin = true;
+      if (offlineSaltedPin === savedPin) {
+        const parsedUser = JSON.parse(savedUserRaw);
+        if (parsedUser && parsedUser.uid && parsedUser.role) {
+          return { user: parsedUser, hasAnyCachedPin: true };
+        }
+      }
+    }
+  } catch (e) {}
+
+  // 3. Резервная сверка по staff_cache (если в записях сохранён pin_hash)
+  try {
+    const rawStaff = localStorage.getItem("staff_cache");
+    if (rawStaff) {
+      const cachedStaff = JSON.parse(rawStaff);
+      if (Array.isArray(cachedStaff)) {
+        const matchedStaff = cachedStaff.find(
+          (s) =>
+            s &&
+            ((s.pin_hash &&
+              (s.pin_hash === offlineSaltedPin || s.pin_hash === securedPin)) ||
+              (s.offline_pin && s.offline_pin === offlineSaltedPin)),
+        );
+        if (matchedStaff && matchedStaff.uid && matchedStaff.role) {
+          return {
+            user: {
+              uid: matchedStaff.uid,
+              name: matchedStaff.name || matchedStaff.uid,
+              role: matchedStaff.role,
+            },
+            hasAnyCachedPin: true,
+          };
+        }
+      }
+    }
+  } catch (e) {}
+
+  return { user: null, hasAnyCachedPin };
+}
+
+function grantOfflinePinLogin(user, field, err) {
+  field.style.color = "var(--accent-green)";
+  err.innerText =
+    translations[currentLang].pin_granted +
+    translations[currentLang].status_offline;
+  err.style.color = "var(--accent-green)";
+  err.style.visibility = "visible";
+
+  setTimeout(() => {
+    login(user);
+    field.style.color = "var(--accent-yellow)";
+    err.style.color = "var(--accent-red)";
+    err.style.visibility = "hidden";
+    err.innerText = translations[currentLang].pin_wrong;
+  }, 400);
+}
+
 async function handleAutoLogin(val) {
   if (blockUntil > Date.now()) {
     clearPin();
@@ -2619,10 +2729,18 @@ async function handleAutoLogin(val) {
   }
 
   // Жёсткая защита: без привязанного CLIENT_API_KEY вход по PIN (в т.ч. офлайн) запрещён
-  const boundApiKey = String(
-    localStorage.getItem("CLIENT_API_KEY") ||
-      (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
-  ).trim();
+  let boundApiKey = "";
+  try {
+    boundApiKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    boundApiKey =
+      typeof CLIENT_API_KEY !== "undefined"
+        ? String(CLIENT_API_KEY).trim()
+        : "";
+  }
   if (!boundApiKey) {
     clearPin();
     window.handleStaffKeyRevoked();
@@ -2637,29 +2755,15 @@ async function handleAutoLogin(val) {
 
   // === НАЧАЛО: УМНАЯ ОФЛАЙН-АВТОРИЗАЦИЯ ===
   if (!navigator.onLine) {
-    const savedPin = localStorage.getItem("offline_pin");
-    const savedUser = localStorage.getItem("offline_user");
+    const offlineMatch = findOfflinePinUser(offlineSaltedPin, securedPin);
 
-    if (savedPin && savedUser && offlineSaltedPin === savedPin) {
-      field.style.color = "var(--accent-green)";
-      err.innerText =
-        translations[currentLang].pin_granted +
-        translations[currentLang].status_offline;
-      err.style.color = "var(--accent-green)";
-      err.style.visibility = "visible";
-
-      setTimeout(() => {
-        login(JSON.parse(savedUser));
-        field.style.color = "var(--accent-yellow)";
-        err.style.visibility = "hidden";
-      }, 400);
+    if (offlineMatch.user) {
+      grantOfflinePinLogin(offlineMatch.user, field, err);
       return;
     } else {
       field.style.color = "var(--accent-red)";
       field.classList.add("error-shake");
-      err.innerText = savedPin
-        ? translations[currentLang].pin_wrong
-        : translations[currentLang].pin_no_internet;
+      err.innerText = translations[currentLang].pin_no_internet;
       err.style.color = "var(--accent-red)";
       err.style.visibility = "visible";
       setTimeout(() => {
@@ -2732,12 +2836,7 @@ async function handleAutoLogin(val) {
         });
       }
 
-      window.safeLocalStorageSet("offline_pin", offlineSaltedPin, {
-        critical: true,
-      });
-      window.safeLocalStorageSet("offline_user", JSON.stringify(res.user), {
-        critical: true,
-      });
+      saveOfflinePinCache(offlineSaltedPin, res.user);
 
       if (res.driveData) {
         window.safeLocalStorageSet("DRIVE_DATA", JSON.stringify(res.driveData));
@@ -2820,6 +2919,16 @@ async function handleAutoLogin(val) {
     let isWrongPin = error.message === "WRONG_PIN";
     let attemptsLeft = 0;
 
+    // Если запрос verifyPin упал по сети / таймауту (1 палка связи / обрыв) —
+    // пробуем офлайн-вход по кэшированному PIN, не блокируя кассира
+    if (!isWrongPin) {
+      const offlineFallback = findOfflinePinUser(offlineSaltedPin, securedPin);
+      if (offlineFallback.user) {
+        grantOfflinePinLogin(offlineFallback.user, field, err);
+        return;
+      }
+    }
+
     if (isWrongPin) {
       if (typeof error.attemptsLeft === "number") {
         attemptsLeft = error.attemptsLeft;
@@ -2855,7 +2964,7 @@ async function handleAutoLogin(val) {
 
     err.innerText = isWrongPin
       ? `${translations[currentLang].pin_wrong_left}${attemptsLeft}`
-      : translations[currentLang].pin_conn_error;
+      : translations[currentLang].pin_no_internet;
     err.style.color = "var(--accent-red)";
     err.style.visibility = "visible";
 
@@ -2943,23 +3052,20 @@ function logout() {
   selectedItemId = null;
   tempBase64 = null;
 
-  // Полная гигиена кэша общей кассы (строго сохраняем CLIENT_API_KEY, offlineQueue, pos_lang, pos_theme)
+  // При обычном выходе (смене кассира) очищаем ТОЛЬКО активную сессию и сменные отчёты;
+  // сохраняем offline_pin, offline_user, offline_pins_map, staff_cache, db_cache, CLIENT_API_KEY, offlineQueue,
+  // чтобы сотрудник мог повторно войти по PIN и работать с каталогом без интернета
   const keysToRemove = [
     "session_token",
     "DRIVE_DATA",
-    "offline_user",
-    "offline_pin",
     "user_role",
     "user_uid",
-    "db_cache",
-    "db_timestamp",
-    "db_catalog_sig",
-    "kaspiTemplatesCache",
-    "suppliersCache",
-    "suppliers_cache",
-    "staff_cache",
   ];
-  keysToRemove.forEach((k) => localStorage.removeItem(k));
+  keysToRemove.forEach((k) => {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {}
+  });
   window.kaspiTemplatesList = [];
   window.kaspiTemplatesLoaded = false;
   window.kaspiTemplateCache = {};
@@ -2968,11 +3074,13 @@ function logout() {
   if (staffGroupEl) staffGroupEl.style.display = "none";
   const staffLinkInp = document.getElementById("staff-join-link-input");
   if (staffLinkInp) staffLinkInp.value = "";
-  Object.keys(localStorage).forEach((k) => {
-    if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
-      localStorage.removeItem(k);
-    }
-  });
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
 
   document.getElementById("cashier-info").style.display = "none";
   document.getElementById("pin-screen").style.display = "flex";
@@ -3272,7 +3380,9 @@ async function load(isFullSync = false, options = {}) {
 
       if (data.staff) {
         staffList = data.staff;
-        window.safeLocalStorageSet("staff_cache", JSON.stringify(staffList));
+        window.safeLocalStorageSet("staff_cache", JSON.stringify(staffList), {
+          critical: true,
+        });
       }
       if (data.synonyms && Object.keys(data.synonyms).length > 0)
         invoiceSynonyms = data.synonyms;
@@ -5802,6 +5912,7 @@ function clearStaleCachesOnTenantSwitch() {
     "DRIVE_DATA",
     "offline_user",
     "offline_pin",
+    "offline_pins_map",
     "user_role",
     "user_uid",
     "db_cache",
