@@ -6014,6 +6014,15 @@ function createIosQuickStepsCard(dict) {
   const activeStepNum =
     (window._staffInstallState && window._staffInstallState.activeIosStep) || "";
 
+  const safariMatch = (navigator.userAgent || "").match(/Version\/(\d+)/i);
+  const safariVersion = safariMatch ? parseInt(safariMatch[1], 10) : 0;
+  const step1Text =
+    safariVersion >= 26
+      ? dict.staff_inst_ios_s2_step1_safari26 ||
+        "Нажмите ⋯ внизу справа → «Поделиться» (или сразу значок «Поделиться», если он на панели)."
+      : dict.staff_inst_ios_s2_step1 ||
+        "Нажмите значок «Поделиться» на панели браузера.";
+
   const steps = [
     {
       num: "1",
@@ -6023,9 +6032,7 @@ function createIosQuickStepsCard(dict) {
         '<path d="M7.5 7.5 12 3l4.5 4.5" />' +
         '<path d="M5 10.5H4.5A1.5 1.5 0 0 0 3 12v7.5A1.5 1.5 0 0 0 4.5 21h15a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5H19" />' +
         "</svg>",
-      text:
-        dict.staff_inst_ios_s2_step1 ||
-        "Нажмите значок «Поделиться» внизу экрана.",
+      text: step1Text,
       iconModifier: "",
     },
     {
