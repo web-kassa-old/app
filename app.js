@@ -437,6 +437,7 @@ window._isStandaloneMode = isStandaloneApp;
 
 const urlParams = new URLSearchParams(window.location.search);
 const langParam = urlParams.get("lang") || window._pendingLangParam || null;
+window._initialInstallStepParam = (urlParams.get("step") || "").trim().toLowerCase();
 const rawUrlJoinKey = urlParams.get("k");
 let existingStoredApiKey = "";
 let existingStoredJoinKey = "";
@@ -504,7 +505,7 @@ if (urlParams.has("k")) {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (e) {}
   }
-} else if (langParam === "kz" || langParam === "ru") {
+} else if ((langParam === "kz" || langParam === "ru") && !urlParams.has("step")) {
   try {
     window.history.replaceState({}, document.title, window.location.pathname);
   } catch (e) {}
@@ -5926,8 +5927,38 @@ window._staffInstallState = {
   storeName: "",
 };
 
+function isIosThirdPartyBrowser() {
+  const ua = navigator.userAgent || "";
+  return /CriOS|FxiOS|YaBrowser|EdgiOS|OPiOS/i.test(ua);
+}
+
+function hasSafariStepParam() {
+  try {
+    if (new URLSearchParams(window.location.search).get("step") === "safari") {
+      return true;
+    }
+  } catch (e) {}
+  return window._initialInstallStepParam === "safari";
+}
+
+function buildSafariStepCopyUrl() {
+  try {
+    const targetUrl = new URL(window.location.href);
+    targetUrl.searchParams.set("step", "safari");
+    return targetUrl.toString();
+  } catch (e) {
+    const raw = window.location.href;
+    const hashIdx = raw.indexOf("#");
+    const base = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
+    const hash = hashIdx >= 0 ? raw.slice(hashIdx) : "";
+    if (/[?&]step=safari(&|$)/i.test(base)) return raw;
+    const sep = base.indexOf("?") === -1 ? "?" : "&";
+    return base + sep + "step=safari" + hash;
+  }
+}
+
 async function copyCurrentUrlOnInstallScreen(btnEl) {
-  const url = window.location.href;
+  const url = buildSafariStepCopyUrl();
   let copied = false;
   try {
     if (
@@ -5964,20 +5995,15 @@ async function copyCurrentUrlOnInstallScreen(btnEl) {
     return;
   }
 
+  if (window._staffInstallState) {
+    window._staffInstallState.iosLinkCopied = true;
+  }
+
   if (btnEl) {
-    btnEl.textContent = dict.staff_inst_ios_copied_btn || "Скопировано ✓";
+    btnEl.textContent =
+      dict.staff_inst_ios_copied_full ||
+      "Ссылка скопирована! Откройте Safari и вставьте её";
     btnEl.classList.add("is-copied");
-    if (window._staffInstallCopyResetTimer) {
-      clearTimeout(window._staffInstallCopyResetTimer);
-    }
-    window._staffInstallCopyResetTimer = setTimeout(() => {
-      window._staffInstallCopyResetTimer = null;
-      if (!btnEl.isConnected) return;
-      const latestDict = getStaffInstallDict();
-      btnEl.textContent =
-        latestDict.staff_inst_ios_copy_btn || "Скопировать ссылку";
-      btnEl.classList.remove("is-copied");
-    }, 2500);
   }
 }
 
@@ -5993,37 +6019,24 @@ function createIosQuickStepsCard(dict) {
       num: "1",
       iconHtml:
         '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<circle cx="12" cy="12" r="9.5" />' +
-        '<polygon points="16.4 7.6 14.2 14.2 7.6 16.4 9.8 9.8 16.4 7.6" />' +
-        '<circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />' +
-        "</svg>",
-      text:
-        dict.staff_inst_ios_v2_step1 ||
-        "Если внизу справа есть значок компаса — нажмите его (откроется Safari).",
-      iconModifier: "staff-install-ios-icon--compass",
-    },
-    {
-      num: "2",
-      iconHtml:
-        '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<path d="M12 15V3" />' +
         '<path d="M7.5 7.5 12 3l4.5 4.5" />' +
         '<path d="M5 10.5H4.5A1.5 1.5 0 0 0 3 12v7.5A1.5 1.5 0 0 0 4.5 21h15a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5H19" />' +
         "</svg>",
       text:
-        dict.staff_inst_ios_v2_step2 ||
-        "Нажмите значок «Поделиться» в браузере.",
+        dict.staff_inst_ios_s2_step1 ||
+        "Нажмите значок «Поделиться» внизу экрана.",
       iconModifier: "",
     },
     {
-      num: "3",
+      num: "2",
       iconHtml:
         '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<rect x="3.5" y="3.5" width="17" height="17" rx="4" />' +
         '<path d="M12 8v8M8 12h8" />' +
         "</svg>",
       text:
-        dict.staff_inst_ios_v2_step3 ||
+        dict.staff_inst_ios_s2_step2 ||
         "Пролистайте вниз → «На экран „Домой“» → «Добавить».",
       iconModifier: "staff-install-ios-icon--done",
     },
@@ -6319,41 +6332,64 @@ function renderStaffInstallScreen() {
   }
 
   if (scenario === "ios") {
-    titleEl.textContent =
-      dict.staff_inst_safari_title || "Выведите иконку кассы на экран";
+    const isThirdParty = isIosThirdPartyBrowser();
+    const showScreen2 =
+      !isThirdParty && (hasSafariStepParam() || Boolean(state.iosManualSafari));
 
-    // Чёткая 3-шаговая инструкция с крупными SVG-иконками (без кнопки обхода в браузере)
-    bodyEl.appendChild(createIosQuickStepsCard(dict));
+    if (!showScreen2) {
+      // ЭКРАН 1: Скопировать ссылку и открыть в Safari
+      titleEl.textContent =
+        dict.staff_inst_ios_s1_title || "Откройте ссылку в Safari";
 
-    // Компактная подсказка для Яндекс / Chrome с кнопкой копирования ссылки
-    const browserHintEl = document.createElement("div");
-    browserHintEl.className = "staff-install-ios-browser-hint";
+      const subtitleEl = document.createElement("p");
+      subtitleEl.className = "staff-install-ios-subtitle";
+      subtitleEl.textContent =
+        dict.staff_inst_ios_s1_subtitle ||
+        "Для установки кассы на iPhone нужен браузер Safari.";
+      bodyEl.appendChild(subtitleEl);
 
-    const browserHintText = document.createElement("p");
-    browserHintText.className = "staff-install-ios-browser-text";
-    browserHintText.textContent =
-      dict.staff_inst_ios_safari_hint ||
-      "Открылось в Яндекс или Chrome? Скопируйте ссылку и откройте в Safari";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = state.iosLinkCopied
+        ? "staff-install-ios-copy-primary is-copied"
+        : "staff-install-ios-copy-primary";
+      copyBtn.textContent = state.iosLinkCopied
+        ? dict.staff_inst_ios_copied_full ||
+          "Ссылка скопирована! Откройте Safari и вставьте её"
+        : dict.staff_inst_ios_copy_btn || "Скопировать ссылку";
+      copyBtn.addEventListener("click", () => {
+        copyCurrentUrlOnInstallScreen(copyBtn);
+      });
+      bodyEl.appendChild(copyBtn);
 
-    const copyBtn = document.createElement("button");
-    copyBtn.type = "button";
-    copyBtn.className = "staff-install-copy-btn";
-    copyBtn.textContent =
-      dict.staff_inst_ios_copy_btn || "Скопировать ссылку";
-    copyBtn.addEventListener("click", () => {
-      copyCurrentUrlOnInstallScreen(copyBtn);
-    });
+      if (!isThirdParty) {
+        const alreadySafariBtn = document.createElement("button");
+        alreadySafariBtn.type = "button";
+        alreadySafariBtn.className = "staff-install-ios-safari-link";
+        alreadySafariBtn.textContent =
+          dict.staff_inst_ios_already_safari_btn || "Я уже в Safari →";
+        alreadySafariBtn.addEventListener("click", () => {
+          if (window._staffInstallState) {
+            window._staffInstallState.iosManualSafari = true;
+          }
+          renderStaffInstallScreen();
+        });
+        bodyEl.appendChild(alreadySafariBtn);
+      }
+    } else {
+      // ЭКРАН 2: Добавить на экран Домой (2 чистых шага без компаса и копирования)
+      titleEl.textContent =
+        dict.staff_inst_safari_title || "Выведите иконку кассы на экран";
 
-    browserHintEl.appendChild(browserHintText);
-    browserHintEl.appendChild(copyBtn);
-    bodyEl.appendChild(browserHintEl);
+      bodyEl.appendChild(createIosQuickStepsCard(dict));
 
-    const noteEl = document.createElement("p");
-    noteEl.className = "staff-install-note";
-    noteEl.textContent =
-      dict.staff_inst_safari_note ||
-      "После этого открывайте кассу через иконку на рабочем столе";
-    bodyEl.appendChild(noteEl);
+      const noteEl = document.createElement("p");
+      noteEl.className = "staff-install-note";
+      noteEl.textContent =
+        dict.staff_inst_safari_note ||
+        "После этого открывайте кассу через иконку на рабочем столе";
+      bodyEl.appendChild(noteEl);
+    }
   } else if (scenario === "android") {
     titleEl.textContent =
       dict.staff_inst_chrome_title || "Выведите иконку кассы на экран";

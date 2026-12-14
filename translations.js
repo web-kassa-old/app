@@ -897,6 +897,16 @@ const translations = {
     staff_inst_ios_v2_step2: "Нажмите значок «Поделиться» в браузере.",
     staff_inst_ios_v2_step3:
       "Пролистайте вниз → «На экран „Домой“» → «Добавить».",
+    staff_inst_ios_s1_title: "Откройте ссылку в Safari",
+    staff_inst_ios_s1_subtitle:
+      "Для установки кассы на iPhone нужен браузер Safari.",
+    staff_inst_ios_copied_full:
+      "Ссылка скопирована! Откройте Safari и вставьте её",
+    staff_inst_ios_already_safari_btn: "Я уже в Safari →",
+    staff_inst_ios_s2_step1:
+      "Нажмите значок «Поделиться» внизу экрана.",
+    staff_inst_ios_s2_step2:
+      "Пролистайте вниз → «На экран „Домой“» → «Добавить».",
     scanner_camera_unavailable:
       "Камера недоступна в этом браузере. Проверьте разрешения и подключение по HTTPS.",
     ios_export_modal_title: "Файл готов к сохранению",
@@ -1805,6 +1815,16 @@ const translations = {
       "Төменгі оң жақта компас белгішесі болса — оны басыңыз (Safari ашылады).",
     staff_inst_ios_v2_step2: "Браузерде «Бөлісу» белгішесін басыңыз.",
     staff_inst_ios_v2_step3:
+      "Төмен жылжытып → «Басты экранға» → «Қосу» түймесін басыңыз.",
+    staff_inst_ios_s1_title: "Сілтемені Safari-де ашыңыз",
+    staff_inst_ios_s1_subtitle:
+      "iPhone-ға кассаны орнату үшін Safari браузері қажет.",
+    staff_inst_ios_copied_full:
+      "Сілтеме көшірілді! Safari-ді ашып, қойыңыз",
+    staff_inst_ios_already_safari_btn: "Мен Safari-демін →",
+    staff_inst_ios_s2_step1:
+      "Экранның төменгі жағындағы «Бөлісу» белгішесін басыңыз.",
+    staff_inst_ios_s2_step2:
       "Төмен жылжытып → «Басты экранға» → «Қосу» түймесін басыңыз.",
     scanner_camera_unavailable:
       "Бұл браузерде камера қолжетімсіз. Рұқсаттар мен HTTPS қосылымын тексеріңіз.",
