@@ -10771,6 +10771,31 @@ function clearFolderRecovering(folderType) {
   }
 }
 
+function getTenantGoogleEmail_(driveDataObj) {
+  let data = driveDataObj;
+  if (!data || typeof data !== "object") {
+    try {
+      data = JSON.parse(localStorage.getItem("DRIVE_DATA") || "{}");
+    } catch (e) {
+      data = {};
+    }
+  }
+  return String((data && (data.google_email || data.googleEmail)) || "").trim();
+}
+
+function appendGoogleAuthUser_(rawUrl, driveDataObj) {
+  const email = getTenantGoogleEmail_(driveDataObj);
+  if (!email) return rawUrl;
+  try {
+    const parsedUrl = new URL(rawUrl);
+    parsedUrl.searchParams.set("authuser", email);
+    return parsedUrl.toString();
+  } catch (e) {
+    const sep = rawUrl.indexOf("?") === -1 ? "?" : "&";
+    return `${rawUrl}${sep}authuser=${encodeURIComponent(email)}`;
+  }
+}
+
 function closeFolderRecoverModal() {
   const modal = document.getElementById("folder-recover-modal");
   if (modal) modal.style.display = "none";
@@ -10814,7 +10839,9 @@ function showFolderRecoverModal(mode, folderId = "") {
     const fallbackBody = isRecovered
       ? "Папка снова доступна на вашем Google Диске. Нажмите кнопку ниже, чтобы открыть её."
       : "Нажмите кнопку ниже, чтобы открыть папку на вашем Google Диске.";
-    const safeUrl = `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
+    const safeUrl = appendGoogleAuthUser_(
+      `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`,
+    );
     if (iconEl) {
       iconEl.textContent = isRecovered ? "✅" : "📂";
       iconEl.classList.add("is-ready");
@@ -10887,13 +10914,14 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
   let driveData = JSON.parse(localStorage.getItem("DRIVE_DATA") || "{}");
   let targetId = driveData[dataKey];
 
-  // Таблицы (Trade Control / POS Config) открываем напрямую без проверки папок
+  // Таблицы (Trade Control / POS Config) открываем напрямую во внешнем окне/приложении
   if (expectedName === "file") {
     if (targetId) {
-      window.open(
-        `https://docs.google.com/spreadsheets/d/${targetId}/edit`,
-        "_blank",
+      const sheetUrl = appendGoogleAuthUser_(
+        `https://docs.google.com/spreadsheets/d/${encodeURIComponent(targetId)}/edit`,
+        driveData,
       );
+      window.open(sheetUrl, "_blank", "noopener,noreferrer");
     } else {
       alert(
         (translations[currentLang] && translations[currentLang].msg_no_data) ||
@@ -10964,8 +10992,20 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     // Строгая проверка: открываем Google Диск ТОЛЬКО при res.success && res.status === 'ok' && res.folderId
     if (res && res.success === true && res.status === "ok" && res.folderId) {
       const liveFolderId = String(res.folderId).trim();
+      let driveDataChanged = false;
       if (driveData[dataKey] !== liveFolderId) {
         driveData[dataKey] = liveFolderId;
+        driveDataChanged = true;
+      }
+      if (res.google_email && String(res.google_email).trim()) {
+        const freshEmail = String(res.google_email).trim().toLowerCase();
+        if (driveData.google_email !== freshEmail) {
+          driveData.google_email = freshEmail;
+          driveData.googleEmail = freshEmail;
+          driveDataChanged = true;
+        }
+      }
+      if (driveDataChanged) {
         window.safeLocalStorageSet("DRIVE_DATA", JSON.stringify(driveData));
       }
       clearFolderRecovering(dataKey);
@@ -10973,16 +11013,25 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
       if (alreadyRecovering) {
         showFolderRecoverModal("ready", liveFolderId);
       } else {
-        const url = `https://drive.google.com/drive/folders/${encodeURIComponent(liveFolderId)}`;
-        let win = null;
-        try {
-          win = window.open(url, "_blank");
-        } catch (e) {
-          win = null;
-        }
-        // Если браузер (например, iOS Safari после await) заблокировал открытие — показываем модалку с кнопкой
-        if (!win || win.closed) {
+        const url = appendGoogleAuthUser_(
+          `https://drive.google.com/drive/folders/${encodeURIComponent(liveFolderId)}`,
+          driveData,
+        );
+        const isIos =
+          typeof window.isIosBrowserDevice === "function"
+            ? window.isIosBrowserDevice()
+            : /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+              ((Number(navigator.maxTouchPoints) || 0) > 1 &&
+                /Macintosh/i.test(navigator.userAgent || ""));
+        // На iOS после await Safari блокирует window.open — сразу показываем модалку с <a target="_blank" rel="noopener noreferrer">
+        if (isIos) {
           showFolderRecoverModal("open", liveFolderId);
+        } else {
+          try {
+            window.open(url, "_blank", "noopener,noreferrer");
+          } catch (e) {
+            showFolderRecoverModal("open", liveFolderId);
+          }
         }
       }
     } else if (res && res.success === true && res.queued) {
