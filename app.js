@@ -566,6 +566,9 @@ window.clearAllStoreBindingData = function () {
   window._pendingJoinKey = "";
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
+  if (typeof window.resetDriveBaseCache === "function") {
+    window.resetDriveBaseCache();
+  }
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
   CLIENT_API_KEY = "";
@@ -678,6 +681,9 @@ window.handleAuthExpired = function (serverMessage) {
     currentUser = null;
     window._currentStaffJoinKey = "";
     window._currentStaffJoinKeyApiKey = "";
+    if (typeof window.resetDriveBaseCache === "function") {
+      window.resetDriveBaseCache();
+    }
     const staffGroupEl = document.getElementById("settings-staff-access-group");
     if (staffGroupEl) staffGroupEl.style.display = "none";
     const staffLinkInp = document.getElementById("staff-join-link-input");
@@ -3378,6 +3384,13 @@ async function login(user) {
     const isManagerUser = user && user.role === "manager";
     if (
       isManagerUser &&
+      typeof window.preloadDriveBaseUrls === "function" &&
+      navigator.onLine
+    ) {
+      window.preloadDriveBaseUrls(false);
+    }
+    if (
+      isManagerUser &&
       typeof loadSuppliers === "function" &&
       navigator.onLine
     ) {
@@ -3437,6 +3450,9 @@ function logout() {
   window.kaspiTemplateCache = {};
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
+  if (typeof window.resetDriveBaseCache === "function") {
+    window.resetDriveBaseCache();
+  }
   const staffGroupEl = document.getElementById("settings-staff-access-group");
   if (staffGroupEl) staffGroupEl.style.display = "none";
   const staffLinkInp = document.getElementById("staff-join-link-input");
@@ -5080,6 +5096,11 @@ function openSettings() {
     } else {
       staffGroup.style.display = "none";
     }
+  }
+
+  // 4. Заранее подгружаем и кэшируем ссылки «Базы» (Google Диск / Таблицы)
+  if (isManager && typeof window.preloadDriveBaseUrls === "function") {
+    window.preloadDriveBaseUrls(false);
   }
 }
 function closeSettings() {
@@ -6732,6 +6753,9 @@ function clearStaleCachesOnTenantSwitch() {
   blockUntil = 0;
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
+  if (typeof window.resetDriveBaseCache === "function") {
+    window.resetDriveBaseCache();
+  }
 }
 
 async function handleJoinLinkOnStartup(joinKey) {
@@ -9657,6 +9681,10 @@ function openDriveBase() {
     return;
   }
 
+  if (typeof window.preloadDriveBaseUrls === "function") {
+    window.preloadDriveBaseUrls(false);
+  }
+
   // Ждем 50мс, чтобы закрытие настроек не перебило открытие базы
   setTimeout(() => {
     const modal = document.getElementById("drive-base-modal");
@@ -10796,6 +10824,229 @@ function appendGoogleAuthUser_(rawUrl, driveDataObj) {
   }
 }
 
+const DRIVE_BASE_FILE_KEYS_ = ["cashDbId", "configDbId"];
+const DRIVE_BASE_FOLDER_KEYS_ = [
+  "rootFolderId",
+  "imagesFolderId",
+  "invoicesFolderId",
+  "backupsFolderId",
+  "secretBackupsFolderId",
+];
+
+window._driveBaseCache = {
+  apiKey: "",
+  urls: {},
+  broken: {},
+  loaded: false,
+  loadingPromise: null,
+};
+
+window.resetDriveBaseCache = function () {
+  window._driveBaseCache = {
+    apiKey: "",
+    urls: {},
+    broken: {},
+    loaded: false,
+    loadingPromise: null,
+  };
+};
+
+function getActiveDriveApiKey_() {
+  return String(
+    localStorage.getItem("CLIENT_API_KEY") ||
+      (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "") ||
+      "",
+  ).trim();
+}
+
+function buildDriveBaseUrl_(dataKey, targetId, driveDataObj) {
+  const cleanId = String(targetId || "").trim();
+  if (!cleanId) return "";
+  const isFile = DRIVE_BASE_FILE_KEYS_.indexOf(dataKey) !== -1;
+  const rawUrl = isFile
+    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(cleanId)}/edit`
+    : `https://drive.google.com/drive/folders/${encodeURIComponent(cleanId)}`;
+  return appendGoogleAuthUser_(rawUrl, driveDataObj);
+}
+
+function populateDriveBaseCacheFromLocal_(driveDataObj, includeFolders) {
+  const cache = window._driveBaseCache;
+  if (!cache || !driveDataObj || typeof driveDataObj !== "object") return;
+  DRIVE_BASE_FILE_KEYS_.forEach((key) => {
+    const id = driveDataObj[key];
+    if (id) {
+      cache.urls[key] = buildDriveBaseUrl_(key, id, driveDataObj);
+    }
+  });
+  if (includeFolders) {
+    DRIVE_BASE_FOLDER_KEYS_.forEach((key) => {
+      const id = driveDataObj[key];
+      if (id && !cache.broken[key] && !isFolderRecovering(key)) {
+        cache.urls[key] = buildDriveBaseUrl_(key, id, driveDataObj);
+      }
+    });
+  }
+}
+
+function getCachedDriveBaseUrl_(dataKey) {
+  const cache = window._driveBaseCache;
+  if (!cache) return "";
+  const activeApiKey = getActiveDriveApiKey_();
+  if (!activeApiKey || cache.apiKey !== activeApiKey) {
+    if (cache.apiKey && cache.apiKey !== activeApiKey) {
+      window.resetDriveBaseCache();
+    }
+    return "";
+  }
+  if (cache.broken[dataKey] || isFolderRecovering(dataKey)) {
+    return "";
+  }
+  return cache.urls[dataKey] || "";
+}
+
+window.preloadDriveBaseUrls = function (force = false) {
+  if (typeof isCurrentUserManager === "function" && !isCurrentUserManager()) {
+    return Promise.resolve(false);
+  }
+  const activeApiKey = getActiveDriveApiKey_();
+  const sessTok =
+    typeof window.getSessionToken === "function"
+      ? window.getSessionToken()
+      : "";
+  if (!activeApiKey || !sessTok) return Promise.resolve(false);
+
+  let driveData = {};
+  try {
+    driveData = JSON.parse(localStorage.getItem("DRIVE_DATA") || "{}");
+  } catch (e) {
+    driveData = {};
+  }
+
+  if (window._driveBaseCache.apiKey !== activeApiKey) {
+    window.resetDriveBaseCache();
+    window._driveBaseCache.apiKey = activeApiKey;
+  }
+
+  // Файлы (Google Таблицы) кэшируем сразу синхронно
+  populateDriveBaseCacheFromLocal_(driveData, false);
+
+  if (!force && window._driveBaseCache.loaded) {
+    return Promise.resolve(true);
+  }
+  if (window._driveBaseCache.loadingPromise) {
+    return window._driveBaseCache.loadingPromise;
+  }
+  if (!navigator.onLine) {
+    return Promise.resolve(false);
+  }
+
+  const reqApiKey = activeApiKey;
+  const reqPromise = (async () => {
+    try {
+      const response = await fetch(GATEWAY_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          api_key: reqApiKey,
+          session_token: sessTok,
+          action: "checkDriveFolders",
+        }),
+      });
+      const text = await response.text();
+      if (!text || text.trim().startsWith("<")) return false;
+      const res = JSON.parse(text);
+
+      // Если за время запроса сменили магазин или вышли — игнорируем устаревший ответ
+      if (
+        getActiveDriveApiKey_() !== reqApiKey ||
+        !window._driveBaseCache ||
+        window._driveBaseCache.apiKey !== reqApiKey
+      ) {
+        return false;
+      }
+
+      if (res && res.error === "AUTH_EXPIRED") {
+        return false;
+      }
+
+      let freshDriveData = {};
+      try {
+        freshDriveData = JSON.parse(localStorage.getItem("DRIVE_DATA") || "{}");
+      } catch (e) {
+        freshDriveData = { ...driveData };
+      }
+
+      if (res && res.success === true && res.folders) {
+        let driveDataChanged = false;
+        if (res.google_email && String(res.google_email).trim()) {
+          const freshEmail = String(res.google_email).trim().toLowerCase();
+          if (freshDriveData.google_email !== freshEmail) {
+            freshDriveData.google_email = freshEmail;
+            freshDriveData.googleEmail = freshEmail;
+            driveDataChanged = true;
+          }
+        }
+        if (res.files && typeof res.files === "object") {
+          DRIVE_BASE_FILE_KEYS_.forEach((fKey) => {
+            const liveFileId = String(res.files[fKey] || "").trim();
+            if (liveFileId && freshDriveData[fKey] !== liveFileId) {
+              freshDriveData[fKey] = liveFileId;
+              driveDataChanged = true;
+            }
+          });
+        }
+        DRIVE_BASE_FOLDER_KEYS_.forEach((key) => {
+          const info = res.folders[key];
+          if (info && info.ok === true && info.id) {
+            const liveId = String(info.id).trim();
+            if (freshDriveData[key] !== liveId) {
+              freshDriveData[key] = liveId;
+              driveDataChanged = true;
+            }
+            delete window._driveBaseCache.broken[key];
+            clearFolderRecovering(key);
+            window._driveBaseCache.urls[key] = buildDriveBaseUrl_(
+              key,
+              liveId,
+              freshDriveData,
+            );
+          } else {
+            delete window._driveBaseCache.urls[key];
+            window._driveBaseCache.broken[key] = true;
+          }
+        });
+        if (driveDataChanged) {
+          window.safeLocalStorageSet(
+            "DRIVE_DATA",
+            JSON.stringify(freshDriveData),
+          );
+        }
+        // Перестраиваем URL файлов с учётом актуального google_email
+        populateDriveBaseCacheFromLocal_(freshDriveData, false);
+        window._driveBaseCache.loaded = true;
+        return true;
+      }
+
+      // Мягкий фоллбэк, если старый деплой GAS ещё не знает checkDriveFolders:
+      // кэшируем прямые ссылки из DRIVE_DATA (кроме восстанавливаемых папок)
+      populateDriveBaseCacheFromLocal_(freshDriveData, true);
+      window._driveBaseCache.loaded = true;
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      if (
+        window._driveBaseCache &&
+        window._driveBaseCache.loadingPromise === reqPromise
+      ) {
+        window._driveBaseCache.loadingPromise = null;
+      }
+    }
+  })();
+
+  window._driveBaseCache.loadingPromise = reqPromise;
+  return reqPromise;
+};
+
 function closeFolderRecoverModal() {
   const modal = document.getElementById("folder-recover-modal");
   if (modal) modal.style.display = "none";
@@ -10914,13 +11165,12 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
   let driveData = JSON.parse(localStorage.getItem("DRIVE_DATA") || "{}");
   let targetId = driveData[dataKey];
 
-  // Таблицы (Trade Control / POS Config) открываем напрямую во внешнем окне/приложении
+  // Таблицы (Trade Control / POS Config) открываем синхронно в 1 клик (из кэша или DRIVE_DATA)
   if (expectedName === "file") {
-    if (targetId) {
-      const sheetUrl = appendGoogleAuthUser_(
-        `https://docs.google.com/spreadsheets/d/${encodeURIComponent(targetId)}/edit`,
-        driveData,
-      );
+    const cachedSheetUrl = getCachedDriveBaseUrl_(dataKey);
+    const sheetUrl =
+      cachedSheetUrl || buildDriveBaseUrl_(dataKey, targetId, driveData);
+    if (sheetUrl) {
       window.open(sheetUrl, "_blank", "noopener,noreferrer");
     } else {
       alert(
@@ -10947,6 +11197,15 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     return;
   }
 
+  // Если ссылка папки уже предзагружена и проверена — открываем сразу синхронно в 1 клик (без модалки «Папка готова»)
+  if (!alreadyRecovering) {
+    const cachedFolderUrl = getCachedDriveBaseUrl_(dataKey);
+    if (cachedFolderUrl) {
+      window.open(cachedFolderUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+  }
+
   const token =
     localStorage.getItem("CLIENT_API_KEY") ||
     (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "");
@@ -10959,7 +11218,7 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     return;
   }
 
-  // Не открываем пустую вкладку заранее — сразу показываем статус «Подождите...»
+  // Fallback: фоновая предзагрузка ещё не успела завершиться или папка требует восстановления
   const originalHtml = btnElement.innerHTML;
   const waitLabel =
     (translations[currentLang] && translations[currentLang].loading_wait) ||
@@ -11010,20 +11269,27 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
       }
       clearFolderRecovering(dataKey);
 
+      const url = buildDriveBaseUrl_(dataKey, liveFolderId, driveData);
+      const activeApiKey = getActiveDriveApiKey_();
+      if (activeApiKey && activeApiKey === String(token || "").trim()) {
+        if (window._driveBaseCache.apiKey !== activeApiKey) {
+          window.resetDriveBaseCache();
+          window._driveBaseCache.apiKey = activeApiKey;
+        }
+        delete window._driveBaseCache.broken[dataKey];
+        window._driveBaseCache.urls[dataKey] = url;
+      }
+
       if (alreadyRecovering) {
         showFolderRecoverModal("ready", liveFolderId);
       } else {
-        const url = appendGoogleAuthUser_(
-          `https://drive.google.com/drive/folders/${encodeURIComponent(liveFolderId)}`,
-          driveData,
-        );
         const isIos =
           typeof window.isIosBrowserDevice === "function"
             ? window.isIosBrowserDevice()
             : /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
               ((Number(navigator.maxTouchPoints) || 0) > 1 &&
                 /Macintosh/i.test(navigator.userAgent || ""));
-        // На iOS после await Safari блокирует window.open — сразу показываем модалку с <a target="_blank" rel="noopener noreferrer">
+        // Редкий fallback на iOS после await: Safari блокирует window.open — показываем модалку с <a target="_blank" rel="noopener noreferrer">
         if (isIos) {
           showFolderRecoverModal("open", liveFolderId);
         } else {
@@ -11035,6 +11301,10 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
         }
       }
     } else if (res && res.success === true && res.queued) {
+      if (window._driveBaseCache && window._driveBaseCache.urls) {
+        delete window._driveBaseCache.urls[dataKey];
+        window._driveBaseCache.broken[dataKey] = true;
+      }
       markFolderRecovering(dataKey);
       showFolderRecoverModal("queued");
     } else {
