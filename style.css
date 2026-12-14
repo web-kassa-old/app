@@ -6609,22 +6609,17 @@ body.light-theme .staff-install-ios-row--clickable.is-active {
     border-left-color: var(--accent-blue);
 }
 
-body.light-theme .staff-install-ios-icon {
-    background: rgba(0, 123, 255, 0.1);
-    border-color: rgba(0, 123, 255, 0.32);
-    color: #0066d6;
+body.light-theme .staff-install-ios-icon,
+body.light-theme .staff-install-ios-icon--done {
+    background: var(--bg-panel);
+    border-color: var(--border-light);
+    color: var(--accent-blue);
 }
 
 body.light-theme .staff-install-ios-icon--compass {
     background: rgba(154, 123, 0, 0.1);
     border-color: rgba(154, 123, 0, 0.45);
     color: #7c6200;
-}
-
-body.light-theme .staff-install-ios-icon--done {
-    background: #e8f5e9;
-    border-color: #27ae60;
-    color: #1e8449;
 }
 
 body.light-theme .staff-install-ios-browser-hint {
@@ -6741,9 +6736,9 @@ body.light-theme .staff-install-ios-safari-link {
 }
 
 .staff-install-ios-icon--done {
-    background: var(--bg-success-dim);
-    border-color: var(--accent-green);
-    color: var(--accent-green);
+    background: var(--bg-hover);
+    border-color: var(--border-light);
+    color: var(--accent-blue);
 }
 
 .staff-install-ios-icon--lg {
