@@ -177,12 +177,25 @@ function initGoogleAuth() {
                   localStorage.removeItem("STAFF_JOIN_KEY");
                 } catch (e) {}
                 if (serverResult.api_key) {
+                  const nextApiKey = String(serverResult.api_key).trim();
+                  let prevApiKey = "";
+                  try {
+                    prevApiKey = String(
+                      localStorage.getItem("CLIENT_API_KEY") ||
+                        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+                    ).trim();
+                  } catch (e) {}
+                  if (prevApiKey && prevApiKey !== nextApiKey && typeof clearStaleCachesOnTenantSwitch === "function") {
+                    clearStaleCachesOnTenantSwitch();
+                  }
+                  window._currentStaffJoinKey = "";
+                  window._currentStaffJoinKeyApiKey = "";
                   window.safeLocalStorageSet(
                     "CLIENT_API_KEY",
-                    serverResult.api_key,
+                    nextApiKey,
                     { critical: true },
                   );
-                  CLIENT_API_KEY = serverResult.api_key;
+                  CLIENT_API_KEY = nextApiKey;
                 }
                 googleScreen.style.display = "none";
                 document.getElementById("pin-screen").style.display = "flex";
@@ -552,6 +565,7 @@ window.clearAllStoreBindingData = function () {
   blockUntil = 0;
   window._pendingJoinKey = "";
   window._currentStaffJoinKey = "";
+  window._currentStaffJoinKeyApiKey = "";
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
   CLIENT_API_KEY = "";
@@ -663,6 +677,7 @@ window.handleAuthExpired = function (serverMessage) {
   try {
     currentUser = null;
     window._currentStaffJoinKey = "";
+    window._currentStaffJoinKeyApiKey = "";
     const staffGroupEl = document.getElementById("settings-staff-access-group");
     if (staffGroupEl) staffGroupEl.style.display = "none";
     const staffLinkInp = document.getElementById("staff-join-link-input");
@@ -3421,6 +3436,7 @@ function logout() {
   window.kaspiTemplatesLoaded = false;
   window.kaspiTemplateCache = {};
   window._currentStaffJoinKey = "";
+  window._currentStaffJoinKeyApiKey = "";
   const staffGroupEl = document.getElementById("settings-staff-access-group");
   if (staffGroupEl) staffGroupEl.style.display = "none";
   const staffLinkInp = document.getElementById("staff-join-link-input");
@@ -4737,6 +4753,7 @@ function openHelpDocument() {
 
 const STAFF_JOIN_BASE_URL = "https://tc-hub.cc/";
 window._currentStaffJoinKey = "";
+window._currentStaffJoinKeyApiKey = "";
 
 function isCurrentUserManager() {
   if (typeof currentUser !== "undefined" && currentUser && currentUser.role) {
@@ -4806,10 +4823,26 @@ async function loadStaffJoinKey(forceReload = false) {
     groupEl.style.display = "none";
     inputEl.value = "";
     window._currentStaffJoinKey = "";
+    window._currentStaffJoinKeyApiKey = "";
     return;
   }
 
-  if (window._currentStaffJoinKey && !forceReload) {
+  let activeApiKey = "";
+  try {
+    activeApiKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    activeApiKey =
+      typeof CLIENT_API_KEY !== "undefined" ? String(CLIENT_API_KEY).trim() : "";
+  }
+
+  if (
+    window._currentStaffJoinKey &&
+    window._currentStaffJoinKeyApiKey === activeApiKey &&
+    !forceReload
+  ) {
     inputEl.value = buildStaffJoinUrl(window._currentStaffJoinKey);
     setStaffLinkControlsState(false, true);
     return;
@@ -4831,9 +4864,7 @@ async function loadStaffJoinKey(forceReload = false) {
       APPS_SCRIPT_URL,
       {
         action: "getJoinKey",
-        api_key:
-          localStorage.getItem("CLIENT_API_KEY") ||
-          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+        api_key: activeApiKey,
       },
       null,
       2,
@@ -4842,12 +4873,14 @@ async function loadStaffJoinKey(forceReload = false) {
     if (res && res.error === "FORBIDDEN") {
       groupEl.style.display = "none";
       window._currentStaffJoinKey = "";
+      window._currentStaffJoinKeyApiKey = "";
       return;
     }
 
     const receivedKey = res && res.success ? res.join_key || res.k : "";
     if (receivedKey) {
       window._currentStaffJoinKey = String(receivedKey).trim();
+      window._currentStaffJoinKeyApiKey = activeApiKey;
       inputEl.value = buildStaffJoinUrl(window._currentStaffJoinKey);
       setStaffLinkControlsState(false, true);
     } else {
@@ -4961,13 +4994,23 @@ async function regenerateStaffJoinLink() {
   setStaffLinkControlsState(true, false);
 
   try {
+    let activeApiKey = "";
+    try {
+      activeApiKey = String(
+        localStorage.getItem("CLIENT_API_KEY") ||
+          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+      ).trim();
+    } catch (e) {
+      activeApiKey =
+        typeof CLIENT_API_KEY !== "undefined"
+          ? String(CLIENT_API_KEY).trim()
+          : "";
+    }
     const res = await window.smartFetch(
       APPS_SCRIPT_URL,
       {
         action: "regenerateJoinKey",
-        api_key:
-          localStorage.getItem("CLIENT_API_KEY") ||
-          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+        api_key: activeApiKey,
       },
       null,
       1,
@@ -4976,6 +5019,7 @@ async function regenerateStaffJoinLink() {
     const nextKey = res && res.success ? res.join_key || res.k : "";
     if (nextKey) {
       window._currentStaffJoinKey = String(nextKey).trim();
+      window._currentStaffJoinKeyApiKey = activeApiKey;
       if (window.getStaffJoinKey()) {
         window.safeLocalStorageSet(
           "STAFF_JOIN_KEY",
@@ -6686,6 +6730,8 @@ function clearStaleCachesOnTenantSwitch() {
   } catch (e) {}
   failedAttempts = 0;
   blockUntil = 0;
+  window._currentStaffJoinKey = "";
+  window._currentStaffJoinKeyApiKey = "";
 }
 
 async function handleJoinLinkOnStartup(joinKey) {
@@ -8664,9 +8710,16 @@ async function submitSetup(email) {
     const result = await regRes.json();
 
     if (result.success) {
+      if (typeof clearStaleCachesOnTenantSwitch === "function") {
+        clearStaleCachesOnTenantSwitch();
+      }
+      try {
+        localStorage.removeItem("STAFF_JOIN_KEY");
+      } catch (e) {}
       window.safeLocalStorageSet("CLIENT_API_KEY", result.api_key, {
         critical: true,
       });
+      CLIENT_API_KEY = result.api_key;
       document.getElementById("google-screen").innerHTML = `
                     <div style="text-align: center; max-width: 400px;">
                         <div style="font-size: 50px; margin-bottom: 15px;">✅</div>
