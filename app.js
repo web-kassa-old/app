@@ -86,8 +86,45 @@ document.addEventListener("visibilitychange", () => {
 function initGoogleAuth() {
   try {
     if (isBadInAppBrowser()) {
-      // Твоя заглушка для встроенных браузеров
-      document.getElementById("google-screen").innerHTML = `...`;
+      const googleScreenEl = document.getElementById("google-screen");
+      if (googleScreenEl) {
+        const isKz =
+          (typeof currentLang === "string" && currentLang === "kz") ||
+          localStorage.getItem("pos_lang") === "kz";
+        const isIos =
+          typeof window.isIosBrowserDevice === "function"
+            ? window.isIosBrowserDevice()
+            : /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+        const titleTxt = isKz ? "Кіріктірілген браузер" : "Встроенный браузер";
+        const descTxt = isKz
+          ? "Кіріктірілген браузер касса жұмысын және Google авторизациясын шектейді."
+          : "Встроенный браузер ограничивает работу кассы и авторизацию Google.";
+        const hintTxt = isKz
+          ? isIos
+            ? "Төменгі оң жақ бұрыштағы компас белгішесін басып, Safari-де ашыңыз:"
+            : "Жоғарғы оң жақ бұрыштағы үш нүктені басып, келесіні таңдаңыз:"
+          : isIos
+            ? "Нажмите на значок компаса в правом нижнем углу, чтобы открыть в Safari:"
+            : "Нажмите на меню (три точки вверху или компас) и выберите:";
+        const badgeTxt = isKz
+          ? isIos
+            ? "«Safari-де ашу»"
+            : "«Браузерде ашу (Chrome)»"
+          : isIos
+            ? "«Открыть в Safari»"
+            : "«Открыть в браузере»";
+        googleScreenEl.innerHTML = `
+          <div style="text-align: center; padding: 28px 22px; background: var(--bg-panel, #111); color: var(--text-main, #fff); border-radius: 10px; border: 2px dashed var(--accent-red, #e74c3c); max-width: 360px; width: 90%; box-sizing: border-box;">
+            <div style="font-size: 40px; margin-bottom: 14px;">🚫</div>
+            <h2 style="color: var(--accent-red, #e74c3c); margin: 0 0 12px 0; font-size: 18px;">${window.escapeHtml(titleTxt)}</h2>
+            <p style="font-size: 14px; margin: 0 0 18px 0; line-height: 1.45; color: var(--text-main, #fff);">${window.escapeHtml(descTxt)}</p>
+            <p style="color: var(--accent-yellow, #f1c40f); font-size: 14px; font-weight: bold; line-height: 1.5; margin: 0;">
+              ${window.escapeHtml(hintTxt)}<br>
+              <span style="color: #000; background: var(--accent-yellow, #f1c40f); padding: 6px 12px; border-radius: 4px; display: inline-block; margin-top: 10px;">${window.escapeHtml(badgeTxt)}</span>
+            </p>
+          </div>
+        `;
+      }
       return false;
     }
 
@@ -188,6 +225,7 @@ function initGoogleAuth() {
                   if (prevApiKey && prevApiKey !== nextApiKey && typeof clearStaleCachesOnTenantSwitch === "function") {
                     clearStaleCachesOnTenantSwitch();
                   }
+                  window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
                   window._currentStaffJoinKey = "";
                   window._currentStaffJoinKeyApiKey = "";
                   window.safeLocalStorageSet(
@@ -564,6 +602,7 @@ window.clearAllStoreBindingData = function () {
   failedAttempts = 0;
   blockUntil = 0;
   window._pendingJoinKey = "";
+  window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
   if (typeof window.resetDriveBaseCache === "function") {
@@ -679,6 +718,7 @@ window.handleAuthExpired = function (serverMessage) {
   window._handlingAuthExpired = true;
   try {
     currentUser = null;
+    window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
     window._currentStaffJoinKey = "";
     window._currentStaffJoinKeyApiKey = "";
     if (typeof window.resetDriveBaseCache === "function") {
@@ -958,6 +998,22 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
 // 🚚 ПАКЕТНАЯ ОТПРАВКА И ОФЛАЙН-ОЧЕРЕДЬ (QUEUE MANAGER)
 // =======================================================
 
+function generateOfflineQueueId_() {
+  return (
+    "Q-" +
+    Date.now().toString(36) +
+    "-" +
+    Math.random().toString(36).slice(2, 10).toUpperCase()
+  );
+}
+
+function getOfflineQueueItemKey_(task) {
+  if (!task || typeof task !== "object") return "";
+  return String(
+    task.queue_id || task.tx_id || task.fingerprint || task.id || "",
+  ).trim();
+}
+
 // 1. Функция добавления любой задачи в кузов (очередь)
 window.addToOfflineQueue = function (task) {
   let queue = [];
@@ -967,7 +1023,15 @@ window.addToOfflineQueue = function (task) {
   } catch (e) {
     queue = [];
   }
-  queue.push(task);
+  const queuedTask =
+    task && typeof task === "object"
+      ? Object.assign(
+          {},
+          task,
+          task.queue_id ? {} : { queue_id: generateOfflineQueueId_() },
+        )
+      : task;
+  queue.push(queuedTask);
   window.safeLocalStorageSet("offlineQueue", JSON.stringify(queue), {
     critical: true,
   });
@@ -1169,6 +1233,24 @@ window.syncOfflineQueue = async function () {
   }
   if (queue.length === 0) return;
 
+  // Гарантируем наличие стабильного queue_id у каждого отправляемого элемента (включая старые записи)
+  let assignedMissingIds = false;
+  const sentTasks = queue.map((item) => {
+    if (item && typeof item === "object" && !item.queue_id) {
+      assignedMissingIds = true;
+      return Object.assign({}, item, { queue_id: generateOfflineQueueId_() });
+    }
+    return item;
+  });
+  if (assignedMissingIds) {
+    window.safeLocalStorageSet("offlineQueue", JSON.stringify(sentTasks), {
+      critical: true,
+    });
+  }
+  const sentKeySet = new Set(
+    sentTasks.map((t) => getOfflineQueueItemKey_(t)).filter(Boolean),
+  );
+
   window.isSyncing = true;
   window.beginBgSyncIndicator();
 
@@ -1177,7 +1259,7 @@ window.syncOfflineQueue = async function () {
       action: "batch_sync",
       api_key: CLIENT_API_KEY,
       session_token: token,
-      tasks: queue,
+      tasks: sentTasks,
     };
     const staffJk = window.getStaffJoinKey();
     if (staffJk) {
@@ -1197,6 +1279,7 @@ window.syncOfflineQueue = async function () {
     return JSON.parse(text);
   };
 
+  let shouldResyncNewItems = false;
   try {
     let sessTok = window.getSessionToken();
     if (!sessTok) {
@@ -1239,9 +1322,77 @@ window.syncOfflineQueue = async function () {
     }
 
     if (response && response.success) {
-      window.safeLocalStorageSet("offlineQueue", "[]", { critical: true });
+      // Определяем, какие именно задачи реально приняты сервером
+      const acceptedKeys = new Set();
+      if (Array.isArray(response.batch_results)) {
+        const resultsByTxId = new Map();
+        response.batch_results.forEach((entry) => {
+          if (entry && entry.tx_id !== undefined && entry.tx_id !== null) {
+            resultsByTxId.set(String(entry.tx_id).trim(), entry.result);
+          }
+        });
+        sentTasks.forEach((task, idx) => {
+          const positional = response.batch_results[idx];
+          const taskRef = String(
+            (task && (task.tx_id || task.fingerprint)) || "task_" + idx,
+          ).trim();
+          const resObj =
+            positional &&
+            (positional.tx_id === undefined ||
+              String(positional.tx_id).trim() === taskRef)
+              ? positional.result
+              : resultsByTxId.has(taskRef)
+                ? resultsByTxId.get(taskRef)
+                : positional
+                  ? positional.result
+                  : null;
+          const isTaskAccepted = Boolean(
+            resObj &&
+              (resObj.success === true ||
+                (resObj.status === "success" &&
+                  resObj.success !== false &&
+                  !resObj.error)),
+          );
+          if (isTaskAccepted) {
+            const key = getOfflineQueueItemKey_(task);
+            if (key) acceptedKeys.add(key);
+          }
+        });
+      } else {
+        sentKeySet.forEach((k) => acceptedKeys.add(k));
+      }
+
+      // Перечитываем актуальную очередь (могли добавиться новые чеки во время отправки!)
+      let latestQueue = [];
+      try {
+        latestQueue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+        if (!Array.isArray(latestQueue)) latestQueue = [];
+      } catch (e) {
+        latestQueue = [];
+      }
+
+      const remainingQueue = latestQueue.filter((item) => {
+        const key = getOfflineQueueItemKey_(item);
+        return !key || !acceptedKeys.has(key);
+      });
+
+      window.safeLocalStorageSet(
+        "offlineQueue",
+        JSON.stringify(remainingQueue),
+        { critical: true },
+      );
       window.updateQueueBadge();
-      if (typeof window.preloadTodayReportSilently === "function") {
+
+      // Если во время отправки добавились новые чеки — запускаем доотправку сразу после снятия флага isSyncing
+      shouldResyncNewItems = remainingQueue.some((item) => {
+        const key = getOfflineQueueItemKey_(item);
+        return !key || !sentKeySet.has(key);
+      });
+
+      if (
+        acceptedKeys.size > 0 &&
+        typeof window.preloadTodayReportSilently === "function"
+      ) {
         setTimeout(() => window.preloadTodayReportSilently(true), 800);
       }
     }
@@ -1250,6 +1401,9 @@ window.syncOfflineQueue = async function () {
   } finally {
     window.isSyncing = false;
     window.endBgSyncIndicator();
+    if (shouldResyncNewItems && navigator.onLine) {
+      setTimeout(() => window.syncOfflineQueue(), 300);
+    }
   }
 };
 
@@ -3448,6 +3602,7 @@ function logout() {
   window.kaspiTemplatesList = [];
   window.kaspiTemplatesLoaded = false;
   window.kaspiTemplateCache = {};
+  window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
   if (typeof window.resetDriveBaseCache === "function") {
@@ -4770,6 +4925,7 @@ function openHelpDocument() {
 const STAFF_JOIN_BASE_URL = "https://tc-hub.cc/";
 window._currentStaffJoinKey = "";
 window._currentStaffJoinKeyApiKey = "";
+window._staffJoinKeyEpoch = 0;
 
 function isCurrentUserManager() {
   if (typeof currentUser !== "undefined" && currentUser && currentUser.role) {
@@ -4875,6 +5031,7 @@ async function loadStaffJoinKey(forceReload = false) {
   inputEl.placeholder = dict.staff_link_loading || "Загрузка ссылки...";
   setStaffLinkControlsState(true, false);
 
+  const reqEpoch = ++window._staffJoinKeyEpoch;
   try {
     const res = await window.smartFetch(
       APPS_SCRIPT_URL,
@@ -4885,6 +5042,10 @@ async function loadStaffJoinKey(forceReload = false) {
       null,
       2,
     );
+
+    if (reqEpoch !== window._staffJoinKeyEpoch || !isCurrentUserManager()) {
+      return;
+    }
 
     if (res && res.error === "FORBIDDEN") {
       groupEl.style.display = "none";
@@ -4905,6 +5066,7 @@ async function loadStaffJoinKey(forceReload = false) {
       setStaffLinkControlsState(false, false);
     }
   } catch (err) {
+    if (reqEpoch !== window._staffJoinKeyEpoch) return;
     console.error("Ошибка загрузки ссылки магазина:", err);
     inputEl.placeholder =
       dict.staff_link_load_err || "Не удалось загрузить ссылку";
@@ -5009,6 +5171,7 @@ async function regenerateStaffJoinLink() {
   }
   setStaffLinkControlsState(true, false);
 
+  const reqEpoch = ++window._staffJoinKeyEpoch;
   try {
     let activeApiKey = "";
     try {
@@ -5031,6 +5194,10 @@ async function regenerateStaffJoinLink() {
       null,
       1,
     );
+
+    if (reqEpoch !== window._staffJoinKeyEpoch || !isCurrentUserManager()) {
+      return;
+    }
 
     const nextKey = res && res.success ? res.join_key || res.k : "";
     if (nextKey) {
@@ -5065,6 +5232,7 @@ async function regenerateStaffJoinLink() {
       );
     }
   } catch (err) {
+    if (reqEpoch !== window._staffJoinKeyEpoch) return;
     console.error("Ошибка перевыпуска ссылки магазина:", err);
     if (inputEl) inputEl.value = prevUrl;
     setStaffLinkControlsState(false, Boolean(prevUrl));
@@ -5471,6 +5639,18 @@ async function renderReport() {
     }
   }
 
+  const normalizeDateToISO_ = (rawDate) => {
+    const str = String(rawDate || "").trim().replace(/,$/, "");
+    if (!str) return "";
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    const dmyMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+    if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+    return "";
+  };
+  const reportStartISO = normalizeDateToISO_(serverStart) || normalizeDateToISO_(start);
+  const reportEndISO = normalizeDateToISO_(serverEnd) || normalizeDateToISO_(end);
+
   let fullQueue = [];
   try {
     fullQueue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
@@ -5489,9 +5669,17 @@ async function renderReport() {
       )
         return;
       const parts = String(qTx.created_at).trim().split(/\s+/);
-      let qDate = (parts[0] || "").replace(/,$/, "");
-      let qTime = (parts[1] || "00:00").substring(0, 5);
-      if (qDate >= serverStart && qDate <= serverEnd) {
+      const qDateRaw = (parts[0] || "").replace(/,$/, "");
+      const qDateISO = normalizeDateToISO_(qDateRaw);
+      const qTime = (parts[1] || "00:00").substring(0, 5);
+      if (
+        qDateISO &&
+        reportStartISO &&
+        reportEndISO &&
+        qDateISO >= reportStartISO &&
+        qDateISO <= reportEndISO
+      ) {
+        const qDateDisplay = qDateISO.split("-").reverse().join(".");
         let qTotal = qTx.cart.reduce((sum, c) => sum + c.qty * c.price, 0);
         reportDataToRender.push({
           type: qTx.tx_type,
@@ -5503,7 +5691,7 @@ async function renderReport() {
           })),
           methodCode: qTx.payment_method,
           time: qTime + " ⏳",
-          date: qDate,
+          date: qDateDisplay,
           seller: qTx.seller_id,
         });
       }
@@ -5949,7 +6137,10 @@ if ("serviceWorker" in navigator) {
       }
     });
   }
-  document.getElementById("app-version").innerText = "v: 5.5.1";
+  const appVerEl = document.getElementById("app-version");
+  if (appVerEl && typeof APP_VERSION !== "undefined") {
+    appVerEl.innerText = "v: " + APP_VERSION;
+  }
 }
 
 window._staffInstallCopyResetTimer = null;
@@ -6751,6 +6942,7 @@ function clearStaleCachesOnTenantSwitch() {
   } catch (e) {}
   failedAttempts = 0;
   blockUntil = 0;
+  window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
   if (typeof window.resetDriveBaseCache === "function") {
@@ -7204,13 +7396,18 @@ function openItemMenu(id) {
   document.getElementById("btn-add-cart").style.display = "block";
   document.getElementById("btn-save-db").style.display = "none";
 
+  const canDeletePhoto =
+    typeof isCurrentUserManager === "function" ? isCurrentUserManager() : false;
+
   // 1. Сначала проверяем оперативный RAM-кэш (мгновенный показ без get_photo)
   const cachedSrc = photoRamCache.get(itemKey);
   if (cachedSrc && window.isSafeImageDataUrl(cachedSrc)) {
     renderPhotoPreviewImg(preview, cachedSrc.trim());
     document.getElementById("btn-take-photo").style.display = "none";
     document.getElementById("btn-retake-photo").style.display = "block";
-    document.getElementById("btn-delete-photo").style.display = "block";
+    document.getElementById("btn-delete-photo").style.display = canDeletePhoto
+      ? "block"
+      : "none";
   } else if (item.img && item.img.length > 5) {
     const match = item.img.match(/[-\w]{25,}/);
     if (match) {
@@ -7224,7 +7421,9 @@ function openItemMenu(id) {
       // Настраиваем кнопки
       document.getElementById("btn-take-photo").style.display = "none";
       document.getElementById("btn-retake-photo").style.display = "block";
-      document.getElementById("btn-delete-photo").style.display = "block";
+      document.getElementById("btn-delete-photo").style.display = canDeletePhoto
+        ? "block"
+        : "none";
 
       // Запрашиваем фото напрямую через наш сервер (в обход блокировок браузера)
       const getPhotoPayload = {
@@ -10833,6 +11032,7 @@ const DRIVE_BASE_FOLDER_KEYS_ = [
   "secretBackupsFolderId",
 ];
 
+window._driveBaseEpoch = 0;
 window._driveBaseCache = {
   apiKey: "",
   urls: {},
@@ -10842,6 +11042,7 @@ window._driveBaseCache = {
 };
 
 window.resetDriveBaseCache = function () {
+  window._driveBaseEpoch = (window._driveBaseEpoch || 0) + 1;
   window._driveBaseCache = {
     apiKey: "",
     urls: {},
@@ -10941,26 +11142,44 @@ window.preloadDriveBaseUrls = function (force = false) {
   }
 
   const reqApiKey = activeApiKey;
+  const reqEpoch = ++window._driveBaseEpoch;
   const reqPromise = (async () => {
     try {
+      const checkPayload = {
+        api_key: reqApiKey,
+        session_token: sessTok,
+        action: "checkDriveFolders",
+      };
+      const staffJk =
+        typeof window.getStaffJoinKey === "function"
+          ? window.getStaffJoinKey()
+          : "";
+      if (staffJk) {
+        checkPayload.join_key = staffJk;
+      }
+
       const response = await fetch(GATEWAY_URL, {
         method: "POST",
-        body: JSON.stringify({
-          api_key: reqApiKey,
-          session_token: sessTok,
-          action: "checkDriveFolders",
-        }),
+        body: JSON.stringify(checkPayload),
       });
       const text = await response.text();
       if (!text || text.trim().startsWith("<")) return false;
       const res = JSON.parse(text);
 
-      // Если за время запроса сменили магазин или вышли — игнорируем устаревший ответ
+      // Если за время запроса сменили магазин, вышли или запущен более свежий запрос (напр. recoverFolder) — игнорируем
       if (
+        reqEpoch !== window._driveBaseEpoch ||
         getActiveDriveApiKey_() !== reqApiKey ||
         !window._driveBaseCache ||
         window._driveBaseCache.apiKey !== reqApiKey
       ) {
+        return false;
+      }
+
+      if (res && res.error === "STAFF_KEY_REVOKED") {
+        if (typeof window.handleStaffKeyRevoked === "function") {
+          window.handleStaffKeyRevoked(res.message);
+        }
         return false;
       }
 
@@ -11026,11 +11245,8 @@ window.preloadDriveBaseUrls = function (force = false) {
         return true;
       }
 
-      // Мягкий фоллбэк, если старый деплой GAS ещё не знает checkDriveFolders:
-      // кэшируем прямые ссылки из DRIVE_DATA (кроме восстанавливаемых папок)
-      populateDriveBaseCacheFromLocal_(freshDriveData, true);
-      window._driveBaseCache.loaded = true;
-      return true;
+      // При сетевой/серверной ошибке НЕ помечаем кэш как loaded, чтобы следующий вызов повторил проверку
+      return false;
     } catch (e) {
       return false;
     } finally {
@@ -11226,15 +11442,25 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
   btnElement.innerHTML = `⏳ <span style="font-size: 11px;">${window.escapeHtml(waitLabel)}</span>`;
   btnElement.style.pointerEvents = "none"; // Блокируем от двойного клика
 
+  const reqEpoch = ++window._driveBaseEpoch;
   try {
+    const recoverPayload = {
+      api_key: token,
+      session_token: sessTok,
+      action: "recoverFolder",
+      folder_type: dataKey,
+    };
+    const staffJk =
+      typeof window.getStaffJoinKey === "function"
+        ? window.getStaffJoinKey()
+        : "";
+    if (staffJk) {
+      recoverPayload.join_key = staffJk;
+    }
+
     const response = await fetch(GATEWAY_URL, {
       method: "POST",
-      body: JSON.stringify({
-        api_key: token,
-        session_token: sessTok,
-        action: "recoverFolder",
-        folder_type: dataKey,
-      }),
+      body: JSON.stringify(recoverPayload),
     });
 
     const text = await response.text();
@@ -11243,8 +11469,22 @@ async function handleDriveClick(btnElement, dataKey, expectedName) {
     }
     const res = JSON.parse(text);
 
+    if (res && res.error === "STAFF_KEY_REVOKED") {
+      if (typeof window.handleStaffKeyRevoked === "function") {
+        window.handleStaffKeyRevoked(res.message);
+      }
+      return;
+    }
+
     if (res && res.error === "AUTH_EXPIRED") {
       window.handleAuthExpired(res.message);
+      return;
+    }
+
+    if (
+      reqEpoch !== window._driveBaseEpoch ||
+      getActiveDriveApiKey_() !== String(token || "").trim()
+    ) {
       return;
     }
 
@@ -11548,66 +11788,79 @@ async function openDeepRestoreModal() {
     localStorage.getItem("CLIENT_API_KEY") ||
     (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "");
 
-  const payload = JSON.stringify({
+  const backupsPayloadObj = {
     api_key: token,
     session_token: window.getSessionToken(),
     action: "get_available_backups",
-  });
+  };
+  const backupsStaffJk =
+    typeof window.getStaffJoinKey === "function"
+      ? window.getStaffJoinKey()
+      : "";
+  if (backupsStaffJk) {
+    backupsPayloadObj.join_key = backupsStaffJk;
+  }
+  const payload = JSON.stringify(backupsPayloadObj);
 
   const maxRetries = 2; // Количество повторных попыток
   const timeoutMs = 5000; // Тайм-аут ожидания: 5 секунд
   let res = null;
 
-  // 4. Цикл с защитой от таймаута и холодного старта
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  // 4-5. Цикл с защитой от таймаута и холодного старта + обработка результата внутри try/catch
+  try {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    try {
-      const response = await fetch(GATEWAY_URL, {
-        method: "POST",
-        body: payload,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      try {
+        const response = await fetch(GATEWAY_URL, {
+          method: "POST",
+          body: payload,
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
 
-      const text = await response.text();
+        const text = await response.text();
 
-      // Проверка на HTML-ответ от Google (Cold Start)
-      if (text.trim().startsWith("<")) {
-        if (attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 500));
-          continue;
+        // Проверка на HTML-ответ от Google (Cold Start)
+        if (text.trim().startsWith("<")) {
+          if (attempt < maxRetries) {
+            await new Promise((r) => setTimeout(r, 500));
+            continue;
+          }
+          throw new Error("Сервер вернул некорректный ответ (HTML вместо JSON)");
         }
-        throw new Error("Сервер вернул некорректный ответ (HTML вместо JSON)");
-      }
 
-      res = JSON.parse(text);
-      if (res && res.error === "AUTH_EXPIRED") {
-        window.handleAuthExpired(res.message);
-        return;
-      }
-      break; // Успешно получили и распарсили JSON — выходим из цикла
-    } catch (err) {
-      clearTimeout(timeoutId);
-
-      // Если сработал наш таймер на 5 секунд
-      if (err.name === "AbortError") {
-        if (attempt < maxRetries) {
-          continue; // Пробуем снова
+        res = JSON.parse(text);
+        if (res && res.error === "STAFF_KEY_REVOKED") {
+          document.getElementById("deep-restore-loader").style.display = "none";
+          window.handleStaffKeyRevoked(res.message);
+          return;
         }
-        throw new Error("Сервер не ответил вовремя. Попробуйте еще раз.");
-      }
+        if (res && res.error === "AUTH_EXPIRED") {
+          document.getElementById("deep-restore-loader").style.display = "none";
+          window.handleAuthExpired(res.message);
+          return;
+        }
+        break; // Успешно получили и распарсили JSON — выходим из цикла
+      } catch (err) {
+        clearTimeout(timeoutId);
 
-      // Если это последняя попытка или фатальная сетевая ошибка
-      if (attempt === maxRetries) {
-        throw err;
+        // Если сработал наш таймер на 5 секунд
+        if (err.name === "AbortError") {
+          if (attempt < maxRetries) {
+            continue; // Пробуем снова
+          }
+          throw new Error("Сервер не ответил вовремя. Попробуйте еще раз.");
+        }
+
+        // Если это последняя попытка или фатальная сетевая ошибка
+        if (attempt === maxRetries) {
+          throw err;
+        }
       }
     }
-  }
 
-  // 5. Обработка результата
-  try {
     if (res && res.success) {
       renderBackupsList(res.data);
     } else {
@@ -11697,6 +11950,13 @@ window.startSmartMerge = function (fileId, fileDate) {
         api_key: token,
         session_token: window.getSessionToken(),
       };
+      const mergeStaffJk =
+        typeof window.getStaffJoinKey === "function"
+          ? window.getStaffJoinKey()
+          : "";
+      if (mergeStaffJk) {
+        payload.join_key = mergeStaffJk;
+      }
 
       fetch(GATEWAY_URL, {
         method: "POST",
@@ -11704,6 +11964,11 @@ window.startSmartMerge = function (fileId, fileDate) {
       })
         .then((res) => res.json())
         .then((response) => {
+          if (response && response.error === "STAFF_KEY_REVOKED") {
+            Swal.close();
+            window.handleStaffKeyRevoked(response.message);
+            return;
+          }
           if (response && response.error === "AUTH_EXPIRED") {
             Swal.close();
             window.handleAuthExpired(response.message);
@@ -12764,16 +13029,30 @@ window.generateExportFile = async function (target = "local") {
       });
 
       try {
+        const attrPayload = {
+          action: "silentUpdateAttributesBackend",
+          api_key: apiKey,
+          session_token: sessToken,
+          items: itemsToUpdate,
+        };
+        const attrStaffJk =
+          typeof window.getStaffJoinKey === "function"
+            ? window.getStaffJoinKey()
+            : "";
+        if (attrStaffJk) {
+          attrPayload.join_key = attrStaffJk;
+        }
         const attrResp = await fetch(apiUrl, {
           method: "POST",
-          body: JSON.stringify({
-            action: "silentUpdateAttributesBackend",
-            api_key: apiKey,
-            session_token: sessToken,
-            items: itemsToUpdate,
-          }),
+          body: JSON.stringify(attrPayload),
         });
         const attrRes = await attrResp.json();
+        if (attrRes && attrRes.error === "STAFF_KEY_REVOKED") {
+          if (typeof window.handleStaffKeyRevoked === "function") {
+            window.handleStaffKeyRevoked(attrRes.message);
+          }
+          return;
+        }
         if (attrRes && attrRes.error === "AUTH_EXPIRED") {
           if (typeof window.handleAuthExpired === "function") {
             window.handleAuthExpired(attrRes.message);
@@ -12826,21 +13105,35 @@ window.generateExportFile = async function (target = "local") {
           window.showLoading(formatTr("exp_marking_status"), "exp_marking_status");
         }
         try {
+          const markPayload = {
+            action: "markKaspiExportedBackend",
+            api_key: apiKey,
+            session_token: sessToken,
+            mode: exportMode,
+            doc_no: exportDocNo,
+            templateHash: exportTemplateHash,
+            rowIndexes: exportedRowIndexes,
+            exportedItemIds: exportedItemIds,
+            exportedBarcodes: exportedBarcodes,
+          };
+          const markStaffJk =
+            typeof window.getStaffJoinKey === "function"
+              ? window.getStaffJoinKey()
+              : "";
+          if (markStaffJk) {
+            markPayload.join_key = markStaffJk;
+          }
           const markResp = await fetch(apiUrl, {
             method: "POST",
-            body: JSON.stringify({
-              action: "markKaspiExportedBackend",
-              api_key: apiKey,
-              session_token: sessToken,
-              mode: exportMode,
-              doc_no: exportDocNo,
-              templateHash: exportTemplateHash,
-              rowIndexes: exportedRowIndexes,
-              exportedItemIds: exportedItemIds,
-              exportedBarcodes: exportedBarcodes,
-            }),
+            body: JSON.stringify(markPayload),
           });
           const markRes = await markResp.json();
+          if (markRes && markRes.error === "STAFF_KEY_REVOKED") {
+            if (typeof window.handleStaffKeyRevoked === "function") {
+              window.handleStaffKeyRevoked(markRes.message);
+            }
+            return;
+          }
           if (markRes && markRes.error === "AUTH_EXPIRED") {
             if (typeof window.handleAuthExpired === "function") {
               window.handleAuthExpired(markRes.message);
