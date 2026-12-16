@@ -605,9 +605,17 @@ window.clearAllStoreBindingData = function () {
   window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
   window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
   window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+  if (typeof abortPosDataLoad_ === "function") {
+    abortPosDataLoad_();
+  }
+  if (typeof resetItemLongPressState_ === "function") {
+    resetItemLongPressState_();
+  }
   if (typeof abortTodayReportPreload_ === "function") {
     abortTodayReportPreload_();
   }
+  const catalogElClear = document.getElementById("catalog");
+  if (catalogElClear) catalogElClear.innerHTML = "";
   window._activeShiftTotalsRam = null;
   window._lastTodayReportPreloadAt = 0;
   window._lastTodayReportPreloadScope = "";
@@ -764,6 +772,12 @@ window.handleAuthExpired = function (serverMessage) {
     localStorage.removeItem("user_role");
     localStorage.removeItem("user_uid");
     localStorage.removeItem("DRIVE_DATA");
+    if (typeof abortPosDataLoad_ === "function") {
+      abortPosDataLoad_();
+    }
+    if (typeof resetItemLongPressState_ === "function") {
+      resetItemLongPressState_();
+    }
     if (typeof stopBackgroundPulse === "function") {
       stopBackgroundPulse();
     }
@@ -1701,6 +1715,9 @@ let currentCategory = "all";
 window.isPosDataLoading = false;
 window._isFullSyncInFlight = false;
 window._pendingFullSyncAfterLoad = false;
+window._pendingSyncAfterLoad = null;
+window._posLoadSeq = 0;
+window._posLoadAbortController = null;
 window._syncSpinStopTimer = null;
 
 function normalizeCategory(cat) {
@@ -1723,7 +1740,19 @@ window.normalizeCategory = normalizeCategory;
 window.itemHoldTimer = null;
 window.isItemLongPress = false;
 
+function resetItemLongPressState_() {
+  if (window.itemHoldTimer) {
+    clearTimeout(window.itemHoldTimer);
+    window.itemHoldTimer = null;
+  }
+  window.isItemLongPress = false;
+}
+
 window.startItemHold = function (id, event) {
+  if (window.itemHoldTimer) {
+    clearTimeout(window.itemHoldTimer);
+    window.itemHoldTimer = null;
+  }
   window.isItemLongPress = false;
   window.itemHoldTimer = setTimeout(() => {
     window.isItemLongPress = true;
@@ -3557,6 +3586,12 @@ async function login(user) {
   window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
   window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
   const loginEpoch = window._userSessionEpoch;
+  if (typeof abortPosDataLoad_ === "function") {
+    abortPosDataLoad_();
+  }
+  if (typeof resetItemLongPressState_ === "function") {
+    resetItemLongPressState_();
+  }
   if (typeof abortTodayReportPreload_ === "function") {
     abortTodayReportPreload_();
   }
@@ -3574,12 +3609,14 @@ async function login(user) {
   clearPin();
   document.getElementById("sb").blur();
 
-  // Сразу очищаем DOM «Отчёта» от следов предыдущего сотрудника и синхронно
-  // рисуем нижнюю панель строго из изолированного кэша текущего сотрудника + его offlineQueue
+  // Сразу очищаем DOM «Отчёта» от следов предыдущего сотрудника, синхронно гидратируем
+  // каталог из локального кэша (не завися от window.isPosDataLoading) и рисуем нижнюю панель
   if (typeof resetReportModalDom_ === "function") {
     resetReportModalDom_(true);
   }
-  if (typeof window.recomputeAndRenderBottomTotals === "function") {
+  if (typeof hydrateCatalogFromLocalCache_ === "function") {
+    hydrateCatalogFromLocalCache_();
+  } else if (typeof window.recomputeAndRenderBottomTotals === "function") {
     window.recomputeAndRenderBottomTotals();
   }
 
@@ -3657,6 +3694,12 @@ function logout() {
   }
   window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
   window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+  if (typeof abortPosDataLoad_ === "function") {
+    abortPosDataLoad_();
+  }
+  if (typeof resetItemLongPressState_ === "function") {
+    resetItemLongPressState_();
+  }
   if (typeof abortTodayReportPreload_ === "function") {
     abortTodayReportPreload_();
   }
@@ -3668,6 +3711,8 @@ function logout() {
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
   db = [];
+  const catalogEl = document.getElementById("catalog");
+  if (catalogEl) catalogEl.innerHTML = "";
   staffList = [];
   window.suppliers = [];
   window.suppliersList = [];
@@ -3765,14 +3810,78 @@ function showSyncNotice(icon, textKey, detailText = "") {
   }
 }
 
+function abortPosDataLoad_() {
+  window._posLoadSeq = (window._posLoadSeq || 0) + 1;
+  const ctrl = window._posLoadAbortController;
+  window._posLoadAbortController = null;
+  if (ctrl) {
+    try {
+      ctrl.abort();
+    } catch (e) {}
+  }
+  window.isPosDataLoading = false;
+  window._isFullSyncInFlight = false;
+  window._pendingFullSyncAfterLoad = false;
+  window._pendingSyncAfterLoad = null;
+}
+
+function hydrateCatalogFromLocalCache_() {
+  let hydrated = false;
+  try {
+    const cachedDb = localStorage.getItem("db_cache");
+    if (cachedDb) {
+      const parsedDb = JSON.parse(cachedDb);
+      if (Array.isArray(parsedDb)) {
+        db = parsedDb;
+        hydrated = true;
+      }
+    }
+  } catch (e) {
+    console.error("Ошибка чтения db_cache:", e);
+  }
+  try {
+    const cachedStaff = localStorage.getItem("staff_cache");
+    if (cachedStaff) {
+      const parsedStaff = JSON.parse(cachedStaff);
+      if (Array.isArray(parsedStaff)) {
+        staffList = parsedStaff;
+      }
+    }
+  } catch (e) {
+    console.error("Ошибка чтения staff_cache:", e);
+  }
+  if (typeof window.recomputeAndRenderBottomTotals === "function") {
+    window.recomputeAndRenderBottomTotals();
+  }
+  if (typeof render === "function") {
+    render();
+  }
+  return hydrated && Array.isArray(db) && db.length > 0;
+}
+
 async function load(isFullSync = false, options = {}) {
   if (window.isPosDataLoading) return;
+  const myLoadSeq = (window._posLoadSeq || 0) + 1;
+  window._posLoadSeq = myLoadSeq;
+  const loadController =
+    typeof AbortController !== "undefined" ? new AbortController() : null;
+  window._posLoadAbortController = loadController;
   window.isPosDataLoading = true;
   window._isFullSyncInFlight = Boolean(isFullSync);
   const silentErrors = Boolean(options && options.silentErrors);
 
   try {
     const loadEpoch = window._userSessionEpoch || 0;
+    const isLoadStale_ = () =>
+      myLoadSeq !== (window._posLoadSeq || 0) ||
+      Boolean(
+        loadController &&
+          loadController.signal &&
+          loadController.signal.aborted,
+      ) ||
+      typeof currentUser === "undefined" ||
+      !currentUser ||
+      loadEpoch !== (window._userSessionEpoch || 0);
     const loadScope =
       typeof getActiveUserScope_ === "function" ? getActiveUserScope_() : null;
     const loadStartTs = Date.now();
@@ -3781,25 +3890,16 @@ async function load(isFullSync = false, options = {}) {
     let forceFullFetch = Boolean(isFullSync);
 
     // 1. МГНОВЕННАЯ ЗАГРУЗКА ИЗ КЭША
-    try {
-      const cachedDb = localStorage.getItem("db_cache");
-      const cachedStaff = localStorage.getItem("staff_cache");
-      if (cachedDb) db = JSON.parse(cachedDb);
-      if (cachedStaff) staffList = JSON.parse(cachedStaff);
-      if (typeof window.recomputeAndRenderBottomTotals === "function") {
-        window.recomputeAndRenderBottomTotals();
-      }
-      if (db && db.length > 0 && typeof render === "function") render();
-    } catch (e) {
-      console.error("Ошибка чтения кэша", e);
+    hydrateCatalogFromLocalCache_();
+
+    // Если после чтения локального кэша каталог пуст — принудительно запрашиваем полную базу (last_sync=0),
+    // чтобы дельта-ответ с несколькими обновлёнными товарами не перезаписал весь каталог.
+    if (!Array.isArray(db) || db.length === 0) {
+      forceFullFetch = true;
     }
 
     if (!navigator.onLine) return;
-    if (
-      typeof currentUser === "undefined" ||
-      !currentUser ||
-      loadEpoch !== (window._userSessionEpoch || 0)
-    ) {
+    if (isLoadStale_()) {
       return;
     }
 
@@ -3810,6 +3910,7 @@ async function load(isFullSync = false, options = {}) {
       typeof window.ensureSilentSessionReauth === "function"
     ) {
       const reauth = await window.ensureSilentSessionReauth(false);
+      if (isLoadStale_()) return;
       if (reauth && reauth.ok && reauth.token) {
         activeSessionToken = reauth.token;
       } else if (
@@ -3820,7 +3921,20 @@ async function load(isFullSync = false, options = {}) {
       }
     }
     const activeStaffJoinKey = window.getStaffJoinKey();
-    if (!isFullSync && localStorage.getItem("db_cache")) {
+    if (!isFullSync && !forceFullFetch && localStorage.getItem("db_cache")) {
+      const pingController = new AbortController();
+      const onAbortPing = () => {
+        try {
+          pingController.abort();
+        } catch (e) {}
+      };
+      if (loadController && loadController.signal) {
+        if (loadController.signal.aborted) return;
+        loadController.signal.addEventListener("abort", onAbortPing, {
+          once: true,
+        });
+      }
+      const pingTimeout = setTimeout(() => pingController.abort(), 10000);
       try {
         const pingPayload = {
           action: "ping",
@@ -3830,9 +3944,6 @@ async function load(isFullSync = false, options = {}) {
         if (activeStaffJoinKey) {
           pingPayload.join_key = activeStaffJoinKey;
         }
-
-        const pingController = new AbortController();
-        const pingTimeout = setTimeout(() => pingController.abort(), 10000);
 
         const pingRes = await fetch(
           typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : "",
@@ -3847,6 +3958,7 @@ async function load(isFullSync = false, options = {}) {
 
         clearTimeout(pingTimeout);
         const pingText = await pingRes.text();
+        if (isLoadStale_()) return;
 
         if (!pingText.trim().startsWith("<")) {
           const pingData = JSON.parse(pingText);
@@ -3857,6 +3969,7 @@ async function load(isFullSync = false, options = {}) {
           if (pingData && pingData.error === "AUTH_EXPIRED") {
             if (typeof window.ensureSilentSessionReauth === "function") {
               const reauth = await window.ensureSilentSessionReauth(true);
+              if (isLoadStale_()) return;
               if (reauth && reauth.ok && reauth.token) {
                 activeSessionToken = reauth.token;
               } else if (
@@ -3907,12 +4020,20 @@ async function load(isFullSync = false, options = {}) {
           }
         }
       } catch (pingErr) {
+        if (isLoadStale_()) return;
         console.warn(
           "⚠️ Ошибка пинга (возможно, сервер занят):",
           pingErr.message,
         );
+      } finally {
+        clearTimeout(pingTimeout);
+        if (loadController && loadController.signal) {
+          loadController.signal.removeEventListener("abort", onAbortPing);
+        }
       }
     }
+
+    if (isLoadStale_()) return;
 
     // === БЛОК 2: ЗАГРУЗКА БАЗЫ ИЛИ ДЕЛЬТЫ (С ТАЙМ-АУТОМ 25 СЕК, 2 ПОПЫТКИ) ===
     let fetchSuccess = false;
@@ -3926,10 +4047,21 @@ async function load(isFullSync = false, options = {}) {
 
     let loadAuthRetried = false;
     for (let i = 0; i < 2; i++) {
+      if (isLoadStale_()) return;
+      const dbController = new AbortController();
+      const onAbortDb = () => {
+        try {
+          dbController.abort();
+        } catch (e) {}
+      };
+      if (loadController && loadController.signal) {
+        if (loadController.signal.aborted) return;
+        loadController.signal.addEventListener("abort", onAbortDb, {
+          once: true,
+        });
+      }
+      const dbTimeout = setTimeout(() => dbController.abort(), 25000);
       try {
-        const dbController = new AbortController();
-        const dbTimeout = setTimeout(() => dbController.abort(), 25000);
-
         const res = await fetch(buildInitialDataUrl(activeSessionToken), {
           redirect: "follow",
           signal: dbController.signal,
@@ -3937,6 +4069,7 @@ async function load(isFullSync = false, options = {}) {
 
         clearTimeout(dbTimeout);
         const text = await res.text();
+        if (isLoadStale_()) return;
 
         if (text.trim().startsWith("<"))
           throw new Error("Сервер вернул HTML вместо JSON");
@@ -3953,6 +4086,7 @@ async function load(isFullSync = false, options = {}) {
           ) {
             loadAuthRetried = true;
             const reauth = await window.ensureSilentSessionReauth(true);
+            if (isLoadStale_()) return;
             if (reauth && reauth.ok && reauth.token) {
               activeSessionToken = reauth.token;
               i = Math.max(-1, i - 1);
@@ -3979,13 +4113,21 @@ async function load(isFullSync = false, options = {}) {
         fetchSuccess = true;
         break;
       } catch (err) {
+        if (isLoadStale_()) return;
         console.warn(
           `Попытка ${i + 1} из 2 для загрузки базы не удалась:`,
           err.message,
         );
         if (i < 1) await new Promise((resolve) => setTimeout(resolve, 800));
+      } finally {
+        clearTimeout(dbTimeout);
+        if (loadController && loadController.signal) {
+          loadController.signal.removeEventListener("abort", onAbortDb);
+        }
       }
     }
+
+    if (isLoadStale_()) return;
 
     if (!fetchSuccess || !data) {
       console.warn("Не удалось обновить базу с сервера.");
@@ -3995,11 +4137,7 @@ async function load(isFullSync = false, options = {}) {
       return;
     }
 
-    if (
-      typeof currentUser === "undefined" ||
-      !currentUser ||
-      loadEpoch !== (window._userSessionEpoch || 0)
-    ) {
+    if (isLoadStale_()) {
       return;
     }
 
@@ -4174,15 +4312,40 @@ async function load(isFullSync = false, options = {}) {
       console.error("Ошибка обработки полученных данных", e);
     }
   } finally {
-    window.isPosDataLoading = false;
-    window._isFullSyncInFlight = false;
-    if (window._pendingFullSyncAfterLoad) {
+    if (myLoadSeq === (window._posLoadSeq || 0)) {
+      if (window._posLoadAbortController === loadController) {
+        window._posLoadAbortController = null;
+      }
+      window.isPosDataLoading = false;
+      window._isFullSyncInFlight = false;
+      const queuedSync = window._pendingSyncAfterLoad;
+      const queuedFull = Boolean(window._pendingFullSyncAfterLoad);
+      window._pendingSyncAfterLoad = null;
       window._pendingFullSyncAfterLoad = false;
-      setTimeout(() => refreshPosData(false, true), 0);
-    } else {
-      const syncBtn = document.getElementById("btn-sync-data");
-      if (syncBtn && syncBtn.classList.contains("sync-spin")) {
-        stopSyncSpinner_(600);
+
+      if (queuedSync || queuedFull) {
+        const targetEpoch = queuedSync
+          ? queuedSync.epoch
+          : window._userSessionEpoch || 0;
+        const runIsSilent = queuedSync ? queuedSync.isSilent : false;
+        const runIsFull = Boolean(
+          queuedFull || (queuedSync && queuedSync.isFullSync),
+        );
+        const runOptions = (queuedSync && queuedSync.options) || {};
+        setTimeout(() => {
+          if (
+            typeof currentUser !== "undefined" &&
+            currentUser &&
+            (window._userSessionEpoch || 0) === targetEpoch
+          ) {
+            refreshPosData(runIsSilent, runIsFull, runOptions);
+          }
+        }, 0);
+      } else {
+        const syncBtn = document.getElementById("btn-sync-data");
+        if (syncBtn && syncBtn.classList.contains("sync-spin")) {
+          stopSyncSpinner_(600);
+        }
       }
     }
   }
@@ -4238,12 +4401,48 @@ async function refreshPosData(isSilent = false, isFullSync = false, options = {}
     return;
   }
 
-  // Страховка: не запускаем дублирующий параллельный запрос синхронизации
+  // Страховка: не запускаем дублирующий параллельный запрос синхронизации,
+  // но ставим повторный синк в очередь, чтобы он не потерялся после завершения текущего load()
   if (window.isPosDataLoading) {
     if (showSpinner) {
       startSyncSpinner_();
     }
-    if (isFullSync && !window._isFullSyncInFlight) {
+    const prevPending = window._pendingSyncAfterLoad || null;
+    const nextIsFull = Boolean(
+      isFullSync ||
+        window._pendingFullSyncAfterLoad ||
+        (prevPending && prevPending.isFullSync),
+    );
+    const nextIsSilent = prevPending
+      ? Boolean(prevPending.isSilent && isSilent)
+      : Boolean(isSilent);
+    const nextSilentErrors = prevPending
+      ? Boolean(
+          prevPending.options &&
+            prevPending.options.silentErrors &&
+            silentErrors,
+        )
+      : Boolean(silentErrors);
+    const nextShowSpinner = Boolean(
+      showSpinner ||
+        (prevPending && prevPending.options && prevPending.options.showSpinner),
+    );
+    window._pendingSyncAfterLoad = {
+      isSilent: nextIsSilent,
+      isFullSync: nextIsFull,
+      options: {
+        showSpinner: nextShowSpinner,
+        silentErrors: nextSilentErrors,
+        hydrateCacheOnOffline: Boolean(
+          (options && options.hydrateCacheOnOffline) ||
+            (prevPending &&
+              prevPending.options &&
+              prevPending.options.hydrateCacheOnOffline),
+        ),
+      },
+      epoch: window._userSessionEpoch || 0,
+    };
+    if (nextIsFull && !window._isFullSyncInFlight) {
       window._pendingFullSyncAfterLoad = true;
     }
     return;
@@ -4263,7 +4462,11 @@ async function refreshPosData(isSilent = false, isFullSync = false, options = {}
       console.warn("Тихая фоновая синхронизация не удалась:", err);
     }
   } finally {
-    if (showSpinner && !window._pendingFullSyncAfterLoad) {
+    if (
+      showSpinner &&
+      !window._pendingFullSyncAfterLoad &&
+      !window._pendingSyncAfterLoad
+    ) {
       stopSyncSpinner_(600);
     }
   }
@@ -4468,10 +4671,11 @@ function clearSearch(event) {
 window.clearSearch = clearSearch;
 
 function add(id) {
-  const p = db.find((x) => x.id === id);
+  const itemKey = String(id ?? "");
+  const p = db.find((x) => String(x.id) === itemKey);
   if (!p) return;
 
-  const inC = cart.find((x) => x.id === id);
+  const inC = cart.find((x) => String(x.id) === itemKey);
 
   const roundedPrice = Math.round(Number(p.price) || 0);
   const roundedCost = Math.round(Number(p.cost) || 0);
@@ -8089,9 +8293,17 @@ function clearStaleCachesOnTenantSwitch() {
   window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
   window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
   window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+  if (typeof abortPosDataLoad_ === "function") {
+    abortPosDataLoad_();
+  }
+  if (typeof resetItemLongPressState_ === "function") {
+    resetItemLongPressState_();
+  }
   if (typeof abortTodayReportPreload_ === "function") {
     abortTodayReportPreload_();
   }
+  const catalogElClear = document.getElementById("catalog");
+  if (catalogElClear) catalogElClear.innerHTML = "";
   window._activeShiftTotalsRam = null;
   window._lastTodayReportPreloadAt = 0;
   window._lastTodayReportPreloadScope = "";
