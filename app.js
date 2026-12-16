@@ -1077,10 +1077,12 @@ window.addToOfflineQueue = function (task) {
     (queuedTask.tx_type === "sale" ||
       queuedTask.tx_type === "return" ||
       queuedTask.tx_type === "refund" ||
-      Array.isArray(queuedTask.cart)) &&
-    typeof window.recomputeAndRenderBottomTotals === "function"
+      Array.isArray(queuedTask.cart))
   ) {
-    window.recomputeAndRenderBottomTotals();
+    window._lastLocalPosTxAt = Date.now();
+    if (typeof window.recomputeAndRenderBottomTotals === "function") {
+      window.recomputeAndRenderBottomTotals();
+    }
   }
 
   // Если интернет есть — пытаемся сразу отправить пакет
@@ -3581,14 +3583,6 @@ async function login(user) {
     window.recomputeAndRenderBottomTotals();
   }
 
-  // Немедленно запускаем фоновую подгрузку сегодняшнего отчёта (не дожидаясь load/ping)
-  if (
-    typeof window.preloadTodayReportSilently === "function" &&
-    navigator.onLine
-  ) {
-    window.preloadTodayReportSilently(true);
-  }
-
   // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
   // Мгновенно открываем кассу на локальном кэше и запускаем лёгкий ping -> delta/full
   // с индикатором на кнопке обновления (↻), без блокирующего оверлея и всплывающих ошибок сети.
@@ -3605,12 +3599,26 @@ async function login(user) {
     startBackgroundPulse();
   }
 
-  // После первичной проверки обновлений досинхронизируем очередь и справочники менеджера
+  // После первичной проверки обновлений досинхронизируем очередь, отчёт и справочники менеджера
+  // (не плодим шторм параллельных запросов в GAS в момент входа)
   syncPromise.finally(() => {
     if (!currentUser || window._userSessionEpoch !== loginEpoch) return;
 
     if (typeof window.syncOfflineQueue === "function" && navigator.onLine) {
       window.syncOfflineQueue();
+    }
+
+    const repModalEl = document.getElementById("report-modal");
+    const isReportModalVisible = Boolean(
+      repModalEl && repModalEl.style.display && repModalEl.style.display !== "none",
+    );
+    if (
+      typeof window.preloadTodayReportSilently === "function" &&
+      navigator.onLine &&
+      !window._isReportFetchInFlight &&
+      !isReportModalVisible
+    ) {
+      window.preloadTodayReportSilently(true);
     }
 
     const isManagerUser = user && user.role === "manager";
@@ -5363,10 +5371,12 @@ window.forceAppUpdate = function () {
 window._userSessionEpoch = window._userSessionEpoch || 0;
 window._reportRenderSeq = window._reportRenderSeq || 0;
 window._activeShiftTotalsRam = null;
+window._todayReportPreloadInFlight = null;
 window._todayReportPreloadController = null;
 window._todayReportPreloadInFlightEpoch = 0;
 window._lastTodayReportPreloadAt = 0;
 window._lastTodayReportPreloadScope = "";
+window._lastLocalPosTxAt = window._lastLocalPosTxAt || 0;
 
 function getLocalTodayISO_() {
   const now = new Date();
@@ -5975,14 +5985,50 @@ function resetReportModalDom_(closeModal = false) {
 }
 
 function abortTodayReportPreload_() {
+  if (
+    window._todayReportPreloadInFlight &&
+    window._todayReportPreloadInFlight.controller
+  ) {
+    try {
+      window._todayReportPreloadInFlight.controller.abort();
+    } catch (e) {}
+  }
   if (window._todayReportPreloadController) {
     try {
       window._todayReportPreloadController.abort();
     } catch (e) {}
     window._todayReportPreloadController = null;
   }
+  window._todayReportPreloadInFlight = null;
   window._todayReportPreloadInFlightEpoch = 0;
   window._isReportFetchInFlight = false;
+}
+
+function classifyReportOfflineReason_(err, isOfflineNavigator) {
+  const isKz = currentLang === "kz";
+  if (
+    isOfflineNavigator ||
+    !navigator.onLine ||
+    (err && String(err.message || "") === "OFFLINE_REAUTH")
+  ) {
+    return isKz ? "желі жоқ" : "нет сети";
+  }
+  const errName = err && err.name ? String(err.name) : "";
+  const errMsg = err && err.message ? String(err.message) : String(err || "");
+  if (errName === "AbortError" || /abort|timeout/i.test(errMsg)) {
+    return "таймаут";
+  }
+  const httpMatch = errMsg.match(/^HTTP_(\d{3})/);
+  if (httpMatch) {
+    return "HTTP " + httpMatch[1];
+  }
+  if (errMsg === "SERVER_HTML") {
+    return isKz ? "HTML жауабы" : "ответ HTML";
+  }
+  if (err instanceof SyntaxError || /json/i.test(errMsg)) {
+    return "JSON";
+  }
+  return isKz ? "желі қатесі" : "ошибка сети";
 }
 
 function saveTodayReportCache_(reportArray, dateISO, scopeOverride) {
@@ -6038,87 +6084,175 @@ function readTodayReportCache_(expectedDateISO, scopeOverride) {
   return { found: false, report: [], savedAt: 0, timeLabel: "" };
 }
 
-window.preloadTodayReportSilently = async function (force = false) {
-  if (!navigator.onLine) return;
-  if (typeof currentUser === "undefined" || !currentUser) return;
+window.preloadTodayReportSilently = function (force = false) {
+  if (!navigator.onLine) {
+    return Promise.resolve({ ok: false, kind: "network", error: new Error("OFFLINE_NAV") });
+  }
+  if (typeof currentUser === "undefined" || !currentUser) {
+    return Promise.resolve({ ok: false, kind: "stale" });
+  }
   const scope = getActiveUserScope_();
-  if (!scope) return;
-
-  // Если пользователь прямо сейчас загружает отчёт в модалке — не дублируем параллельный GET к GAS
-  if (window._isReportFetchInFlight) return;
+  if (!scope) {
+    return Promise.resolve({ ok: false, kind: "stale" });
+  }
 
   const reqEpoch = window._userSessionEpoch || 0;
+  const todayISO = getLocalTodayISO_();
   const nowMs = Date.now();
+
+  // Single-flight: если для текущего сотрудника и сегодняшнего дня preload уже идёт — переиспользуем его Promise
+  const existing = window._todayReportPreloadInFlight;
   if (
-    !force &&
-    window._todayReportPreloadInFlightEpoch === reqEpoch
+    existing &&
+    existing.scopeKey === scope.scopeKey &&
+    existing.dateISO === todayISO &&
+    existing.epoch === reqEpoch
   ) {
-    return;
+    return existing.promise;
   }
+
+  // Если пользователь прямо сейчас загружает отчёт в модалке — не дублируем параллельный GET к GAS
+  if (window._isReportFetchInFlight) {
+    return Promise.resolve({ ok: false, kind: "skipped" });
+  }
+
   if (
     !force &&
     window._lastTodayReportPreloadScope === scope.scopeKey &&
     nowMs - (window._lastTodayReportPreloadAt || 0) < 15000
   ) {
-    return;
+    return Promise.resolve({ ok: true, skipped: true });
   }
 
-  // Отменяем предыдущий зависший фоновый запрос, если стартуем новый (или при смене сотрудника)
-  abortTodayReportPreload_();
-  const controller = new AbortController();
-  window._todayReportPreloadController = controller;
-  window._todayReportPreloadInFlightEpoch = reqEpoch;
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
-  const reqStartTs = Date.now();
+  // Отменяем только чужой/устаревший фоновый запрос (другого сотрудника/дня/эпохи)
+  if (existing && existing.controller) {
+    try {
+      existing.controller.abort();
+    } catch (e) {}
+  }
 
-  try {
-    let repToken = window.getSessionToken();
-    if (!repToken && typeof window.ensureSilentSessionReauth === "function") {
-      const reauth = await window.ensureSilentSessionReauth(false);
-      if (reauth && reauth.ok && reauth.token) {
-        repToken = reauth.token;
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+
+  const inFlightPromise = (async () => {
+    try {
+      let repToken = window.getSessionToken();
+      if (!repToken && typeof window.ensureSilentSessionReauth === "function") {
+        const reauth = await window.ensureSilentSessionReauth(false);
+        if (reauth && reauth.ok && reauth.token) {
+          repToken = reauth.token;
+        } else if (
+          reauth &&
+          (reauth.reason === "network" || reauth.reason === "offline")
+        ) {
+          return {
+            ok: false,
+            kind: "network",
+            error: new Error("OFFLINE_REAUTH"),
+          };
+        }
+      }
+      if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) {
+        return { ok: false, kind: "stale" };
+      }
+      if (!repToken) {
+        return { ok: false, kind: "auth_expired", message: "" };
+      }
+
+      const serverToday = todayISO.split("-").reverse().join(".");
+      const repJoinKey = window.getStaffJoinKey();
+      const repJoinQs = repJoinKey
+        ? `&join_key=${encodeURIComponent(repJoinKey)}`
+        : "";
+      let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverToday)}&endDate=${encodeURIComponent(serverToday)}&api_key=${encodeURIComponent(scope.apiKey)}&session_token=${encodeURIComponent(repToken)}${repJoinQs}&t=${Date.now()}`;
+      if (!scope.isManager) {
+        url += `&seller_id=${encodeURIComponent(scope.uid)}`;
+      }
+
+      const response = await fetch(url, {
+        redirect: "follow",
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) {
+        throw new Error(`HTTP_${response.status}`);
+      }
+      const text = await response.text();
+      if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) {
+        return { ok: false, kind: "stale" };
+      }
+      if (text.trim().startsWith("<")) {
+        throw new Error("SERVER_HTML");
+      }
+      const data = JSON.parse(text);
+      if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) {
+        return { ok: false, kind: "stale" };
+      }
+      if (data && data.error === "STAFF_KEY_REVOKED") {
+        return { ok: false, kind: "revoked", message: data.message };
+      }
+      if (data && data.error === "AUTH_EXPIRED") {
+        return { ok: false, kind: "auth_expired", message: data.message };
+      }
+      if (data && !data.error && Array.isArray(data.report)) {
+        const cleanReport = data.report.slice();
+        try {
+          saveTodayReportCache_(cleanReport, todayISO, scope);
+          window._lastTodayReportPreloadAt = Date.now();
+          window._lastTodayReportPreloadScope = scope.scopeKey;
+          applyServerTotalsFromReport_(cleanReport, todayISO, startedAt, scope);
+        } catch (postErr) {
+          console.error("[ReportPreload] Ошибка кэширования итогов:", postErr);
+        }
+        return {
+          ok: true,
+          report: cleanReport,
+          startedAt: startedAt,
+          dateISO: todayISO,
+        };
+      }
+      return {
+        ok: false,
+        kind: "server",
+        error: String((data && data.error) || "REPORT_ERROR"),
+        message: String((data && (data.message || data.error)) || "REPORT_ERROR"),
+      };
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) {
+        return { ok: false, kind: "stale" };
+      }
+      return { ok: false, kind: "network", error: err };
+    } finally {
+      clearTimeout(timeoutId);
+      if (window._todayReportPreloadController === controller) {
+        window._todayReportPreloadController = null;
+      }
+      if (
+        window._todayReportPreloadInFlight &&
+        window._todayReportPreloadInFlight.controller === controller
+      ) {
+        window._todayReportPreloadInFlight = null;
+      }
+      if (window._todayReportPreloadInFlightEpoch === reqEpoch) {
+        window._todayReportPreloadInFlightEpoch = 0;
       }
     }
-    if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) return;
-    if (!repToken) return;
+  })();
 
-    const todayISO = getLocalTodayISO_();
-    const serverToday = todayISO.split("-").reverse().join(".");
-    const repJoinKey = window.getStaffJoinKey();
-    const repJoinQs = repJoinKey
-      ? `&join_key=${encodeURIComponent(repJoinKey)}`
-      : "";
-    let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverToday)}&endDate=${encodeURIComponent(serverToday)}&api_key=${encodeURIComponent(scope.apiKey)}&session_token=${encodeURIComponent(repToken)}${repJoinQs}&t=${Date.now()}`;
-    if (!scope.isManager) {
-      url += `&seller_id=${encodeURIComponent(scope.uid)}`;
-    }
+  window._todayReportPreloadController = controller;
+  window._todayReportPreloadInFlightEpoch = reqEpoch;
+  window._todayReportPreloadInFlight = {
+    promise: inFlightPromise,
+    scopeKey: scope.scopeKey,
+    dateISO: todayISO,
+    epoch: reqEpoch,
+    startedAt: startedAt,
+    controller: controller,
+  };
 
-    const response = await fetch(url, {
-      redirect: "follow",
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-    const text = await response.text();
-    if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) return;
-    if (text.trim().startsWith("<")) return;
-    const data = JSON.parse(text);
-    if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) return;
-    if (data && !data.error && Array.isArray(data.report)) {
-      saveTodayReportCache_(data.report, todayISO, scope);
-      window._lastTodayReportPreloadAt = Date.now();
-      window._lastTodayReportPreloadScope = scope.scopeKey;
-      applyServerTotalsFromReport_(data.report, todayISO, reqStartTs, scope);
-    }
-  } catch (err) {
-    clearTimeout(timeoutId);
-  } finally {
-    if (window._todayReportPreloadController === controller) {
-      window._todayReportPreloadController = null;
-    }
-    if (window._todayReportPreloadInFlightEpoch === reqEpoch) {
-      window._todayReportPreloadInFlightEpoch = 0;
-    }
-  }
+  return inFlightPromise;
 };
 
 function openReport() {
@@ -6241,6 +6375,7 @@ async function renderReport() {
 
   let reportDataToRender = [];
   let isOfflineReportView = false;
+  let offlineReasonLabel = "";
   let serverReportErrorMsg = "";
   let hasCachedTodaySnapshot = false;
   let offlineTimeLabel = "";
@@ -6258,17 +6393,13 @@ async function renderReport() {
 
   if (!navigator.onLine) {
     isOfflineReportView = true;
+    offlineReasonLabel = classifyReportOfflineReason_(null, true);
     if (!isTodayReport) {
       renderOfflinePeriodStub();
       return;
     }
     loadTodayCachedReport();
   } else {
-    // Прерываем конкурирующий фоновый preload, чтобы не создавать лишнюю нагрузку на GAS
-    if (isTodayReport && typeof abortTodayReportPreload_ === "function") {
-      abortTodayReportPreload_();
-    }
-
     const fetchReportOnce = async (token) => {
       const repJoinKey = window.getStaffJoinKey();
       const repJoinQs = repJoinKey
@@ -6298,17 +6429,17 @@ async function renderReport() {
       }
     };
 
-    const fetchReportWithRetry = async (token) => {
+    const fetchReportWithRetry = async (token, maxAttempts = 2) => {
       let lastErr = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
           return await fetchReportOnce(token);
         } catch (err) {
           lastErr = err;
           if (isStaleRequest() || !navigator.onLine) throw err;
-          if (attempt === 0) {
+          if (attempt < maxAttempts - 1) {
             console.warn(
-              "[Report] Попытка 1/2 не удалась, повторяем запрос отчёта:",
+              `[Report] Попытка ${attempt + 1}/${maxAttempts} не удалась, повторяем запрос отчёта:`,
               err && err.message ? err.message : err,
             );
             await new Promise((resolve) => setTimeout(resolve, 600));
@@ -6320,83 +6451,159 @@ async function renderReport() {
     };
 
     let fetchedServerReport = null;
-    window._isReportFetchInFlight = true;
-    try {
-      let repToken = window.getSessionToken();
-      if (!repToken && typeof window.ensureSilentSessionReauth === "function") {
-        const reauth = await window.ensureSilentSessionReauth(false);
-        if (isStaleRequest()) return;
-        if (reauth && reauth.ok && reauth.token) {
-          repToken = reauth.token;
-        } else if (
-          reauth &&
-          (reauth.reason === "network" || reauth.reason === "offline")
-        ) {
-          throw new Error("OFFLINE_REAUTH");
-        }
-      }
+    let shouldPostProcessFreshReport = false;
+    let effectiveReqStartTs = reqStartTs;
 
-      let data = await fetchReportWithRetry(repToken);
-      if (isStaleRequest()) return;
-      if (data && data.error === "STAFF_KEY_REVOKED") {
-        window.handleStaffKeyRevoked(data.message);
-        return;
+    // 1. Быстрый путь (< 5с): если свежий снимок текущего сотрудника только что получен
+    //    и после него не было новых локальных продаж/возвратов — используем его без удара в GAS
+    const lastPreloadAt = window._lastTodayReportPreloadAt || 0;
+    const lastLocalTxAt = window._lastLocalPosTxAt || 0;
+    if (
+      isTodayReport &&
+      window._lastTodayReportPreloadScope === scope.scopeKey &&
+      lastPreloadAt > 0 &&
+      Date.now() - lastPreloadAt < 5000 &&
+      lastLocalTxAt <= lastPreloadAt
+    ) {
+      const freshCached = readTodayReportCache_(todayISO, scope);
+      if (freshCached.found && (freshCached.savedAt || 0) >= lastLocalTxAt) {
+        fetchedServerReport = freshCached.report;
       }
-      if (data && data.error === "AUTH_EXPIRED") {
-        if (typeof window.ensureSilentSessionReauth === "function") {
-          const reauth = await window.ensureSilentSessionReauth(true);
+    }
+
+    if (fetchedServerReport === null) {
+      window._isReportFetchInFlight = true;
+      try {
+        let shouldDoDirectFetch = true;
+        let directMaxAttempts = 2;
+
+        // 2. Single-flight: переиспользуем уже идущий preloadTodayReportSilently для того же scope/даты/эпохи
+        //    (НЕ отменяем его, чтобы не плодить «зомби»-запросы в GAS)
+        const inFlightPreload = window._todayReportPreloadInFlight;
+        if (
+          isTodayReport &&
+          inFlightPreload &&
+          inFlightPreload.scopeKey === scope.scopeKey &&
+          inFlightPreload.dateISO === todayISO &&
+          inFlightPreload.epoch === reqEpoch
+        ) {
+          const preloadRes = await inFlightPreload.promise;
           if (isStaleRequest()) return;
-          if (reauth && reauth.ok && reauth.token) {
-            data = await fetchReportWithRetry(reauth.token);
+          if (preloadRes && preloadRes.ok && Array.isArray(preloadRes.report)) {
+            fetchedServerReport = preloadRes.report.slice();
+            effectiveReqStartTs = preloadRes.startedAt || reqStartTs;
+            shouldDoDirectFetch = false;
+          } else if (preloadRes && preloadRes.kind === "revoked") {
+            window.handleStaffKeyRevoked(preloadRes.message);
+            return;
+          } else if (preloadRes && preloadRes.kind === "server") {
+            const errDetail = String(
+              preloadRes.message || preloadRes.error || "REPORT_ERROR",
+            ).trim();
+            console.error("[Report] Сервер вернул ошибку отчёта (preload):", errDetail);
+            serverReportErrorMsg = errDetail;
+            loadTodayCachedReport();
+            shouldDoDirectFetch = false;
+          } else if (preloadRes && preloadRes.kind === "network") {
+            // 1 чистый ретрай уже без параллельного конкурента
+            console.warn(
+              "[Report] Фоновый preload завершился сетевой ошибкой, выполняем 1 чистый ретрай:",
+              preloadRes.error && preloadRes.error.message
+                ? preloadRes.error.message
+                : preloadRes.error,
+            );
+            directMaxAttempts = 1;
+          }
+          // Для auth_expired / stale — переходим к штатному запросу ниже (с silentReauth)
+        }
+
+        if (shouldDoDirectFetch) {
+          let repToken = window.getSessionToken();
+          if (
+            !repToken &&
+            typeof window.ensureSilentSessionReauth === "function"
+          ) {
+            const reauth = await window.ensureSilentSessionReauth(false);
             if (isStaleRequest()) return;
-            if (data && data.error === "STAFF_KEY_REVOKED") {
-              window.handleStaffKeyRevoked(data.message);
+            if (reauth && reauth.ok && reauth.token) {
+              repToken = reauth.token;
+            } else if (
+              reauth &&
+              (reauth.reason === "network" || reauth.reason === "offline")
+            ) {
+              throw new Error("OFFLINE_REAUTH");
+            }
+          }
+
+          let data = await fetchReportWithRetry(repToken, directMaxAttempts);
+          if (isStaleRequest()) return;
+          if (data && data.error === "STAFF_KEY_REVOKED") {
+            window.handleStaffKeyRevoked(data.message);
+            return;
+          }
+          if (data && data.error === "AUTH_EXPIRED") {
+            if (typeof window.ensureSilentSessionReauth === "function") {
+              const reauth = await window.ensureSilentSessionReauth(true);
+              if (isStaleRequest()) return;
+              if (reauth && reauth.ok && reauth.token) {
+                data = await fetchReportWithRetry(reauth.token, 1);
+                if (isStaleRequest()) return;
+                if (data && data.error === "STAFF_KEY_REVOKED") {
+                  window.handleStaffKeyRevoked(data.message);
+                  return;
+                }
+              } else if (
+                reauth &&
+                (reauth.reason === "network" || reauth.reason === "offline")
+              ) {
+                throw new Error("OFFLINE_REAUTH");
+              }
+            }
+            if (data && data.error === "AUTH_EXPIRED") {
+              window.handleAuthExpired(data.message);
               return;
             }
-          } else if (
-            reauth &&
-            (reauth.reason === "network" || reauth.reason === "offline")
-          ) {
-            throw new Error("OFFLINE_REAUTH");
+          }
+          if (data && !data.error) {
+            fetchedServerReport = Array.isArray(data.report)
+              ? data.report.slice()
+              : [];
+            shouldPostProcessFreshReport = true;
+          } else {
+            const errCode = String((data && data.error) || "REPORT_ERROR");
+            const errDetail = String((data && data.message) || errCode).trim();
+            console.error(
+              "[Report] Сервер вернул ошибку отчёта:",
+              errCode,
+              errDetail,
+            );
+            serverReportErrorMsg = errDetail;
+            if (isTodayReport) {
+              loadTodayCachedReport();
+            } else {
+              resetReportCardsToEmpty();
+              repList.innerHTML = `<div style="margin:24px auto; max-width:340px; padding:18px 16px; border-radius:10px; border:1px dashed var(--accent-red); background:var(--bg-panel); text-align:center; color:var(--accent-red); font-size:13px; line-height:1.45;"><div style="font-size:24px; margin-bottom:8px;">⚠️</div><div>${window.escapeHtml(errDetail)}</div></div>`;
+              return;
+            }
           }
         }
-        if (data && data.error === "AUTH_EXPIRED") {
-          window.handleAuthExpired(data.message);
+      } catch (error) {
+        if (isStaleRequest()) return;
+        console.error(
+          "[Report] Сетевая ошибка или таймаут при загрузке отчёта:",
+          error,
+        );
+        isOfflineReportView = true;
+        offlineReasonLabel = classifyReportOfflineReason_(error, false);
+        if (!isTodayReport) {
+          renderOfflinePeriodStub();
           return;
         }
-      }
-      if (data && !data.error) {
-        fetchedServerReport = Array.isArray(data.report)
-          ? data.report.slice()
-          : [];
-      } else {
-        const errCode = String((data && data.error) || "REPORT_ERROR");
-        const errDetail = String((data && data.message) || errCode).trim();
-        console.error("[Report] Сервер вернул ошибку отчёта:", errCode, errDetail);
-        serverReportErrorMsg = errDetail;
-        if (isTodayReport) {
-          loadTodayCachedReport();
-        } else {
-          resetReportCardsToEmpty();
-          repList.innerHTML = `<div style="margin:24px auto; max-width:340px; padding:18px 16px; border-radius:10px; border:1px dashed var(--accent-red); background:var(--bg-panel); text-align:center; color:var(--accent-red); font-size:13px; line-height:1.45;"><div style="font-size:24px; margin-bottom:8px;">⚠️</div><div>${window.escapeHtml(errDetail)}</div></div>`;
-          return;
+        loadTodayCachedReport();
+      } finally {
+        if (reqSeq === window._reportRenderSeq) {
+          window._isReportFetchInFlight = false;
         }
-      }
-    } catch (error) {
-      if (isStaleRequest()) return;
-      console.error(
-        "[Report] Сетевая ошибка или таймаут при загрузке отчёта:",
-        error,
-      );
-      isOfflineReportView = true;
-      if (!isTodayReport) {
-        renderOfflinePeriodStub();
-        return;
-      }
-      loadTodayCachedReport();
-    } finally {
-      if (reqSeq === window._reportRenderSeq) {
-        window._isReportFetchInFlight = false;
       }
     }
 
@@ -6404,7 +6611,7 @@ async function renderReport() {
     // чтобы локальное JS-исключение никогда не маскировалось под «Офлайн-данные»
     if (fetchedServerReport !== null) {
       reportDataToRender = fetchedServerReport;
-      if (isTodayReport) {
+      if (isTodayReport && shouldPostProcessFreshReport) {
         try {
           saveTodayReportCache_(reportDataToRender, todayISO, scope);
           window._lastTodayReportPreloadAt = Date.now();
@@ -6412,7 +6619,7 @@ async function renderReport() {
           applyServerTotalsFromReport_(
             reportDataToRender,
             todayISO,
-            reqStartTs,
+            effectiveReqStartTs,
             scope,
           );
         } catch (postErr) {
@@ -6739,18 +6946,22 @@ async function renderReport() {
         (translations[currentLang] || translations.ru)) ||
       {};
     let label = "";
+    const reasonSuffix = offlineReasonLabel ? ` · ${offlineReasonLabel}` : "";
     if (offlineTimeLabel) {
       const tpl =
         dict.report_offline_badge ||
         (currentLang === "kz"
           ? "Офлайн деректер ({time} жағдайы бойынша)"
           : "Офлайн-данные (на {time})");
-      label = String(tpl).replace("{time}", offlineTimeLabel);
+      const baseLabel = String(tpl).replace("{time}", offlineTimeLabel);
+      label = reasonSuffix
+        ? baseLabel.replace(/\)$/, `${reasonSuffix})`)
+        : baseLabel;
     } else {
       label =
         currentLang === "kz"
-          ? "Офлайн деректер (жергілікті кезек)"
-          : "Офлайн-данные (локальная очередь)";
+          ? `Офлайн деректер (жергілікті кезек${reasonSuffix})`
+          : `Офлайн-данные (локальная очередь${reasonSuffix})`;
     }
     return `<div style="display:flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px; margin-bottom:8px; border-radius:6px; background:var(--bg-panel); border:1px solid var(--border-light); color:var(--accent-yellow); font-size:12px; font-weight:bold;"><span>📡</span><span>${window.escapeHtml(label)}</span></div>`;
   })();
