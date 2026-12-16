@@ -426,7 +426,7 @@ window.safeLocalStorageSet = function (key, value, options) {
     if (isQuota) {
       // Освобождаем некритичные кэши (в первую очередь накопленные отчёты report_*)
       try {
-        const disposablePrefixes = ["report_", "totals_cache_"];
+        const disposablePrefixes = ["report_", "totals_cache_", "shift_totals_"];
         const disposableKeys = [
           "kaspiTemplatesCache",
           "suppliersCache",
@@ -603,10 +603,24 @@ window.clearAllStoreBindingData = function () {
   blockUntil = 0;
   window._pendingJoinKey = "";
   window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
+  window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
+  window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+  if (typeof abortTodayReportPreload_ === "function") {
+    abortTodayReportPreload_();
+  }
+  window._activeShiftTotalsRam = null;
+  window._lastTodayReportPreloadAt = 0;
+  window._lastTodayReportPreloadScope = "";
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
   if (typeof window.resetDriveBaseCache === "function") {
     window.resetDriveBaseCache();
+  }
+  if (typeof resetReportModalDom_ === "function") {
+    resetReportModalDom_(true);
+  }
+  if (typeof renderBottomTotalsDom_ === "function") {
+    renderBottomTotalsDom_(createEmptyTotalsObj_());
   }
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
@@ -643,7 +657,11 @@ window.clearAllStoreBindingData = function () {
   });
   try {
     Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+      if (
+        k.startsWith("report_") ||
+        k.startsWith("totals_cache_") ||
+        k.startsWith("shift_totals_")
+      ) {
         localStorage.removeItem(k);
       }
     });
@@ -719,10 +737,24 @@ window.handleAuthExpired = function (serverMessage) {
   try {
     currentUser = null;
     window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
+    window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
+    window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+    if (typeof abortTodayReportPreload_ === "function") {
+      abortTodayReportPreload_();
+    }
+    window._activeShiftTotalsRam = null;
+    window._lastTodayReportPreloadAt = 0;
+    window._lastTodayReportPreloadScope = "";
     window._currentStaffJoinKey = "";
     window._currentStaffJoinKeyApiKey = "";
     if (typeof window.resetDriveBaseCache === "function") {
       window.resetDriveBaseCache();
+    }
+    if (typeof resetReportModalDom_ === "function") {
+      resetReportModalDom_(true);
+    }
+    if (typeof renderBottomTotalsDom_ === "function") {
+      renderBottomTotalsDom_(createEmptyTotalsObj_());
     }
     const staffGroupEl = document.getElementById("settings-staff-access-group");
     if (staffGroupEl) staffGroupEl.style.display = "none";
@@ -1038,6 +1070,19 @@ window.addToOfflineQueue = function (task) {
 
   window.updateQueueBadge(); // Обновляем красную шестеренку на экране
 
+  // Мгновенно перерисовываем нижнюю панель оплат синхронно (онлайн и офлайн)
+  if (
+    queuedTask &&
+    typeof queuedTask === "object" &&
+    (queuedTask.tx_type === "sale" ||
+      queuedTask.tx_type === "return" ||
+      queuedTask.tx_type === "refund" ||
+      Array.isArray(queuedTask.cart)) &&
+    typeof window.recomputeAndRenderBottomTotals === "function"
+  ) {
+    window.recomputeAndRenderBottomTotals();
+  }
+
   // Если интернет есть — пытаемся сразу отправить пакет
   if (navigator.onLine) {
     window.syncOfflineQueue();
@@ -1324,6 +1369,7 @@ window.syncOfflineQueue = async function () {
     if (response && response.success) {
       // Определяем, какие именно задачи реально приняты сервером
       const acceptedKeys = new Set();
+      const acceptedTasks = [];
       if (Array.isArray(response.batch_results)) {
         const resultsByTxId = new Map();
         response.batch_results.forEach((entry) => {
@@ -1356,10 +1402,12 @@ window.syncOfflineQueue = async function () {
           if (isTaskAccepted) {
             const key = getOfflineQueueItemKey_(task);
             if (key) acceptedKeys.add(key);
+            acceptedTasks.push(task);
           }
         });
       } else {
         sentKeySet.forEach((k) => acceptedKeys.add(k));
+        sentTasks.forEach((task) => acceptedTasks.push(task));
       }
 
       // Перечитываем актуальную очередь (могли добавиться новые чеки во время отправки!)
@@ -1383,6 +1431,18 @@ window.syncOfflineQueue = async function () {
       );
       window.updateQueueBadge();
 
+      // Атомарно переносим принятые чеки в recentlySynced (до прихода свежего отчёта)
+      // и сразу перерисовываем нижнюю панель без скачков и двойного счёта
+      if (
+        acceptedTasks.length > 0 &&
+        typeof recordRecentlySyncedTransactions_ === "function"
+      ) {
+        recordRecentlySyncedTransactions_(acceptedTasks);
+      }
+      if (typeof window.recomputeAndRenderBottomTotals === "function") {
+        window.recomputeAndRenderBottomTotals();
+      }
+
       // Если во время отправки добавились новые чеки — запускаем доотправку сразу после снятия флага isSyncing
       shouldResyncNewItems = remainingQueue.some((item) => {
         const key = getOfflineQueueItemKey_(item);
@@ -1393,7 +1453,7 @@ window.syncOfflineQueue = async function () {
         acceptedKeys.size > 0 &&
         typeof window.preloadTodayReportSilently === "function"
       ) {
-        setTimeout(() => window.preloadTodayReportSilently(true), 800);
+        setTimeout(() => window.preloadTodayReportSilently(true), 350);
       }
     }
   } catch (err) {
@@ -3491,6 +3551,17 @@ async function handleAutoLogin(val) {
   }
 }
 async function login(user) {
+  // Новая эпоха сессии: отменяем все устаревшие сетевые ответы предыдущего сотрудника
+  window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
+  window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+  const loginEpoch = window._userSessionEpoch;
+  if (typeof abortTodayReportPreload_ === "function") {
+    abortTodayReportPreload_();
+  }
+  window._activeShiftTotalsRam = null;
+  window._lastTodayReportPreloadAt = 0;
+  window._lastTodayReportPreloadScope = "";
+
   currentUser = user;
   window.safeLocalStorageSet("user_role", user.role, { critical: true });
   window.safeLocalStorageSet("user_uid", user.uid, { critical: true });
@@ -3500,6 +3571,23 @@ async function login(user) {
   badge.style.display = "inline-block";
   clearPin();
   document.getElementById("sb").blur();
+
+  // Сразу очищаем DOM «Отчёта» от следов предыдущего сотрудника и синхронно
+  // рисуем нижнюю панель строго из изолированного кэша текущего сотрудника + его offlineQueue
+  if (typeof resetReportModalDom_ === "function") {
+    resetReportModalDom_(true);
+  }
+  if (typeof window.recomputeAndRenderBottomTotals === "function") {
+    window.recomputeAndRenderBottomTotals();
+  }
+
+  // Немедленно запускаем фоновую подгрузку сегодняшнего отчёта (не дожидаясь load/ping)
+  if (
+    typeof window.preloadTodayReportSilently === "function" &&
+    navigator.onLine
+  ) {
+    window.preloadTodayReportSilently(true);
+  }
 
   // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
   // Мгновенно открываем кассу на локальном кэше и запускаем лёгкий ping -> delta/full
@@ -3519,17 +3607,10 @@ async function login(user) {
 
   // После первичной проверки обновлений досинхронизируем очередь и справочники менеджера
   syncPromise.finally(() => {
-    if (!currentUser) return;
+    if (!currentUser || window._userSessionEpoch !== loginEpoch) return;
 
     if (typeof window.syncOfflineQueue === "function" && navigator.onLine) {
       window.syncOfflineQueue();
-    }
-
-    if (
-      typeof window.preloadTodayReportSilently === "function" &&
-      navigator.onLine
-    ) {
-      window.preloadTodayReportSilently(false);
     }
 
     const isManagerUser = user && user.role === "manager";
@@ -3566,6 +3647,15 @@ function logout() {
   if (typeof window.stopSharedQuaggaScanner === "function") {
     window.stopSharedQuaggaScanner();
   }
+  window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
+  window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+  if (typeof abortTodayReportPreload_ === "function") {
+    abortTodayReportPreload_();
+  }
+  window._activeShiftTotalsRam = null;
+  window._lastTodayReportPreloadAt = 0;
+  window._lastTodayReportPreloadScope = "";
+
   currentUser = null;
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
@@ -3582,9 +3672,10 @@ function logout() {
   selectedItemId = null;
   tempBase64 = null;
 
-  // При обычном выходе (смене кассира) очищаем ТОЛЬКО активную сессию и сменные отчёты;
-  // сохраняем offline_pin, offline_user, offline_pins_map, staff_cache, db_cache, CLIENT_API_KEY, offlineQueue,
-  // чтобы сотрудник мог повторно войти по PIN и работать с каталогом без интернета
+  // При обычном выходе (смене кассира) очищаем активную сессию, DOM и устаревшие неизолированные кэши;
+  // сохраняем изолированные по apiKey+uid+role кэши report_today_v2_* и shift_totals_v2_*,
+  // а также offline_pin, offline_user, offline_pins_map, staff_cache, db_cache, CLIENT_API_KEY, offlineQueue,
+  // чтобы сотрудник мог вернуться на смену (в т.ч. без интернета) без потери своих данных и без утечки чужих
   const keysToRemove = [
     "session_token",
     "DRIVE_DATA",
@@ -3612,7 +3703,7 @@ function logout() {
   try {
     Object.keys(localStorage).forEach((k) => {
       if (
-        (k.startsWith("report_") && !k.startsWith("report_today_")) ||
+        (k.startsWith("report_") && !k.startsWith("report_today_v2_")) ||
         k.startsWith("totals_cache_")
       ) {
         localStorage.removeItem(k);
@@ -3620,15 +3711,22 @@ function logout() {
     });
   } catch (e) {}
 
+  // Немедленно очищаем DOM «Отчёта» и обнуляем нижнюю панель, чтобы сменщик не увидел чужих цифр
+  if (typeof resetReportModalDom_ === "function") {
+    resetReportModalDom_(true);
+  }
+  if (typeof renderBottomTotalsDom_ === "function") {
+    renderBottomTotalsDom_(createEmptyTotalsObj_());
+  } else {
+    ["sum-cash", "sum-qr", "sum-red", "sum-card", "sum-trans"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerText = "0 ₸";
+    });
+  }
+
   document.getElementById("cashier-info").style.display = "none";
   document.getElementById("pin-screen").style.display = "flex";
   clearPin();
-
-  // Визуально обнуляем суммы при выходе, чтобы сменщик их не увидел
-  ["sum-cash", "sum-qr", "sum-red", "sum-card", "sum-trans"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.innerText = "0 ₸";
-  });
 
   // === ОСТАНАВЛИВАЕМ ФОНОВЫЕ ПРОЦЕССЫ ===
   // Чтобы касса не отправляла запросы, пока никого нет за терминалом
@@ -3666,11 +3764,10 @@ async function load(isFullSync = false, options = {}) {
   const silentErrors = Boolean(options && options.silentErrors);
 
   try {
-    const savedUid =
-      localStorage.getItem("user_uid") ||
-      (typeof currentUser !== "undefined" && currentUser ? currentUser.uid : "");
-    const savedRole = localStorage.getItem("user_role") || "";
-    const cacheKey = "totals_cache_" + (savedUid || "anon");
+    const loadEpoch = window._userSessionEpoch || 0;
+    const loadScope =
+      typeof getActiveUserScope_ === "function" ? getActiveUserScope_() : null;
+    const loadStartTs = Date.now();
     const localTimestamp = localStorage.getItem("db_timestamp") || "0";
     const localCatalogSig = localStorage.getItem("db_catalog_sig");
     let forceFullFetch = Boolean(isFullSync);
@@ -3678,22 +3775,11 @@ async function load(isFullSync = false, options = {}) {
     // 1. МГНОВЕННАЯ ЗАГРУЗКА ИЗ КЭША
     try {
       const cachedDb = localStorage.getItem("db_cache");
-      const cachedTotals = localStorage.getItem(cacheKey);
       const cachedStaff = localStorage.getItem("staff_cache");
       if (cachedDb) db = JSON.parse(cachedDb);
       if (cachedStaff) staffList = JSON.parse(cachedStaff);
-      if (cachedTotals) {
-        const t = JSON.parse(cachedTotals);
-        document.getElementById("sum-cash").innerText =
-          (t.cash || 0).toLocaleString() + " ₸";
-        document.getElementById("sum-qr").innerText =
-          (t.qr_kaspi || t.qr || 0).toLocaleString() + " ₸";
-        document.getElementById("sum-red").innerText =
-          (t.installment || 0).toLocaleString() + " ₸";
-        document.getElementById("sum-card").innerText =
-          (t.pos_terminal || t.card || 0).toLocaleString() + " ₸";
-        document.getElementById("sum-trans").innerText =
-          (t.transfer || 0).toLocaleString() + " ₸";
+      if (typeof window.recomputeAndRenderBottomTotals === "function") {
+        window.recomputeAndRenderBottomTotals();
       }
       if (db && db.length > 0 && typeof render === "function") render();
     } catch (e) {
@@ -3701,7 +3787,13 @@ async function load(isFullSync = false, options = {}) {
     }
 
     if (!navigator.onLine) return;
-    if (typeof currentUser === "undefined" || !currentUser) return;
+    if (
+      typeof currentUser === "undefined" ||
+      !currentUser ||
+      loadEpoch !== (window._userSessionEpoch || 0)
+    ) {
+      return;
+    }
 
     // === БЛОК 1: МИКРО-ПИНГ (С ТАЙМ-АУТОМ 10 СЕК) ===
     let activeSessionToken = window.getSessionToken();
@@ -3895,7 +3987,13 @@ async function load(isFullSync = false, options = {}) {
       return;
     }
 
-    if (typeof currentUser === "undefined" || !currentUser) return;
+    if (
+      typeof currentUser === "undefined" ||
+      !currentUser ||
+      loadEpoch !== (window._userSessionEpoch || 0)
+    ) {
+      return;
+    }
 
     // === БЛОК 3: УМНОЕ СЛИЯНИЕ (с защитой активных фоновых фото-операций) ===
     try {
@@ -4009,20 +4107,18 @@ async function load(isFullSync = false, options = {}) {
         pos_terminal: 0,
         transfer: 0,
       };
-      document.getElementById("sum-cash").innerText =
-        (t.cash || 0).toLocaleString() + " ₸";
-      document.getElementById("sum-qr").innerText =
-        (t.qr_kaspi || t.qr || 0).toLocaleString() + " ₸";
-      document.getElementById("sum-red").innerText =
-        (t.installment || t.red || 0).toLocaleString() + " ₸";
-      document.getElementById("sum-card").innerText =
-        (t.pos_terminal || t.pos || t.card || 0).toLocaleString() + " ₸";
-      document.getElementById("sum-trans").innerText =
-        (t.transfer || 0).toLocaleString() + " ₸";
+      if (typeof applyServerTotalsSnapshot_ === "function") {
+        applyServerTotalsSnapshot_(t, {
+          dateISO: getLocalTodayISO_(),
+          snapshotStartTs: loadStartTs,
+          scope: loadScope,
+        });
+      }
+      if (typeof window.recomputeAndRenderBottomTotals === "function") {
+        window.recomputeAndRenderBottomTotals();
+      }
 
       if (typeof render === "function") render();
-
-      window.safeLocalStorageSet(cacheKey, JSON.stringify(t));
 
       const nextServerTs =
         data.server_timestamp !== undefined &&
@@ -4735,31 +4831,8 @@ async function confirmTx() {
   try {
     if (typeof window.addToOfflineQueue === "function") {
       window.addToOfflineQueue(p);
-    }
-
-    const cartTotal = cart.reduce(
-      (sum, item) => sum + item.qty * item.price,
-      0,
-    );
-    const methodMap = {
-      cash: "sum-cash",
-      qr_kaspi: "sum-qr",
-      qr: "sum-qr",
-      installment: "sum-red",
-      pos_terminal: "sum-card",
-      card: "sum-card",
-      transfer: "sum-trans",
-    };
-    const targetId = methodMap[pendingMethod];
-
-    if (targetId) {
-      const el = document.getElementById(targetId);
-      if (el) {
-        let currentSum = parseInt(el.innerText.replace(/[^\d-]/g, "")) || 0;
-        currentSum =
-          mode === "sale" ? currentSum + cartTotal : currentSum - cartTotal;
-        el.innerText = currentSum.toLocaleString("ru-RU") + " ₸";
-      }
+    } else if (typeof window.recomputeAndRenderBottomTotals === "function") {
+      window.recomputeAndRenderBottomTotals();
     }
     document.getElementById("receipt-modal").style.display = "none";
 
@@ -5286,12 +5359,35 @@ window.forceAppUpdate = function () {
   }
 };
 
-// === ЕДИНЫЕ ХЕЛПЕРЫ КЭША И ФОНОВОЙ ПРЕДЗАГРУЗКИ ОТЧЁТА ЗА СЕГОДНЯ ===
+// === ЕДИНЫЕ ХЕЛПЕРЫ ИЗОЛЯЦИИ ПО СОТРУДНИКУ, ОТЧЁТА И НИЖНЕЙ ПАНЕЛИ ОПЛАТ ===
+window._userSessionEpoch = window._userSessionEpoch || 0;
+window._reportRenderSeq = window._reportRenderSeq || 0;
+window._activeShiftTotalsRam = null;
+window._todayReportPreloadController = null;
+window._todayReportPreloadInFlightEpoch = 0;
+window._lastTodayReportPreloadAt = 0;
+window._lastTodayReportPreloadScope = "";
+
 function getLocalTodayISO_() {
   const now = new Date();
   return new Date(now - now.getTimezoneOffset() * 60000)
     .toISOString()
     .split("T")[0];
+}
+
+function normalizeDateToISO_(rawDate) {
+  if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
+    return new Date(rawDate - rawDate.getTimezoneOffset() * 60000)
+      .toISOString()
+      .split("T")[0];
+  }
+  const str = String(rawDate || "").trim().replace(/,$/, "");
+  if (!str) return "";
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const dmyMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+  return "";
 }
 
 function formatReportHHMM_(dt) {
@@ -5303,42 +5399,603 @@ function formatReportHHMM_(dt) {
   );
 }
 
-function getTodayReportCacheKey_() {
-  let ownerId = "";
-  if (typeof currentUser !== "undefined" && currentUser && currentUser.uid) {
-    ownerId = String(currentUser.uid).trim();
+function getActiveUserScope_(userOverride) {
+  let apiKey = "";
+  try {
+    apiKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    apiKey =
+      typeof CLIENT_API_KEY !== "undefined" ? String(CLIENT_API_KEY).trim() : "";
   }
-  if (!ownerId) {
+
+  let uid = "";
+  let role = "";
+  const srcUser =
+    userOverride && typeof userOverride === "object"
+      ? userOverride
+      : typeof currentUser !== "undefined" && currentUser
+        ? currentUser
+        : null;
+
+  if (srcUser && srcUser.uid) {
+    uid = String(srcUser.uid).trim();
+    role = String(srcUser.role || "").trim().toLowerCase();
+  } else {
     try {
-      ownerId = String(localStorage.getItem("user_uid") || "").trim();
+      uid = String(localStorage.getItem("user_uid") || "").trim();
+      role = String(localStorage.getItem("user_role") || "").trim().toLowerCase();
     } catch (e) {}
   }
-  return `report_today_${ownerId || "all"}`;
+
+  if (!apiKey || !uid) return null;
+  const safeRole = role === "manager" ? "manager" : "seller";
+  const safeApiKey = apiKey.replace(/[^A-Za-z0-9_-]/g, "_");
+  const safeUid = uid.replace(/[^A-Za-z0-9_-]/g, "_");
+  const scopeKey = `${safeApiKey}__${safeUid}__${safeRole}`;
+  return {
+    apiKey,
+    uid,
+    role: safeRole,
+    isManager: safeRole === "manager",
+    scopeKey,
+    reportCacheKey: `report_today_v2_${scopeKey}`,
+    totalsCacheKey: `shift_totals_v2_${scopeKey}`,
+  };
 }
 
-function saveTodayReportCache_(reportArray, dateISO) {
+function createEmptyTotalsObj_() {
+  return {
+    cash: 0,
+    qr_kaspi: 0,
+    installment: 0,
+    pos_terminal: 0,
+    transfer: 0,
+  };
+}
+
+function normalizeServerTotalsObj_(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    cash: Number(src.cash) || 0,
+    qr_kaspi: Number(src.qr_kaspi !== undefined ? src.qr_kaspi : src.qr) || 0,
+    installment:
+      Number(src.installment !== undefined ? src.installment : src.red) || 0,
+    pos_terminal:
+      Number(
+        src.pos_terminal !== undefined
+          ? src.pos_terminal
+          : src.pos !== undefined
+            ? src.pos
+            : src.card,
+      ) || 0,
+    transfer: Number(src.transfer) || 0,
+  };
+}
+
+function normalizeBottomPaymentMethod_(rawMethod) {
+  const m = String(rawMethod || "").trim().toLowerCase();
+  if (!m) return "cash";
+  if (m.includes("market")) return "";
+  if (m.includes("cash") || m.includes("налич")) return "cash";
+  if (m.includes("qr")) return "qr_kaspi";
+  if (
+    m.includes("installment") ||
+    m.includes("red") ||
+    m.includes("rassrochka") ||
+    m.includes("рассроч")
+  ) {
+    return "installment";
+  }
+  if (
+    m.includes("pos") ||
+    m.includes("card") ||
+    m.includes("terminal") ||
+    m.includes("терм")
+  ) {
+    return "pos_terminal";
+  }
+  if (m.includes("transfer") || m.includes("перевод")) return "transfer";
+  return "";
+}
+
+function extractTxPaymentContributions_(tx) {
+  if (!tx || typeof tx !== "object") return [];
+  const txType = String(tx.tx_type || tx.type || "sale").trim().toLowerCase();
+  if (txType === "reserve" || txType === "unreserve") return [];
+  const sign = txType === "return" || txType === "refund" ? -1 : 1;
+
+  // Поддержка смешанной оплаты (если передан массив payments / split_payments)
+  const splits = Array.isArray(tx.payments)
+    ? tx.payments
+    : Array.isArray(tx.split_payments)
+      ? tx.split_payments
+      : null;
+  if (splits && splits.length > 0) {
+    const out = [];
+    splits.forEach((sp) => {
+      if (!sp || typeof sp !== "object") return;
+      const bucket = normalizeBottomPaymentMethod_(
+        sp.payment_method || sp.methodCode || sp.method || sp.code,
+      );
+      const rawAmt =
+        sp.amount !== undefined
+          ? sp.amount
+          : sp.sum !== undefined
+            ? sp.sum
+            : 0;
+      const amt = Math.abs(Number(rawAmt) || 0);
+      if (bucket && Number.isFinite(amt) && amt > 0) {
+        out.push({ bucket, delta: amt * sign });
+      }
+    });
+    return out;
+  }
+
+  const bucket = normalizeBottomPaymentMethod_(
+    tx.payment_method || tx.methodCode || "cash",
+  );
+  if (!bucket) return [];
+
+  let txSum = 0;
+  if (Array.isArray(tx.cart) && tx.cart.length > 0) {
+    tx.cart.forEach((c) => {
+      if (!c) return;
+      const q = Math.abs(Number(c.qty) || 0);
+      const p = Math.abs(Number(c.price) || 0);
+      txSum += q * p;
+    });
+  } else if (tx.total !== undefined && tx.total !== null) {
+    txSum = Math.abs(Number(tx.total) || 0);
+  }
+  if (!Number.isFinite(txSum) || txSum === 0) return [];
+  return [{ bucket, delta: txSum * sign }];
+}
+
+function computeBottomTotalsFromReport_(reportArray) {
+  const totals = createEmptyTotalsObj_();
+  const txIds = [];
+  if (!Array.isArray(reportArray)) {
+    return { totals, txIds };
+  }
+  reportArray.forEach((tx) => {
+    if (!tx || typeof tx !== "object") return;
+    if (tx.tx_id) {
+      const cleanId = String(tx.tx_id).trim();
+      if (cleanId) txIds.push(cleanId);
+    }
+    const contribs = extractTxPaymentContributions_(tx);
+    contribs.forEach((c) => {
+      if (totals[c.bucket] !== undefined) {
+        totals[c.bucket] += c.delta;
+      }
+    });
+  });
+  return { totals, txIds };
+}
+
+function createEmptyShiftTotalsRecord_(scope, dateISO) {
+  return {
+    version: 2,
+    date: dateISO || getLocalTodayISO_(),
+    apiKey: scope ? scope.apiKey : "",
+    uid: scope ? scope.uid : "",
+    role: scope ? scope.role : "",
+    serverTotals: createEmptyTotalsObj_(),
+    serverTotalsAt: 0,
+    serverTxIds: [],
+    recentlySynced: [],
+    savedAt: 0,
+  };
+}
+
+function readShiftTotalsRecord_(scopeOverride, expectedDateISO) {
+  const scope = scopeOverride || getActiveUserScope_();
+  const todayISO = expectedDateISO || getLocalTodayISO_();
+  if (!scope) return createEmptyShiftTotalsRecord_(null, todayISO);
+
+  if (
+    window._activeShiftTotalsRam &&
+    window._activeShiftTotalsRam.scopeKey === scope.scopeKey &&
+    window._activeShiftTotalsRam.record &&
+    window._activeShiftTotalsRam.record.date === todayISO &&
+    window._activeShiftTotalsRam.record.apiKey === scope.apiKey &&
+    window._activeShiftTotalsRam.record.uid === scope.uid &&
+    window._activeShiftTotalsRam.record.role === scope.role
+  ) {
+    return window._activeShiftTotalsRam.record;
+  }
+
+  try {
+    const raw = localStorage.getItem(scope.totalsCacheKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        parsed.date === todayISO &&
+        parsed.apiKey === scope.apiKey &&
+        parsed.uid === scope.uid &&
+        parsed.role === scope.role
+      ) {
+        const rec = {
+          version: 2,
+          date: todayISO,
+          apiKey: scope.apiKey,
+          uid: scope.uid,
+          role: scope.role,
+          serverTotals: normalizeServerTotalsObj_(parsed.serverTotals),
+          serverTotalsAt: Number(parsed.serverTotalsAt) || 0,
+          serverTxIds: Array.isArray(parsed.serverTxIds)
+            ? parsed.serverTxIds.map((x) => String(x).trim()).filter(Boolean)
+            : [],
+          recentlySynced: Array.isArray(parsed.recentlySynced)
+            ? parsed.recentlySynced.filter(
+                (entry) => entry && entry.date === todayISO,
+              )
+            : [],
+          savedAt: Number(parsed.savedAt) || 0,
+        };
+        const activeScope = getActiveUserScope_();
+        if (activeScope && activeScope.scopeKey === scope.scopeKey) {
+          window._activeShiftTotalsRam = {
+            scopeKey: scope.scopeKey,
+            record: rec,
+          };
+        }
+        return rec;
+      }
+    }
+  } catch (e) {}
+
+  return createEmptyShiftTotalsRecord_(scope, todayISO);
+}
+
+function saveShiftTotalsRecord_(record, scopeOverride) {
+  const scope = scopeOverride || getActiveUserScope_();
+  if (!scope || !record) return false;
+  const cleanRecord = Object.assign({}, record, {
+    version: 2,
+    apiKey: scope.apiKey,
+    uid: scope.uid,
+    role: scope.role,
+    serverTotals: normalizeServerTotalsObj_(record.serverTotals),
+    savedAt: Date.now(),
+  });
+  const activeScope = getActiveUserScope_();
+  if (activeScope && activeScope.scopeKey === scope.scopeKey) {
+    window._activeShiftTotalsRam = {
+      scopeKey: scope.scopeKey,
+      record: cleanRecord,
+    };
+  }
+  return window.safeLocalStorageSet(
+    scope.totalsCacheKey,
+    JSON.stringify(cleanRecord),
+  );
+}
+
+function applyServerTotalsSnapshot_(serverTotalsObj, options) {
+  const opts = options || {};
+  const scope = opts.scope || getActiveUserScope_();
+  const todayISO = opts.dateISO || getLocalTodayISO_();
+  if (!scope) return null;
+
+  const existing = readShiftTotalsRecord_(scope, todayISO);
+  const snapshotStartTs = Number(opts.snapshotStartTs) || Date.now();
+  const nextTxIds = Array.isArray(opts.serverTxIds)
+    ? Array.from(
+        new Set(
+          opts.serverTxIds.map((x) => String(x).trim()).filter(Boolean),
+        ),
+      )
+    : existing.serverTxIds || [];
+  const nextTxIdSet = new Set(nextTxIds);
+
+  // Удаляем из recentlySynced чеки, которые гарантированно попали в свежий серверный снимок
+  const prunedRecentlySynced = (existing.recentlySynced || []).filter((entry) => {
+    if (!entry || entry.date !== todayISO) return false;
+    if (entry.tx_id && nextTxIdSet.has(String(entry.tx_id).trim())) return false;
+    if ((Number(entry.syncedAt) || 0) <= snapshotStartTs) return false;
+    return true;
+  });
+
+  const updated = {
+    version: 2,
+    date: todayISO,
+    apiKey: scope.apiKey,
+    uid: scope.uid,
+    role: scope.role,
+    serverTotals: normalizeServerTotalsObj_(serverTotalsObj),
+    serverTotalsAt: snapshotStartTs,
+    serverTxIds: nextTxIds,
+    recentlySynced: prunedRecentlySynced,
+    savedAt: Date.now(),
+  };
+  saveShiftTotalsRecord_(updated, scope);
+  return updated;
+}
+
+function applyServerTotalsFromReport_(
+  reportArray,
+  dateISO,
+  snapshotStartTs,
+  scopeOverride,
+) {
+  const scope = scopeOverride || getActiveUserScope_();
+  const todayISO = dateISO || getLocalTodayISO_();
+  if (!scope || todayISO !== getLocalTodayISO_()) return;
+  const computed = computeBottomTotalsFromReport_(reportArray);
+  applyServerTotalsSnapshot_(computed.totals, {
+    dateISO: todayISO,
+    snapshotStartTs: snapshotStartTs || Date.now(),
+    serverTxIds: computed.txIds,
+    scope: scope,
+  });
+  const activeScope = getActiveUserScope_();
+  if (activeScope && activeScope.scopeKey === scope.scopeKey) {
+    window.recomputeAndRenderBottomTotals();
+  }
+}
+
+function recordRecentlySyncedTransactions_(acceptedTasks) {
+  if (!Array.isArray(acceptedTasks) || acceptedTasks.length === 0) return;
+  const todayISO = getLocalTodayISO_();
+  const nowTs = Date.now();
+  const activeScope = getActiveUserScope_();
+
+  let activeApiKey = activeScope ? activeScope.apiKey : "";
+  if (!activeApiKey) {
+    try {
+      activeApiKey = String(
+        localStorage.getItem("CLIENT_API_KEY") ||
+          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+      ).trim();
+    } catch (e) {}
+  }
+  if (!activeApiKey) return;
+
+  const appendToScope = (targetScope, entry) => {
+    if (!targetScope) return;
+    const rec = readShiftTotalsRecord_(targetScope, todayISO);
+    const serverTxSet = new Set(rec.serverTxIds || []);
+    if (entry.tx_id && serverTxSet.has(entry.tx_id)) return;
+    const alreadyExists = (rec.recentlySynced || []).some(
+      (x) =>
+        x &&
+        ((entry.tx_id && x.tx_id && x.tx_id === entry.tx_id) ||
+          (entry.queue_id && x.queue_id && x.queue_id === entry.queue_id)),
+    );
+    if (alreadyExists) return;
+    rec.recentlySynced = (rec.recentlySynced || []).concat([entry]);
+    saveShiftTotalsRecord_(rec, targetScope);
+  };
+
+  acceptedTasks.forEach((task) => {
+    if (!task || typeof task !== "object") return;
+    const isPosTx =
+      task.tx_type === "sale" ||
+      task.tx_type === "return" ||
+      task.tx_type === "refund" ||
+      Array.isArray(task.cart);
+    if (!isPosTx || !task.created_at) return;
+
+    const qDateRaw = String(task.created_at).trim().split(/\s+/)[0] || "";
+    const qDateISO = normalizeDateToISO_(qDateRaw);
+    if (qDateISO !== todayISO) return;
+
+    const contributions = extractTxPaymentContributions_(task);
+    if (contributions.length === 0) return;
+
+    const txId = task.tx_id ? String(task.tx_id).trim() : "";
+    const queueId = task.queue_id ? String(task.queue_id).trim() : "";
+    const txSeller = String(task.seller_id || "").trim();
+    const entry = {
+      tx_id: txId,
+      queue_id: queueId,
+      seller_id: txSeller,
+      date: todayISO,
+      syncedAt: nowTs,
+      contributions: contributions,
+    };
+
+    if (
+      activeScope &&
+      (activeScope.isManager || (txSeller && txSeller === activeScope.uid))
+    ) {
+      appendToScope(activeScope, entry);
+    }
+    if (
+      txSeller &&
+      (!activeScope ||
+        activeScope.isManager ||
+        activeScope.uid !== txSeller)
+    ) {
+      const sellerScope = getActiveUserScope_({
+        uid: txSeller,
+        role: "seller",
+      });
+      if (sellerScope) {
+        appendToScope(sellerScope, entry);
+      }
+    }
+  });
+}
+
+function renderBottomTotalsDom_(totals) {
+  const t = normalizeServerTotalsObj_(totals);
+  const elCash = document.getElementById("sum-cash");
+  const elQr = document.getElementById("sum-qr");
+  const elRed = document.getElementById("sum-red");
+  const elCard = document.getElementById("sum-card");
+  const elTrans = document.getElementById("sum-trans");
+  if (elCash) elCash.innerText = t.cash.toLocaleString("ru-RU") + " ₸";
+  if (elQr) elQr.innerText = t.qr_kaspi.toLocaleString("ru-RU") + " ₸";
+  if (elRed) elRed.innerText = t.installment.toLocaleString("ru-RU") + " ₸";
+  if (elCard) elCard.innerText = t.pos_terminal.toLocaleString("ru-RU") + " ₸";
+  if (elTrans) elTrans.innerText = t.transfer.toLocaleString("ru-RU") + " ₸";
+}
+
+window.recomputeAndRenderBottomTotals = function () {
+  const scope = getActiveUserScope_();
+  if (!scope) {
+    renderBottomTotalsDom_(createEmptyTotalsObj_());
+    return createEmptyTotalsObj_();
+  }
+
+  const todayISO = getLocalTodayISO_();
+  const record = readShiftTotalsRecord_(scope, todayISO);
+  const combined = normalizeServerTotalsObj_(record.serverTotals);
+
+  const countedTxIds = new Set(record.serverTxIds || []);
+  const countedQueueIds = new Set();
+
+  // 1. Прибавляем недавно синхронизированные чеки (пока не пришёл свежий серверный снимок)
+  (record.recentlySynced || []).forEach((entry) => {
+    if (!entry || entry.date !== todayISO) return;
+    if (!scope.isManager) {
+      const sId = String(entry.seller_id || "").trim();
+      if (!sId || sId !== scope.uid) return;
+    }
+    const tid = entry.tx_id ? String(entry.tx_id).trim() : "";
+    const qid = entry.queue_id ? String(entry.queue_id).trim() : "";
+    if ((tid && countedTxIds.has(tid)) || (qid && countedQueueIds.has(qid))) {
+      return;
+    }
+    if (tid) countedTxIds.add(tid);
+    if (qid) countedQueueIds.add(qid);
+
+    (entry.contributions || []).forEach((c) => {
+      if (c && combined[c.bucket] !== undefined) {
+        combined[c.bucket] += Number(c.delta) || 0;
+      }
+    });
+  });
+
+  // 2. Прибавляем несинхронизированные чеки текущего сотрудника за сегодня из localStorage.offlineQueue
+  let fullQueue = [];
+  try {
+    fullQueue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+    if (!Array.isArray(fullQueue)) fullQueue = [];
+  } catch (e) {
+    fullQueue = [];
+  }
+
+  fullQueue.forEach((qTx) => {
+    if (!qTx || typeof qTx !== "object" || !qTx.created_at) return;
+    const isPosTx =
+      qTx.tx_type === "sale" ||
+      qTx.tx_type === "return" ||
+      qTx.tx_type === "refund" ||
+      Array.isArray(qTx.cart);
+    if (!isPosTx) return;
+
+    if (!scope.isManager) {
+      const qSeller = String(qTx.seller_id || "").trim();
+      if (!qSeller || qSeller !== scope.uid) return;
+    }
+
+    const qDateRaw = String(qTx.created_at).trim().split(/\s+/)[0] || "";
+    const qDateISO = normalizeDateToISO_(qDateRaw);
+    if (qDateISO !== todayISO) return;
+
+    const tid = qTx.tx_id ? String(qTx.tx_id).trim() : "";
+    const qid = qTx.queue_id ? String(qTx.queue_id).trim() : "";
+    if ((tid && countedTxIds.has(tid)) || (qid && countedQueueIds.has(qid))) {
+      return;
+    }
+    if (tid) countedTxIds.add(tid);
+    if (qid) countedQueueIds.add(qid);
+
+    const contribs = extractTxPaymentContributions_(qTx);
+    contribs.forEach((c) => {
+      if (combined[c.bucket] !== undefined) {
+        combined[c.bucket] += c.delta;
+      }
+    });
+  });
+
+  renderBottomTotalsDom_(combined);
+  return combined;
+};
+
+function resetReportModalDom_(closeModal = false) {
+  if (closeModal) {
+    const modal = document.getElementById("report-modal");
+    if (modal) modal.style.display = "none";
+  }
+  [
+    "rep-sum-all",
+    "rep-sum-cash",
+    "rep-sum-qr",
+    "rep-sum-card",
+    "rep-sum-red",
+    "rep-sum-trans",
+    "rep-sum-market",
+  ].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.innerText = "0 ₸";
+  });
+  const repList = document.getElementById("rep-list");
+  if (repList) repList.innerHTML = "";
+  const totalsBox = document.getElementById("rep-totals");
+  if (totalsBox) totalsBox.innerHTML = "";
+  const searchInput = document.getElementById("rep-search");
+  if (searchInput) searchInput.value = "";
+  const clearBtn = document.getElementById("rep-clear-search");
+  if (clearBtn) clearBtn.style.display = "none";
+}
+
+function abortTodayReportPreload_() {
+  if (window._todayReportPreloadController) {
+    try {
+      window._todayReportPreloadController.abort();
+    } catch (e) {}
+    window._todayReportPreloadController = null;
+  }
+  window._todayReportPreloadInFlightEpoch = 0;
+}
+
+function saveTodayReportCache_(reportArray, dateISO, scopeOverride) {
+  const scope = scopeOverride || getActiveUserScope_();
+  if (!scope) return false;
   const iso = dateISO || getLocalTodayISO_();
   const now = new Date();
   const payload = {
+    version: 2,
     date: iso,
+    apiKey: scope.apiKey,
+    uid: scope.uid,
+    role: scope.role,
     savedAt: now.getTime(),
     timeLabel: formatReportHHMM_(now),
     report: Array.isArray(reportArray) ? reportArray : [],
   };
   return window.safeLocalStorageSet(
-    getTodayReportCacheKey_(),
+    scope.reportCacheKey,
     JSON.stringify(payload),
   );
 }
 
-function readTodayReportCache_(expectedDateISO) {
+function readTodayReportCache_(expectedDateISO, scopeOverride) {
+  const scope = scopeOverride || getActiveUserScope_();
   const iso = expectedDateISO || getLocalTodayISO_();
-  const key = getTodayReportCacheKey_();
+  if (!scope) {
+    return { found: false, report: [], savedAt: 0, timeLabel: "" };
+  }
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(scope.reportCacheKey);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.date === iso && Array.isArray(parsed.report)) {
+      if (
+        parsed &&
+        parsed.date === iso &&
+        parsed.apiKey === scope.apiKey &&
+        parsed.uid === scope.uid &&
+        parsed.role === scope.role &&
+        Array.isArray(parsed.report)
+      ) {
         return {
           found: true,
           report: parsed.report.slice(),
@@ -5353,23 +6010,35 @@ function readTodayReportCache_(expectedDateISO) {
   return { found: false, report: [], savedAt: 0, timeLabel: "" };
 }
 
-window._isPreloadingTodayReport = false;
-window._lastTodayReportPreloadAt = 0;
-
 window.preloadTodayReportSilently = async function (force = false) {
   if (!navigator.onLine) return;
   if (typeof currentUser === "undefined" || !currentUser) return;
-  if (typeof CLIENT_API_KEY === "undefined" || !CLIENT_API_KEY) return;
-  if (window._isPreloadingTodayReport) return;
+  const scope = getActiveUserScope_();
+  if (!scope) return;
 
+  const reqEpoch = window._userSessionEpoch || 0;
   const nowMs = Date.now();
-  if (!force && nowMs - (window._lastTodayReportPreloadAt || 0) < 15000) {
+  if (
+    !force &&
+    window._todayReportPreloadInFlightEpoch === reqEpoch
+  ) {
+    return;
+  }
+  if (
+    !force &&
+    window._lastTodayReportPreloadScope === scope.scopeKey &&
+    nowMs - (window._lastTodayReportPreloadAt || 0) < 15000
+  ) {
     return;
   }
 
-  window._isPreloadingTodayReport = true;
+  // Отменяем предыдущий зависший фоновый запрос, если стартуем новый (или при смене сотрудника)
+  abortTodayReportPreload_();
   const controller = new AbortController();
+  window._todayReportPreloadController = controller;
+  window._todayReportPreloadInFlightEpoch = reqEpoch;
   const timeoutId = setTimeout(() => controller.abort(), 12000);
+  const reqStartTs = Date.now();
 
   try {
     let repToken = window.getSessionToken();
@@ -5379,6 +6048,7 @@ window.preloadTodayReportSilently = async function (force = false) {
         repToken = reauth.token;
       }
     }
+    if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) return;
     if (!repToken) return;
 
     const todayISO = getLocalTodayISO_();
@@ -5387,9 +6057,9 @@ window.preloadTodayReportSilently = async function (force = false) {
     const repJoinQs = repJoinKey
       ? `&join_key=${encodeURIComponent(repJoinKey)}`
       : "";
-    let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverToday)}&endDate=${encodeURIComponent(serverToday)}&api_key=${encodeURIComponent(CLIENT_API_KEY)}&session_token=${encodeURIComponent(repToken)}${repJoinQs}&t=${Date.now()}`;
-    if (currentUser && currentUser.role !== "manager") {
-      url += `&seller_id=${encodeURIComponent(currentUser.uid)}`;
+    let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverToday)}&endDate=${encodeURIComponent(serverToday)}&api_key=${encodeURIComponent(scope.apiKey)}&session_token=${encodeURIComponent(repToken)}${repJoinQs}&t=${Date.now()}`;
+    if (!scope.isManager) {
+      url += `&seller_id=${encodeURIComponent(scope.uid)}`;
     }
 
     const response = await fetch(url, {
@@ -5398,22 +6068,34 @@ window.preloadTodayReportSilently = async function (force = false) {
     });
     clearTimeout(timeoutId);
     const text = await response.text();
+    if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) return;
     if (text.trim().startsWith("<")) return;
     const data = JSON.parse(text);
+    if (reqEpoch !== (window._userSessionEpoch || 0) || !currentUser) return;
     if (data && !data.error && Array.isArray(data.report)) {
-      saveTodayReportCache_(data.report, todayISO);
+      saveTodayReportCache_(data.report, todayISO, scope);
       window._lastTodayReportPreloadAt = Date.now();
+      window._lastTodayReportPreloadScope = scope.scopeKey;
+      applyServerTotalsFromReport_(data.report, todayISO, reqStartTs, scope);
     }
   } catch (err) {
     clearTimeout(timeoutId);
   } finally {
-    window._isPreloadingTodayReport = false;
+    if (window._todayReportPreloadController === controller) {
+      window._todayReportPreloadController = null;
+    }
+    if (window._todayReportPreloadInFlightEpoch === reqEpoch) {
+      window._todayReportPreloadInFlightEpoch = 0;
+    }
   }
 };
 
 function openReport() {
+  // Немедленно обнуляем DOM предыдущего отчёта до открытия модалки (0 мс мелькания чужих данных)
+  resetReportModalDom_(false);
   document.getElementById("report-modal").style.display = "flex";
-  const role = localStorage.getItem("user_role");
+  const scope = getActiveUserScope_();
+  const isManager = scope ? scope.isManager : localStorage.getItem("user_role") === "manager";
   const controls = document.getElementById("date-range-controls");
   const titleEl = document.getElementById("rep-header-title");
 
@@ -5424,7 +6106,7 @@ function openReport() {
   document.getElementById("rep-date-start").value = localISO;
   document.getElementById("rep-date-end").value = localISO;
 
-  if (role === "manager") {
+  if (isManager) {
     if (controls) controls.style.display = "flex";
     titleEl.innerText =
       currentLang === "kz" ? "КЕЗЕҢДІК ЕСЕП" : "ОТЧЕТ ЗА ПЕРИОД";
@@ -5465,11 +6147,22 @@ function filterReport() {
 
 // --- ГЛАВНЫЙ ДВИЖОК ДАШБОРДА (МАТРИЦА 2x2) ---
 async function renderReport() {
+  const reqEpoch = window._userSessionEpoch || 0;
+  const reqSeq = ++window._reportRenderSeq;
+  const scope = getActiveUserScope_();
+  const reqStartTs = Date.now();
+
   const start = document.getElementById("rep-date-start").value;
   const end = document.getElementById("rep-date-end").value;
   const repList = document.getElementById("rep-list");
   const totalsBox = document.getElementById("rep-totals");
-  const searchInput = document.getElementById("rep-search");
+
+  const isStaleRequest = () =>
+    reqEpoch !== (window._userSessionEpoch || 0) ||
+    reqSeq !== window._reportRenderSeq ||
+    typeof currentUser === "undefined" ||
+    !currentUser ||
+    !scope;
 
   const fmt = (d) => d.split("-").reverse().join(".");
   const serverStart = fmt(start);
@@ -5509,36 +6202,24 @@ async function renderReport() {
     repList.innerHTML = `<div style="margin:24px auto; max-width:340px; padding:18px 16px; border-radius:10px; border:1px dashed var(--border-light); background:var(--bg-panel); text-align:center; color:var(--text-muted); font-size:13px; line-height:1.45;"><div style="font-size:26px; margin-bottom:8px;">📡</div><div>${window.escapeHtml(stubText)}</div></div>`;
   };
 
+  // Всегда мгновенно сбрасываем карточки и итоги предыдущего экрана до старта загрузки
+  resetReportCardsToEmpty();
   repList.innerHTML = `<div style="text-align:center; color:var(--accent-yellow); margin-top:30px; font-weight: bold; font-size: 14px;">⏳ ${translations[currentLang].msg_loading}</div>`;
 
+  if (!scope) return;
+
   let reportDataToRender = [];
-  const repOwnerId =
-    (typeof currentUser !== "undefined" && currentUser && currentUser.uid
-      ? String(currentUser.uid).trim()
-      : "") || "all";
-  const legacyCacheKey = `report_${start}_${end}_${repOwnerId}`;
   let isOfflineReportView = false;
   let hasCachedTodaySnapshot = false;
   let offlineTimeLabel = "";
 
   const loadTodayCachedReport = () => {
-    const cached = readTodayReportCache_(todayISO);
+    const cached = readTodayReportCache_(todayISO, scope);
     if (cached.found) {
       reportDataToRender = cached.report;
       hasCachedTodaySnapshot = true;
       offlineTimeLabel = cached.timeLabel;
-      return;
     }
-    try {
-      const legacyRaw = localStorage.getItem(legacyCacheKey);
-      if (legacyRaw) {
-        const parsedLegacy = JSON.parse(legacyRaw);
-        if (Array.isArray(parsedLegacy)) {
-          reportDataToRender = parsedLegacy.slice();
-          hasCachedTodaySnapshot = true;
-        }
-      }
-    } catch (e) {}
   };
 
   if (!navigator.onLine) {
@@ -5554,9 +6235,10 @@ async function renderReport() {
       const repJoinQs = repJoinKey
         ? `&join_key=${encodeURIComponent(repJoinKey)}`
         : "";
-      let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverStart)}&endDate=${encodeURIComponent(serverEnd)}&api_key=${encodeURIComponent(CLIENT_API_KEY)}&session_token=${encodeURIComponent(token)}${repJoinQs}&t=${Date.now()}`;
-      if (currentUser && currentUser.role !== "manager")
-        url += `&seller_id=${encodeURIComponent(currentUser.uid)}`;
+      let url = `${APPS_SCRIPT_URL}?action=report&date=${encodeURIComponent(serverStart)}&endDate=${encodeURIComponent(serverEnd)}&api_key=${encodeURIComponent(scope.apiKey)}&session_token=${encodeURIComponent(token)}${repJoinQs}&t=${Date.now()}`;
+      if (!scope.isManager) {
+        url += `&seller_id=${encodeURIComponent(scope.uid)}`;
+      }
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 12000);
       try {
@@ -5578,6 +6260,7 @@ async function renderReport() {
       let repToken = window.getSessionToken();
       if (!repToken && typeof window.ensureSilentSessionReauth === "function") {
         const reauth = await window.ensureSilentSessionReauth(false);
+        if (isStaleRequest()) return;
         if (reauth && reauth.ok && reauth.token) {
           repToken = reauth.token;
         } else if (
@@ -5589,6 +6272,7 @@ async function renderReport() {
       }
 
       let data = await fetchReportOnce(repToken);
+      if (isStaleRequest()) return;
       if (data && data.error === "STAFF_KEY_REVOKED") {
         window.handleStaffKeyRevoked(data.message);
         return;
@@ -5596,8 +6280,10 @@ async function renderReport() {
       if (data && data.error === "AUTH_EXPIRED") {
         if (typeof window.ensureSilentSessionReauth === "function") {
           const reauth = await window.ensureSilentSessionReauth(true);
+          if (isStaleRequest()) return;
           if (reauth && reauth.ok && reauth.token) {
             data = await fetchReportOnce(reauth.token);
+            if (isStaleRequest()) return;
             if (data && data.error === "STAFF_KEY_REVOKED") {
               window.handleStaffKeyRevoked(data.message);
               return;
@@ -5615,16 +6301,24 @@ async function renderReport() {
         }
       }
       if (data && !data.error) {
-        reportDataToRender = data.report || [];
-        // Кэшируем ТОЛЬКО текущий отчёт за сегодня (не копим тяжёлые периоды в localStorage)
+        reportDataToRender = Array.isArray(data.report) ? data.report.slice() : [];
+        // Кэшируем ТОЛЬКО текущий отчёт за сегодня и сразу синхронизируем нижнюю панель оплат
         if (isTodayReport) {
-          saveTodayReportCache_(reportDataToRender, todayISO);
+          saveTodayReportCache_(reportDataToRender, todayISO, scope);
           window._lastTodayReportPreloadAt = Date.now();
+          window._lastTodayReportPreloadScope = scope.scopeKey;
+          applyServerTotalsFromReport_(
+            reportDataToRender,
+            todayISO,
+            reqStartTs,
+            scope,
+          );
         }
       } else {
         throw new Error((data && data.error) || "REPORT_ERROR");
       }
     } catch (error) {
+      if (isStaleRequest()) return;
       isOfflineReportView = true;
       if (!isTodayReport) {
         renderOfflinePeriodStub();
@@ -5634,17 +6328,20 @@ async function renderReport() {
     }
   }
 
-  const normalizeDateToISO_ = (rawDate) => {
-    const str = String(rawDate || "").trim().replace(/,$/, "");
-    if (!str) return "";
-    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
-    const dmyMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
-    if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
-    return "";
-  };
-  const reportStartISO = normalizeDateToISO_(serverStart) || normalizeDateToISO_(start);
-  const reportEndISO = normalizeDateToISO_(serverEnd) || normalizeDateToISO_(end);
+  if (isStaleRequest()) return;
+
+  const reportStartISO =
+    normalizeDateToISO_(serverStart) || normalizeDateToISO_(start);
+  const reportEndISO =
+    normalizeDateToISO_(serverEnd) || normalizeDateToISO_(end);
+
+  const serverTxIdSet = new Set();
+  reportDataToRender.forEach((tx) => {
+    if (tx && tx.tx_id) {
+      serverTxIdSet.add(String(tx.tx_id).trim());
+    }
+  });
+  const seenQueueKeys = new Set();
 
   let fullQueue = [];
   try {
@@ -5653,16 +6350,27 @@ async function renderReport() {
   } catch (e) {
     fullQueue = [];
   }
-  let queue = fullQueue.filter((item) => item.tx_type === "sale" || item.cart);
+  let queue = fullQueue.filter(
+    (item) =>
+      item &&
+      (item.tx_type === "sale" ||
+        item.tx_type === "return" ||
+        item.tx_type === "refund" ||
+        Array.isArray(item.cart)),
+  );
   if (queue.length > 0) {
     queue.forEach((qTx) => {
       if (!qTx || !Array.isArray(qTx.cart) || !qTx.created_at) return;
-      if (
-        currentUser &&
-        currentUser.role !== "manager" &&
-        qTx.seller_id !== currentUser.uid
-      )
-        return;
+      if (!scope.isManager) {
+        const qSeller = String(qTx.seller_id || "").trim();
+        if (!qSeller || qSeller !== scope.uid) return;
+      }
+      const qTxId = qTx.tx_id ? String(qTx.tx_id).trim() : "";
+      const qKey = getOfflineQueueItemKey_(qTx);
+      if (qTxId && serverTxIdSet.has(qTxId)) return;
+      if (qKey && seenQueueKeys.has(qKey)) return;
+      if (qKey) seenQueueKeys.add(qKey);
+
       const parts = String(qTx.created_at).trim().split(/\s+/);
       const qDateRaw = (parts[0] || "").replace(/,$/, "");
       const qDateISO = normalizeDateToISO_(qDateRaw);
@@ -5677,6 +6385,7 @@ async function renderReport() {
         const qDateDisplay = qDateISO.split("-").reverse().join(".");
         let qTotal = qTx.cart.reduce((sum, c) => sum + c.qty * c.price, 0);
         reportDataToRender.push({
+          tx_id: qTxId,
           type: qTx.tx_type,
           total: qTotal,
           cart: qTx.cart.map((c) => ({
@@ -5685,6 +6394,8 @@ async function renderReport() {
             price: c.price,
           })),
           methodCode: qTx.payment_method,
+          payments: qTx.payments,
+          split_payments: qTx.split_payments,
           time: qTime + " ⏳",
           date: qDateDisplay,
           seller: qTx.seller_id,
@@ -5747,8 +6458,10 @@ async function renderReport() {
 
   reportDataToRender.forEach((tx) => {
     let isRet = tx.type === "return" || tx.type === "refund";
-    let m = tx.methodCode || "cash";
-    let mGroup = m.includes("market") ? "market" : m; // Умная группировка всех маркетов
+    let m = String(tx.methodCode || "cash").trim();
+    let mGroup = m.toLowerCase().includes("market")
+      ? "market"
+      : normalizeBottomPaymentMethod_(m) || m; // Умная группировка всех маркетов и алиасов
 
     let txSum = 0,
       txQty = 0;
@@ -5771,18 +6484,60 @@ async function renderReport() {
     }
 
     let sign = isRet ? -1 : 1;
-    if (cardSums[mGroup] !== undefined) cardSums[mGroup] += txNet * sign;
-    else cardSums[mGroup] = txNet * sign;
+    const splits = Array.isArray(tx.payments)
+      ? tx.payments
+      : Array.isArray(tx.split_payments)
+        ? tx.split_payments
+        : null;
+    if (splits && splits.length > 0) {
+      let splitTotal = 0;
+      splits.forEach((sp) => {
+        if (!sp || typeof sp !== "object") return;
+        const spMethod = String(
+          sp.payment_method || sp.methodCode || sp.method || sp.code || "cash",
+        ).trim();
+        const spGroup = spMethod.toLowerCase().includes("market")
+          ? "market"
+          : normalizeBottomPaymentMethod_(spMethod) || spMethod;
+        const spAmt = Math.abs(
+          Number(sp.amount !== undefined ? sp.amount : sp.sum) || 0,
+        );
+        if (!Number.isFinite(spAmt) || spAmt <= 0) return;
+        splitTotal += spAmt;
+        if (cardSums[spGroup] !== undefined) cardSums[spGroup] += spAmt * sign;
+        else cardSums[spGroup] = spAmt * sign;
+        if (reportState.method === spGroup) {
+          if (isRet) {
+            footRetSum += spAmt;
+          } else {
+            footSalesSum += spAmt;
+          }
+        }
+      });
+      totalAllNet += (splitTotal > 0 ? splitTotal : txNet) * sign;
+      if (reportState.method === "all") {
+        if (isRet) {
+          footRetQty += txQty;
+          footRetSum += splitTotal > 0 ? splitTotal : txNet;
+        } else {
+          footSalesQty += txQty;
+          footSalesSum += splitTotal > 0 ? splitTotal : txNet;
+        }
+      }
+    } else {
+      if (cardSums[mGroup] !== undefined) cardSums[mGroup] += txNet * sign;
+      else cardSums[mGroup] = txNet * sign;
 
-    totalAllNet += txNet * sign;
+      totalAllNet += txNet * sign;
 
-    if (reportState.method === "all" || reportState.method === mGroup) {
-      if (isRet) {
-        footRetQty += txQty;
-        footRetSum += txNet;
-      } else {
-        footSalesQty += txQty;
-        footSalesSum += txNet;
+      if (reportState.method === "all" || reportState.method === mGroup) {
+        if (isRet) {
+          footRetQty += txQty;
+          footRetSum += txNet;
+        } else {
+          footSalesQty += txQty;
+          footSalesSum += txNet;
+        }
       }
     }
   });
@@ -6930,7 +7685,11 @@ function clearStaleCachesOnTenantSwitch() {
   });
   try {
     Object.keys(localStorage).forEach((k) => {
-      if (k.startsWith("report_") || k.startsWith("totals_cache_")) {
+      if (
+        k.startsWith("report_") ||
+        k.startsWith("totals_cache_") ||
+        k.startsWith("shift_totals_")
+      ) {
         localStorage.removeItem(k);
       }
     });
@@ -6938,10 +7697,24 @@ function clearStaleCachesOnTenantSwitch() {
   failedAttempts = 0;
   blockUntil = 0;
   window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
+  window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
+  window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
+  if (typeof abortTodayReportPreload_ === "function") {
+    abortTodayReportPreload_();
+  }
+  window._activeShiftTotalsRam = null;
+  window._lastTodayReportPreloadAt = 0;
+  window._lastTodayReportPreloadScope = "";
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
   if (typeof window.resetDriveBaseCache === "function") {
     window.resetDriveBaseCache();
+  }
+  if (typeof resetReportModalDom_ === "function") {
+    resetReportModalDom_(true);
+  }
+  if (typeof renderBottomTotalsDom_ === "function") {
+    renderBottomTotalsDom_(createEmptyTotalsObj_());
   }
 }
 
