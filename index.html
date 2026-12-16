@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.43"></script>
+    <script src="config.js?v=6.0.44"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.43" />
+    <link rel="stylesheet" href="style.css?v=6.0.44" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -3880,44 +3880,23 @@
           overflow-y: auto;
         "
       >
-        <!-- Крестик закрытия -->
-        <button
-          onclick="closeDeepRestoreModal()"
-          style="
-            position: absolute;
-            top: 12px;
-            right: 12px;
-            width: 32px;
-            height: 32px;
-            background: rgba(234, 67, 53, 0.1);
-            border: 1px solid #ea4335;
-            border-radius: 6px;
-            font-size: 22px;
-            color: #ea4335;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 10;
-          "
-        >
-          &times;
-        </button>
-
-        <div
-          class="r-title"
-          style="
-            font-size: 15px;
-            margin-bottom: 25px;
-            text-align: center;
-            font-weight: bold;
-            color: var(--text-main);
-            text-transform: uppercase;
-            letter-spacing: 1px;
-          "
-          data-i18n="deep_restore_title"
-        >
-          ВЫБОР БЭКАПА
+        <!-- Шапка модалки (флекс-ряд: заголовок не перекрывает крестик) -->
+        <div class="deep-restore-header">
+          <div class="deep-restore-header-spacer" aria-hidden="true"></div>
+          <div
+            class="r-title deep-restore-title"
+            data-i18n="deep_restore_title"
+          >
+            ВЫБОР БЭКАПА
+          </div>
+          <button
+            type="button"
+            class="deep-restore-close-btn"
+            onclick="closeDeepRestoreModal()"
+            aria-label="Close"
+          >
+            &times;
+          </button>
         </div>
 
         <!-- Состояние 1: Загрузка (Спиннер) -->
@@ -4462,7 +4441,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.43";
+        const buildVersion = "6.0.44";
         const version = buildVersion;
 
         const localScripts = [

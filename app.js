@@ -3050,8 +3050,16 @@ function renderCategories() {
 
   categories.forEach((c) => {
     const safeCat = window.escapeHtml(c);
+    const isUncategorized = c === "Без категории";
+    const displayLabel = isUncategorized
+      ? (translations[currentLang] &&
+          translations[currentLang].cat_uncategorized) ||
+        "Без категории"
+      : c;
+    const safeLabel = window.escapeHtml(displayLabel);
+    const i18nAttr = isUncategorized ? ' data-i18n="cat_uncategorized"' : "";
     html += `<div class="cat-btn ${activeCat === c ? "active" : ""}" 
-                data-cat="${safeCat}"
+                data-cat="${safeCat}"${i18nAttr}
                 onmousedown="startCatHold(this.dataset.cat, event)" 
                 onmouseup="cancelCatHold()" 
                 onmouseleave="cancelCatHold()" 
@@ -3059,7 +3067,7 @@ function renderCategories() {
                 ontouchend="cancelCatHold()" 
                 ontouchmove="cancelCatHold()"
                 ontouchcancel="cancelCatHold()" 
-                onclick="handleCatClick(this.dataset.cat)">${safeCat}</div>`;
+                onclick="handleCatClick(this.dataset.cat)">${safeLabel}</div>`;
   });
 
   bar.innerHTML = html;
@@ -8766,18 +8774,13 @@ function openItemMenu(id) {
   document.getElementById("btn-add-cart").style.display = "block";
   document.getElementById("btn-save-db").style.display = "none";
 
-  const canDeletePhoto =
-    typeof isCurrentUserManager === "function" ? isCurrentUserManager() : false;
-
   // 1. Сначала проверяем оперативный RAM-кэш (мгновенный показ без get_photo)
   const cachedSrc = photoRamCache.get(itemKey);
   if (cachedSrc && window.isSafeImageDataUrl(cachedSrc)) {
     renderPhotoPreviewImg(preview, cachedSrc.trim());
     document.getElementById("btn-take-photo").style.display = "none";
     document.getElementById("btn-retake-photo").style.display = "block";
-    document.getElementById("btn-delete-photo").style.display = canDeletePhoto
-      ? "block"
-      : "none";
+    document.getElementById("btn-delete-photo").style.display = "block";
   } else if (item.img && item.img.length > 5) {
     const match = item.img.match(/[-\w]{25,}/);
     if (match) {
@@ -8791,9 +8794,7 @@ function openItemMenu(id) {
       // Настраиваем кнопки
       document.getElementById("btn-take-photo").style.display = "none";
       document.getElementById("btn-retake-photo").style.display = "block";
-      document.getElementById("btn-delete-photo").style.display = canDeletePhoto
-        ? "block"
-        : "none";
+      document.getElementById("btn-delete-photo").style.display = "block";
 
       // Запрашиваем фото напрямую через наш сервер (в обход блокировок браузера)
       const getPhotoPayload = {
@@ -9559,8 +9560,13 @@ function handleCatClick(catName) {
 
 function openCategoryMarkup(catName) {
   targetMarkupCategory = catName;
+  const dict = translations[currentLang] || translations.ru || {};
   document.getElementById("markup-category-name").innerText =
-    catName === "all" ? translations[currentLang].cat_all : catName;
+    catName === "all"
+      ? dict.cat_all || "Все"
+      : catName === "Без категории"
+        ? dict.cat_uncategorized || "Без категории"
+        : catName;
   document.getElementById("catMarkupValue").value = "";
   document.getElementById("category-markup-modal").style.display = "flex";
 }
@@ -13172,6 +13178,10 @@ async function openDeepRestoreModal() {
 
   // 4-5. Цикл с защитой от таймаута и холодного старта + обработка результата внутри try/catch
   try {
+    if (!navigator.onLine) {
+      throw new Error("OFFLINE");
+    }
+
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -13210,12 +13220,16 @@ async function openDeepRestoreModal() {
       } catch (err) {
         clearTimeout(timeoutId);
 
+        if (!navigator.onLine) {
+          throw err;
+        }
+
         // Если сработал наш таймер на 5 секунд
-        if (err.name === "AbortError") {
+        if (err && err.name === "AbortError") {
           if (attempt < maxRetries) {
             continue; // Пробуем снова
           }
-          throw new Error("Сервер не ответил вовремя. Попробуйте еще раз.");
+          throw err;
         }
 
         // Если это последняя попытка или фатальная сетевая ошибка
@@ -13228,14 +13242,31 @@ async function openDeepRestoreModal() {
     if (res && res.success) {
       renderBackupsList(res.data);
     } else {
+      const dictErr = translations[currentLang] || translations.ru || {};
       throw new Error(
-        (res && (res.message || res.error)) || "Неизвестная ошибка сервера",
+        (res && (res.message || res.error)) ||
+          dictErr.deep_restore_err_unknown ||
+          "Неизвестная ошибка сервера",
       );
     }
   } catch (error) {
     document.getElementById("deep-restore-loader").style.display = "none";
     listContainer.style.display = "flex";
-    listContainer.innerHTML = `<div style="color: #EA4335; text-align: center; padding: 15px;">❌ Ошибка доступа к архиву: <br>${window.escapeHtml(error && error.message ? error.message : String(error))}</div>`;
+    const dict = translations[currentLang] || translations.ru || {};
+    const errPrefix =
+      dict.deep_restore_err_access || "Ошибка доступа к архиву:";
+    const rawMsg =
+      error && error.message ? String(error.message) : String(error || "");
+    const isNetworkErr =
+      !navigator.onLine ||
+      (error && error.name === "AbortError") ||
+      /failed to fetch|load failed|networkerror|network request failed|aborterror|the internet connection appears to be offline|^offline$/i.test(
+        rawMsg,
+      );
+    const displayMsg = isNetworkErr
+      ? dict.deep_restore_err_no_internet || "Нет подключения к интернету"
+      : rawMsg || dict.deep_restore_err_unknown || "Неизвестная ошибка сервера";
+    listContainer.innerHTML = `<div style="color: #EA4335; text-align: center; padding: 15px;">❌ ${window.escapeHtml(errPrefix)} <br>${window.escapeHtml(displayMsg)}</div>`;
   }
 }
 

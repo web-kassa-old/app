@@ -84,6 +84,7 @@ const translations = {
     inc_err_sheet_missing: "[Лист {0}] стр. {1}: нет ",
     inc_err_sheet_no_table: "[Лист {0}]: нет таблицы с цифрами",
     cat_all: "Все",
+    cat_uncategorized: "Без категории",
     server_dup: "Накладная с номером {0} уже была проведена ранее.",
     server_no_db: "База не привязана. Нажмите POS Setup -> Привязать базу.",
     theme_toggle: "Смена Темы (ДЕНЬ/НОЧЬ)",
@@ -264,6 +265,9 @@ const translations = {
     drive_deep_restore_btn: "ВОССТАНОВИТЬ ИЗ БЭКАПА",
     deep_restore_title: "Выбор резервной копии",
     deep_restore_loading: "Поиск файлов в архиве...",
+    deep_restore_err_access: "Ошибка доступа к архиву:",
+    deep_restore_err_no_internet: "Нет подключения к интернету",
+    deep_restore_err_unknown: "Неизвестная ошибка сервера",
     swal_clear_title: "ОЧИСТКА БАЗЫ",
     swal_clear_text:
       "Выберите тип очистки. Текущие данные будут временно сохранены в архив.",
@@ -1014,6 +1018,7 @@ const translations = {
     inc_err_sheet_missing: "[{0} парағы] {1}-жол: табылмады ",
     inc_err_sheet_no_table: "[{0} парағы]: цифрлары бар кесте жоқ",
     cat_all: "Барлығы",
+    cat_uncategorized: "Санатсыз",
     server_dup: "{0} нөмірлі жүкқұжат бұрын қабылданған.",
     server_no_db:
       "Дерекқор байланыспаған. POS Setup -> Дерекқорды байланыстыру түймесін басыңыз.",
@@ -1194,6 +1199,9 @@ const translations = {
     drive_deep_restore_btn: "БЭКАПТАН ҚАЛПЫНА КЕЛТІРУ",
     deep_restore_title: "Резервтік көшірмені таңдау",
     deep_restore_loading: "Мұрағаттан файлдарды іздеу...",
+    deep_restore_err_access: "Мұрағатқа қол жеткізу қатесі:",
+    deep_restore_err_no_internet: "Интернет байланысы жоқ",
+    deep_restore_err_unknown: "Белгісіз сервер қатесі",
     swal_clear_title: "ДЕРЕКҚОРДЫ ТАЗАЛАУ",
     swal_clear_text:
       "Тазалау түрін таңдаңыз. Ағымдағы деректер уақытша мұрағатта сақталады.",
