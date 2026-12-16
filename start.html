@@ -112,13 +112,13 @@
         var isAndroid = /Android/i.test(ua);
 
         // 4. Логика кнопок с передачей языка дальше в приложение
-        var appUrlWithLang = "https://web-kassa-old.github.io/app/?lang=" + currentLang;
+        var appUrlWithLang = "https://tc-hub.cc/?lang=" + currentLang;
 
         if (isAndroid) {
             title.innerText = t[currentLang].androidTitle;
             statusText.innerText = t[currentLang].androidStatus;
             btn.style.display = "inline-block";
-            btn.href = "intent://web-kassa-old.github.io/app/?lang=" + currentLang + "#Intent;scheme=https;package=com.android.chrome;end";
+            btn.href = "intent://tc-hub.cc/?lang=" + currentLang + "#Intent;scheme=https;package=com.android.chrome;end";
             
         } else if (isIOS) {
             title.innerText = t[currentLang].iosTitle;

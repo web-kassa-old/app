@@ -1614,9 +1614,6 @@ window.loadSuppliers = async function () {
   }
 };
 
-// Запускаем при инициализации
-// window.loadSuppliers();
-
 let db = [],
   cart = [],
   mode = "sale",
@@ -4794,8 +4791,6 @@ async function confirmTx() {
     btn.disabled = false;
   }
 }
-
-let isSyncing = false;
 
 function showOfflineHelpNotice(langOverride) {
   let lang = langOverride;
@@ -8778,7 +8773,7 @@ async function submitSetup(email) {
         : {};
 
     // === НОВЫЙ БЛОК: ПРОВЕРКА ЛИЦЕНЗИИ ПЕРЕД УСТАНОВКОЙ ===
-    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${lang === "kk" ? "Лицензияны тексеру..." : "Проверка лицензии..."}</span>`;
+    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${lang === "kz" ? "Лицензияны тексеру..." : "Проверка лицензии..."}</span>`;
 
     const checkRes = await fetch(GATEWAY_URL, {
       method: "POST",
@@ -8807,7 +8802,7 @@ async function submitSetup(email) {
         btn.style.opacity = "1";
         btn.innerHTML =
           dict.setup_btn_retry ||
-          (lang === "kz" || lang === "kk" ? "Қайталау" : "Повторить попытку");
+          (lang === "kz" ? "Қайталау" : "Повторить попытку");
 
         return; // 🛑 ЖЕСТКО БЛОКИРУЕМ ДАЛЬНЕЙШЕЕ СОЗДАНИЕ ПАПОК
       } else {
@@ -8979,7 +8974,7 @@ async function submitSetup(email) {
       actionBtn.style.pointerEvents = "auto";
       actionBtn.innerHTML =
         dict.setup_btn_retry ||
-        (lang === "kz" || lang === "kk" ? "Қайталау" : "Повторить попытку");
+        (lang === "kz" ? "Қайталау" : "Повторить попытку");
     }
 
     // 2. УБРАЛИ 'TypeError', теперь ловим ТОЛЬКО реальные проблемы с сетью
@@ -9294,16 +9289,11 @@ window.openFullscreenSupplier = function () {
 // 2. ФИЛЬТРАЦИЯ И ОТРИСОВКА СПИСКА
 // ==========================================
 window.filterFullscreenSuppliers = function () {
-  console.log("🔍 [TEST] Функция фильтрации запустилась!");
-
   const listContainers = document.querySelectorAll("#fullscreen-supplier-list");
-  console.log("📦 [TEST] Контейнеров найдено:", listContainers.length);
-
   const searchInputs = document.querySelectorAll("#fullscreen-supplier-search");
   const addNewBtns = document.querySelectorAll("#fullscreen-add-new-btn");
 
   if (listContainers.length === 0) {
-    console.log("❌ [TEST] ОШИБКА: Контейнер для списка не найден в HTML!");
     return;
   }
 
@@ -9318,7 +9308,6 @@ window.filterFullscreenSuppliers = function () {
 
   const lowerFilter = filterText.toLowerCase();
   const suppliers = (window.suppliers || []).map(String);
-  console.log("👥 [TEST] Поставщиков в памяти:", suppliers.length);
 
   const filtered = suppliers.filter((s) =>
     s.toLowerCase().includes(lowerFilter),
@@ -9525,7 +9514,7 @@ window.renderNtCategories = function () {
   // 1. КНОПКА "НОВАЯ КАТЕГОРИЯ"
   const newCatText =
     typeof t === "function"
-      ? t("qe_new_category_btn") || "+ Новая категория"
+      ? t("qe_new_category") || "+ Новая категория"
       : "+ Новая категория";
   html += `
         <div onclick="window.selectNtNewCategory(event)" 
