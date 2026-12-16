@@ -5788,6 +5788,22 @@ function recordRecentlySyncedTransactions_(acceptedTasks) {
     const contributions = extractTxPaymentContributions_(task);
     if (contributions.length === 0) return;
 
+    const parts = String(task.created_at).trim().split(/\s+/);
+    const qTime = (
+      parts[1] || formatReportHHMM_(new Date(nowTs))
+    ).substring(0, 5);
+    const cleanCart = Array.isArray(task.cart)
+      ? task.cart.map((c) => ({
+          name: (c && (c.item_name || c.name)) || "",
+          qty: Number(c && c.qty) || 0,
+          price: Number(c && c.price) || 0,
+        }))
+      : [];
+    const qTotal = cleanCart.reduce(
+      (sum, c) => sum + Math.abs(c.qty) * Math.abs(c.price),
+      0,
+    );
+
     const txId = task.tx_id ? String(task.tx_id).trim() : "";
     const queueId = task.queue_id ? String(task.queue_id).trim() : "";
     const txSeller = String(task.seller_id || "").trim();
@@ -5796,6 +5812,17 @@ function recordRecentlySyncedTransactions_(acceptedTasks) {
       queue_id: queueId,
       seller_id: txSeller,
       date: todayISO,
+      time: qTime,
+      type: String(task.tx_type || task.type || "sale").trim().toLowerCase(),
+      methodCode: String(
+        task.payment_method || task.methodCode || "cash",
+      ).trim(),
+      payments: Array.isArray(task.payments) ? task.payments : undefined,
+      split_payments: Array.isArray(task.split_payments)
+        ? task.split_payments
+        : undefined,
+      total: qTotal,
+      cart: cleanCart,
       syncedAt: nowTs,
       contributions: contributions,
     };
@@ -5955,6 +5982,7 @@ function abortTodayReportPreload_() {
     window._todayReportPreloadController = null;
   }
   window._todayReportPreloadInFlightEpoch = 0;
+  window._isReportFetchInFlight = false;
 }
 
 function saveTodayReportCache_(reportArray, dateISO, scopeOverride) {
@@ -6016,6 +6044,9 @@ window.preloadTodayReportSilently = async function (force = false) {
   const scope = getActiveUserScope_();
   if (!scope) return;
 
+  // Если пользователь прямо сейчас загружает отчёт в модалке — не дублируем параллельный GET к GAS
+  if (window._isReportFetchInFlight) return;
+
   const reqEpoch = window._userSessionEpoch || 0;
   const nowMs = Date.now();
   if (
@@ -6037,7 +6068,7 @@ window.preloadTodayReportSilently = async function (force = false) {
   const controller = new AbortController();
   window._todayReportPreloadController = controller;
   window._todayReportPreloadInFlightEpoch = reqEpoch;
-  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
   const reqStartTs = Date.now();
 
   try {
@@ -6210,6 +6241,7 @@ async function renderReport() {
 
   let reportDataToRender = [];
   let isOfflineReportView = false;
+  let serverReportErrorMsg = "";
   let hasCachedTodaySnapshot = false;
   let offlineTimeLabel = "";
 
@@ -6218,7 +6250,9 @@ async function renderReport() {
     if (cached.found) {
       reportDataToRender = cached.report;
       hasCachedTodaySnapshot = true;
-      offlineTimeLabel = cached.timeLabel;
+      offlineTimeLabel = cached.savedAt
+        ? formatHHMM(new Date(cached.savedAt))
+        : cached.timeLabel || "";
     }
   };
 
@@ -6230,6 +6264,11 @@ async function renderReport() {
     }
     loadTodayCachedReport();
   } else {
+    // Прерываем конкурирующий фоновый preload, чтобы не создавать лишнюю нагрузку на GAS
+    if (isTodayReport && typeof abortTodayReportPreload_ === "function") {
+      abortTodayReportPreload_();
+    }
+
     const fetchReportOnce = async (token) => {
       const repJoinKey = window.getStaffJoinKey();
       const repJoinQs = repJoinKey
@@ -6240,13 +6279,16 @@ async function renderReport() {
         url += `&seller_id=${encodeURIComponent(scope.uid)}`;
       }
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
       try {
         const response = await fetch(url, {
           redirect: "follow",
           signal: controller.signal,
         });
         clearTimeout(timeoutId);
+        if (!response.ok) {
+          throw new Error(`HTTP_${response.status}`);
+        }
         const text = await response.text();
         if (text.trim().startsWith("<")) throw new Error("SERVER_HTML");
         return JSON.parse(text);
@@ -6256,6 +6298,29 @@ async function renderReport() {
       }
     };
 
+    const fetchReportWithRetry = async (token) => {
+      let lastErr = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await fetchReportOnce(token);
+        } catch (err) {
+          lastErr = err;
+          if (isStaleRequest() || !navigator.onLine) throw err;
+          if (attempt === 0) {
+            console.warn(
+              "[Report] Попытка 1/2 не удалась, повторяем запрос отчёта:",
+              err && err.message ? err.message : err,
+            );
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            if (isStaleRequest()) throw err;
+          }
+        }
+      }
+      throw lastErr;
+    };
+
+    let fetchedServerReport = null;
+    window._isReportFetchInFlight = true;
     try {
       let repToken = window.getSessionToken();
       if (!repToken && typeof window.ensureSilentSessionReauth === "function") {
@@ -6271,7 +6336,7 @@ async function renderReport() {
         }
       }
 
-      let data = await fetchReportOnce(repToken);
+      let data = await fetchReportWithRetry(repToken);
       if (isStaleRequest()) return;
       if (data && data.error === "STAFF_KEY_REVOKED") {
         window.handleStaffKeyRevoked(data.message);
@@ -6282,7 +6347,7 @@ async function renderReport() {
           const reauth = await window.ensureSilentSessionReauth(true);
           if (isStaleRequest()) return;
           if (reauth && reauth.ok && reauth.token) {
-            data = await fetchReportOnce(reauth.token);
+            data = await fetchReportWithRetry(reauth.token);
             if (isStaleRequest()) return;
             if (data && data.error === "STAFF_KEY_REVOKED") {
               window.handleStaffKeyRevoked(data.message);
@@ -6301,9 +6366,46 @@ async function renderReport() {
         }
       }
       if (data && !data.error) {
-        reportDataToRender = Array.isArray(data.report) ? data.report.slice() : [];
-        // Кэшируем ТОЛЬКО текущий отчёт за сегодня и сразу синхронизируем нижнюю панель оплат
+        fetchedServerReport = Array.isArray(data.report)
+          ? data.report.slice()
+          : [];
+      } else {
+        const errCode = String((data && data.error) || "REPORT_ERROR");
+        const errDetail = String((data && data.message) || errCode).trim();
+        console.error("[Report] Сервер вернул ошибку отчёта:", errCode, errDetail);
+        serverReportErrorMsg = errDetail;
         if (isTodayReport) {
+          loadTodayCachedReport();
+        } else {
+          resetReportCardsToEmpty();
+          repList.innerHTML = `<div style="margin:24px auto; max-width:340px; padding:18px 16px; border-radius:10px; border:1px dashed var(--accent-red); background:var(--bg-panel); text-align:center; color:var(--accent-red); font-size:13px; line-height:1.45;"><div style="font-size:24px; margin-bottom:8px;">⚠️</div><div>${window.escapeHtml(errDetail)}</div></div>`;
+          return;
+        }
+      }
+    } catch (error) {
+      if (isStaleRequest()) return;
+      console.error(
+        "[Report] Сетевая ошибка или таймаут при загрузке отчёта:",
+        error,
+      );
+      isOfflineReportView = true;
+      if (!isTodayReport) {
+        renderOfflinePeriodStub();
+        return;
+      }
+      loadTodayCachedReport();
+    } finally {
+      if (reqSeq === window._reportRenderSeq) {
+        window._isReportFetchInFlight = false;
+      }
+    }
+
+    // Постобработка ответа сервера вынесена из сетевого try/catch,
+    // чтобы локальное JS-исключение никогда не маскировалось под «Офлайн-данные»
+    if (fetchedServerReport !== null) {
+      reportDataToRender = fetchedServerReport;
+      if (isTodayReport) {
+        try {
           saveTodayReportCache_(reportDataToRender, todayISO, scope);
           window._lastTodayReportPreloadAt = Date.now();
           window._lastTodayReportPreloadScope = scope.scopeKey;
@@ -6313,18 +6415,13 @@ async function renderReport() {
             reqStartTs,
             scope,
           );
+        } catch (postErr) {
+          console.error(
+            "[Report] Ошибка локального кэширования/синхронизации итогов:",
+            postErr,
+          );
         }
-      } else {
-        throw new Error((data && data.error) || "REPORT_ERROR");
       }
-    } catch (error) {
-      if (isStaleRequest()) return;
-      isOfflineReportView = true;
-      if (!isTodayReport) {
-        renderOfflinePeriodStub();
-        return;
-      }
-      loadTodayCachedReport();
     }
   }
 
@@ -6343,6 +6440,76 @@ async function renderReport() {
   });
   const seenQueueKeys = new Set();
 
+  // 1. Подмешиваем недавно синхронизированные через batch_sync чеки из recentlySynced,
+  // чтобы они не пропадали при падении/задержке запроса отчёта или в офлайн-кэше
+  try {
+    const shiftRec = readShiftTotalsRecord_(scope, todayISO);
+    const recentList = Array.isArray(shiftRec.recentlySynced)
+      ? shiftRec.recentlySynced
+      : [];
+    recentList.forEach((rTx) => {
+      if (!rTx || typeof rTx !== "object") return;
+      if (!scope.isManager) {
+        const rSeller = String(rTx.seller_id || "").trim();
+        if (!rSeller || rSeller !== scope.uid) return;
+      }
+      const rDateISO = normalizeDateToISO_(rTx.date);
+      if (
+        !rDateISO ||
+        !reportStartISO ||
+        !reportEndISO ||
+        rDateISO < reportStartISO ||
+        rDateISO > reportEndISO
+      ) {
+        return;
+      }
+      const rTxId = rTx.tx_id ? String(rTx.tx_id).trim() : "";
+      const rQueueId = rTx.queue_id ? String(rTx.queue_id).trim() : "";
+      const rKey = rQueueId || rTxId;
+      if (rTxId && serverTxIdSet.has(rTxId)) return;
+      if (rKey && seenQueueKeys.has(rKey)) return;
+      if (rKey) seenQueueKeys.add(rKey);
+      if (rTxId) serverTxIdSet.add(rTxId);
+
+      const rDateDisplay = rDateISO.split("-").reverse().join(".");
+      const rCart =
+        Array.isArray(rTx.cart) && rTx.cart.length > 0
+          ? rTx.cart.map((c) => ({
+              name: (c && (c.name || c.item_name)) || "Товар",
+              qty: Number(c && c.qty) || 0,
+              price: Number(c && c.price) || 0,
+            }))
+          : (rTx.contributions || []).map((c) => ({
+              name: "Чек " + (rTxId || ""),
+              qty: 1,
+              price: Math.abs(Number(c && c.delta) || 0),
+            }));
+      const rTotal =
+        rTx.total !== undefined && rTx.total !== null
+          ? Math.abs(Number(rTx.total) || 0)
+          : rCart.reduce((sum, c) => sum + Math.abs(c.qty) * Math.abs(c.price), 0);
+
+      reportDataToRender.push({
+        tx_id: rTxId,
+        type: rTx.type || "sale",
+        total: rTotal,
+        cart: rCart,
+        methodCode: rTx.methodCode || "cash",
+        payments: rTx.payments,
+        split_payments: rTx.split_payments,
+        time:
+          (rTx.time ||
+            (rTx.syncedAt ? formatHHMM(new Date(rTx.syncedAt)) : "00:00")) +
+          " ✓",
+        date: rDateDisplay,
+        seller: rTx.seller_id || scope.uid,
+      });
+    });
+  } catch (recentErr) {
+    console.error("[Report] Ошибка подмешивания recentlySynced:", recentErr);
+  }
+
+  // 2. Подмешиваем несинхронизированные чеки из localStorage.offlineQueue
   let fullQueue = [];
   try {
     fullQueue = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
@@ -6561,18 +6728,30 @@ async function renderReport() {
     marketCardSum.innerText = (cardSums.market || 0).toLocaleString() + " ₸";
 
   const offlineBannerHtml = (() => {
+    if (serverReportErrorMsg) {
+      const errPrefix =
+        currentLang === "kz" ? "Сервер қатесі" : "Ошибка сервера";
+      return `<div style="display:flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px; margin-bottom:8px; border-radius:6px; background:var(--bg-panel); border:1px solid var(--accent-red); color:var(--accent-red); font-size:12px; font-weight:bold;"><span>⚠️</span><span>${window.escapeHtml(errPrefix + ": " + serverReportErrorMsg)}</span></div>`;
+    }
     if (!isOfflineReportView) return "";
     const dict =
       (typeof translations !== "undefined" &&
         (translations[currentLang] || translations.ru)) ||
       {};
-    const timeStr = offlineTimeLabel || formatHHMM(new Date());
-    const tpl =
-      dict.report_offline_badge ||
-      (currentLang === "kz"
-        ? "Офлайн деректер ({time} жағдайы бойынша)"
-        : "Офлайн-данные (на {time})");
-    const label = String(tpl).replace("{time}", timeStr);
+    let label = "";
+    if (offlineTimeLabel) {
+      const tpl =
+        dict.report_offline_badge ||
+        (currentLang === "kz"
+          ? "Офлайн деректер ({time} жағдайы бойынша)"
+          : "Офлайн-данные (на {time})");
+      label = String(tpl).replace("{time}", offlineTimeLabel);
+    } else {
+      label =
+        currentLang === "kz"
+          ? "Офлайн деректер (жергілікті кезек)"
+          : "Офлайн-данные (локальная очередь)";
+    }
     return `<div style="display:flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px; margin-bottom:8px; border-radius:6px; background:var(--bg-panel); border:1px solid var(--border-light); color:var(--accent-yellow); font-size:12px; font-weight:bold;"><span>📡</span><span>${window.escapeHtml(label)}</span></div>`;
   })();
 
