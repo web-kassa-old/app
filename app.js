@@ -10325,7 +10325,7 @@ async function submitSetup(email) {
           : "";
       const installerLang = currentLang === "kz" ? "kz" : "ru";
       const installerHref = installerBaseUrl
-        ? `${installerBaseUrl}${installerBaseUrl.includes("?") ? "&" : "?"}tradeId=${encodeURIComponent(newTrade.id)}&configId=${encodeURIComponent(newConfig.id)}&store=${encodeURIComponent(storeName)}&lang=${encodeURIComponent(installerLang)}`
+        ? `${installerBaseUrl}${installerBaseUrl.includes("?") ? "&" : "?"}lang=${encodeURIComponent(installerLang)}`
         : "";
       const installerBlockHtml = installerHref
         ? `
