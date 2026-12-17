@@ -10324,8 +10324,14 @@ async function submitSetup(email) {
           ? String(INSTALLER_URL || "").trim()
           : "";
       const installerLang = currentLang === "kz" ? "kz" : "ru";
+      const installerTheme =
+        typeof window.getCurrentPosTheme === "function"
+          ? window.getCurrentPosTheme()
+          : document.body && document.body.classList.contains("light-theme")
+            ? "light"
+            : "dark";
       const installerHref = installerBaseUrl
-        ? `${installerBaseUrl}${installerBaseUrl.includes("?") ? "&" : "?"}lang=${encodeURIComponent(installerLang)}`
+        ? `${installerBaseUrl}${installerBaseUrl.includes("?") ? "&" : "?"}lang=${encodeURIComponent(installerLang)}&theme=${encodeURIComponent(installerTheme)}`
         : "";
       const installerBlockHtml = installerHref
         ? `
