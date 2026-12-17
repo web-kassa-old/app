@@ -10319,15 +10319,37 @@ async function submitSetup(email) {
         critical: true,
       });
       CLIENT_API_KEY = result.api_key;
+      const installerBaseUrl =
+        typeof INSTALLER_URL !== "undefined"
+          ? String(INSTALLER_URL || "").trim()
+          : "";
+      const installerLang = currentLang === "kz" ? "kz" : "ru";
+      const installerHref = installerBaseUrl
+        ? `${installerBaseUrl}${installerBaseUrl.includes("?") ? "&" : "?"}tradeId=${encodeURIComponent(newTrade.id)}&configId=${encodeURIComponent(newConfig.id)}&store=${encodeURIComponent(storeName)}&lang=${encodeURIComponent(installerLang)}`
+        : "";
+      const installerBlockHtml = installerHref
+        ? `
+                        <div style="background: rgba(52, 152, 219, 0.1); border: 1px solid rgba(52, 152, 219, 0.45); padding: 14px; border-radius: 10px; margin-bottom: 18px; text-align: left;">
+                            <div data-i18n="setup_activate_card_title" style="color: var(--accent-blue, #3498db); font-weight: bold; font-size: 14px; margin-bottom: 6px;">${window.escapeHtml(translations[currentLang].setup_activate_card_title)}</div>
+                            <p data-i18n="setup_activate_card_desc" style="color: var(--text-main); font-size: 13px; line-height: 1.4; margin: 0 0 12px 0;">${window.escapeHtml(translations[currentLang].setup_activate_card_desc)}</p>
+                            <a href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" data-i18n="setup_btn_activate_sync" style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 14px 16px; background-color: var(--accent-blue, #3498db); color: #ffffff; border-radius: 6px; font-weight: bold; font-size: 15px;">
+                                ${window.escapeHtml(translations[currentLang].setup_btn_activate_sync)}
+                            </a>
+                            <div data-i18n="setup_activate_hint" style="color: var(--text-muted); font-size: 11px; line-height: 1.35; margin-top: 8px;">${window.escapeHtml(translations[currentLang].setup_activate_hint)}</div>
+                        </div>
+          `
+        : "";
+
       document.getElementById("google-screen").innerHTML = `
-                    <div style="text-align: center; max-width: 400px;">
+                    <div style="text-align: center; max-width: 400px; width: 92%;">
                         <div style="font-size: 50px; margin-bottom: 15px;">✅</div>
                         <h2 style="color: var(--accent-green); margin-bottom: 10px;">${translations[currentLang].setup_success_title}</h2>
                         <p style="color: var(--text-main); margin-bottom: 15px;">${translations[currentLang].setup_success_desc}</p>
-                        <div style="background: var(--bg-card); border: 1px dashed var(--accent-yellow); padding: 15px; border-radius: 8px; margin-bottom: 25px;">
+                        <div style="background: var(--bg-card); border: 1px dashed var(--accent-yellow); padding: 15px; border-radius: 8px; margin-bottom: 18px;">
                             <span style="color: var(--text-muted); font-size: 12px; display: block; margin-bottom: 5px;">${translations[currentLang].setup_pin_msg}</span>
                             <span style="color: var(--accent-yellow); font-size: 24px; font-weight: bold; letter-spacing: 2px;">1111</span>
                         </div>
+                        ${installerBlockHtml}
                         <button onclick="window.location.reload(true);" style="padding: 15px 30px; background-color: var(--accent-green); color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%;">
                             ${translations[currentLang].setup_btn_start_work}
                         </button>

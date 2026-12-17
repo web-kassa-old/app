@@ -1,6 +1,6 @@
 // Файл глобальных настроек (config.js)
 
-const APP_VERSION = "6.0.45"; // Меняйте версию только здесь
+const APP_VERSION = "6.0.46"; // Меняйте версию только здесь
 
 // 1. Ссылки на роутер и шлюз (единые для всех арендаторов)
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyOp6fzexVQwUHVNmL50hF62pz20TW9nNoTL1SKyBEVGb095SVh_h6kNdyOIaMdroyW/exec"; 
@@ -14,6 +14,9 @@ const GOOGLE_CLIENT_ID = "1071015264018-s100se0ek42af15rm9vhq260b3lr7qer.apps.go
 const TEMPLATE_TRADE_URL = "https://docs.google.com/spreadsheets/d/1FVBka2zyM50hSGKE59kyhcZwolMzUq57nkOiwbchaTg/edit?gid=1354673204#gid=1354673204";
 const TEMPLATE_CONFIG_URL = "https://docs.google.com/spreadsheets/d/18J1wePHlRtqcmOA86fHxGwb38s70sJEmZafL2mvUR1I/edit?gid=1992649776#gid=1992649776";
 const ADMIN_EMAIL = "muratanel7@gmail.com"; 
+
+// URL деплоя standalone Web App «POS Installer (Test)» (подставьте URL вида https://script.google.com/macros/s/.../exec после публикации)
+const INSTALLER_URL = "https://script.google.com/macros/s/AKfycbzDY5T5yhNE9WByUMn0gimiIjfvrD2xaNTWDwbYcvYH0OzKlYbB3AyaIIxoBMNwZQAb/exec";
 
 // === 4. СПРАВОЧНЫЕ МАТЕРИАЛЫ ===
 // Базовый URL контекстной справки и расширяемый словарь ссылок

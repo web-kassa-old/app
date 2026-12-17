@@ -932,6 +932,12 @@ const translations = {
     smart_param_load: "Индекс нагрузки",
     smart_param_speed: "Индекс скорости",
     smart_param_season: "Сезонность",
+    setup_activate_card_title: "Шаг 2: Синхронизация и бэкапы",
+    setup_activate_card_desc:
+      "Активируйте автоматическое сохранение фото, накладных и ночных копий баз на ваш Google Диск (займёт 10 секунд):",
+    setup_btn_activate_sync: "🛡️ Активировать синхронизацию и бэкапы",
+    setup_activate_hint:
+      "Откроется в новой вкладке. После активации вернитесь сюда и нажмите «Начать работу».",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1868,5 +1874,11 @@ const translations = {
     smart_param_load: "Жүктеме индексі",
     smart_param_speed: "Жылдамдық индексі",
     smart_param_season: "Маусымдылығы",
+    setup_activate_card_title: "2-қадам: Синхрондау және бэкаптар",
+    setup_activate_card_desc:
+      "Фото, жүкқұжаттар мен түнгі көшірмелерді Google Дискіңізге автоматты сақтауды іске қосыңыз (10 секунд алады):",
+    setup_btn_activate_sync: "🛡️ Синхрондау мен бэкаптарды іске қосу",
+    setup_activate_hint:
+      "Жаңа қойындыда ашылады. Іске қосқаннан кейін осында оралып, «Жұмысты бастау» түймесін басыңыз.",
   },
 };
