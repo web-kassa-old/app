@@ -938,6 +938,32 @@ const translations = {
     setup_btn_activate_sync: "🛡️ Активировать синхронизацию и бэкапы",
     setup_activate_hint:
       "Откроется в новой вкладке. После активации вернитесь сюда и нажмите «Начать работу».",
+    settings_bg_sync: "Фоновая синхронизация (Диск + Kaspi)",
+    bg_sync_btn_open: "Активировать / проверить агента",
+    bg_sync_status_loading: "Статус обновляется...",
+    bg_sync_status_ok_kaspi: "Активна (Диск + Kaspi · {min} мин назад)",
+    bg_sync_status_ok_kaspi_now: "Активна (Диск + Kaspi · только что)",
+    bg_sync_status_ok_drive: "Активна (Google Диск и бэкапы)",
+    bg_sync_status_not_activated: "Фоновый агент не активирован",
+    bg_sync_status_kaspi_not_activated: "Синхронизация Kaspi не активирована",
+    bg_sync_status_kaspi_stale: "Kaspi не обновлялся {min} мин",
+    bg_sync_status_kaspi_auth_err: "Ошибка токена Kaspi (401)",
+    bg_sync_status_kaspi_api_err: "Ошибка синхронизации Kaspi",
+    bg_sync_status_pull_pending: "Очередь файлов ждёт синхронизации ({count})",
+    kaspi_sync_warn_not_act_title: "Активируйте синхронизацию Kaspi",
+    kaspi_sync_warn_not_act_body:
+      "Подключены активные кабинеты Kaspi, но фоновый агент в вашем Google-аккаунте ещё не активирован (или требует обновления). Откройте Установщик и нажмите «Активировать» — заказы и резервы начнут поступать автоматически.",
+    kaspi_sync_warn_stale_title: "Опрос Kaspi давно не обновлялся",
+    kaspi_sync_warn_stale_body:
+      "Последний сигнал от фонового агента Kaspi был {min} мин назад. Проверьте статус или переактивируйте синхронизацию, чтобы не пропустить новые заказы.",
+    kaspi_sync_warn_auth_title: "Ошибка доступа к Kaspi API (401)",
+    kaspi_sync_warn_auth_body:
+      "Kaspi отклонил API-токен для кабинета: {cabinets}. Проверьте и обновите kaspi_token на листе POS Config → Kaspi_Accounts.",
+    kaspi_sync_warn_api_title: "Сбой синхронизации Kaspi",
+    kaspi_sync_warn_api_body:
+      "Фоновый агент сообщил об ошибке Kaspi API: {error}. Проверьте настройки или повторите опрос позже.",
+    kaspi_sync_btn_activate: "🛡️ Открыть активацию",
+    kaspi_sync_btn_later: "Позже",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1880,5 +1906,31 @@ const translations = {
     setup_btn_activate_sync: "🛡️ Синхрондау мен бэкаптарды іске қосу",
     setup_activate_hint:
       "Жаңа қойындыда ашылады. Іске қосқаннан кейін осында оралып, «Жұмысты бастау» түймесін басыңыз.",
+    settings_bg_sync: "Фондық синхрондау (Диск + Kaspi)",
+    bg_sync_btn_open: "Агентті іске қосу / тексеру",
+    bg_sync_status_loading: "Күйі жаңартылуда...",
+    bg_sync_status_ok_kaspi: "Белсенді (Диск + Kaspi · {min} мин бұрын)",
+    bg_sync_status_ok_kaspi_now: "Белсенді (Диск + Kaspi · жаңа ғана)",
+    bg_sync_status_ok_drive: "Белсенді (Google Диск және бэкаптар)",
+    bg_sync_status_not_activated: "Фондық агент іске қосылмаған",
+    bg_sync_status_kaspi_not_activated: "Kaspi синхрондауы іске қосылмаған",
+    bg_sync_status_kaspi_stale: "Kaspi {min} мин бойы жаңартылмады",
+    bg_sync_status_kaspi_auth_err: "Kaspi токенінің қатесі (401)",
+    bg_sync_status_kaspi_api_err: "Kaspi синхрондау қатесі",
+    bg_sync_status_pull_pending: "Файлдар кезегі синхрондауды күтуде ({count})",
+    kaspi_sync_warn_not_act_title: "Kaspi синхрондауын іске қосыңыз",
+    kaspi_sync_warn_not_act_body:
+      "Белсенді Kaspi кабинеттері қосылған, бірақ Google-аккаунтыңыздағы фондық агент әлі іске қосылмаған (немесе жаңартуды қажет етеді). Орнатушыны ашып, «Іске қосу» түймесін басыңыз — тапсырыстар мен резервтер автоматты түрде келе бастайды.",
+    kaspi_sync_warn_stale_title: "Kaspi тексерісі көптен жаңартылмады",
+    kaspi_sync_warn_stale_body:
+      "Kaspi фондық агентінен соңғы сигнал {min} мин бұрын келді. Жаңа тапсырыстарды жіберіп алмау үшін күйді тексеріңіз немесе қайта іске қосыңыз.",
+    kaspi_sync_warn_auth_title: "Kaspi API кіру қатесі (401)",
+    kaspi_sync_warn_auth_body:
+      "Kaspi келесі кабинеттің API токенін қабылдамады: {cabinets}. POS Config → Kaspi_Accounts парағындағы kaspi_token мәнін тексеріп, жаңартыңыз.",
+    kaspi_sync_warn_api_title: "Kaspi синхрондау ақауы",
+    kaspi_sync_warn_api_body:
+      "Фондық агент Kaspi API қатесін хабарлады: {error}. Баптауларды тексеріңіз немесе кейінірек қайталаңыз.",
+    kaspi_sync_btn_activate: "🛡️ Іске қосуды ашу",
+    kaspi_sync_btn_later: "Кейінірек",
   },
 };

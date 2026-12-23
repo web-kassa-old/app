@@ -621,6 +621,7 @@ window.clearAllStoreBindingData = function () {
   window._lastTodayReportPreloadScope = "";
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
+  window._lastSyncWarning = null;
   if (typeof window.resetDriveBaseCache === "function") {
     window.resetDriveBaseCache();
   }
@@ -3171,6 +3172,10 @@ function applyLanguage(lang) {
       el.setAttribute("title", translations[lang][key]);
   });
 
+  if (typeof window.renderSettingsBgSyncStatus === "function") {
+    window.renderSettingsBgSyncStatus();
+  }
+
   sm(mode);
 }
 
@@ -3754,6 +3759,7 @@ function logout() {
   window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
+  window._lastSyncWarning = null;
   if (typeof window.resetDriveBaseCache === "function") {
     window.resetDriveBaseCache();
   }
@@ -5557,6 +5563,11 @@ function openSettings() {
   // 4. Заранее подгружаем и кэшируем ссылки «Базы» (Google Диск / Таблицы)
   if (isManager && typeof window.preloadDriveBaseUrls === "function") {
     window.preloadDriveBaseUrls(false);
+  }
+
+  // 5. Блок статуса фоновой синхронизации (Диск + Kaspi) — только для Менеджера
+  if (typeof window.renderSettingsBgSyncStatus === "function") {
+    window.renderSettingsBgSyncStatus();
   }
 }
 function closeSettings() {
@@ -8317,6 +8328,7 @@ function clearStaleCachesOnTenantSwitch() {
   window._lastTodayReportPreloadScope = "";
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
+  window._lastSyncWarning = null;
   if (typeof window.resetDriveBaseCache === "function") {
     window.resetDriveBaseCache();
   }
@@ -8680,14 +8692,166 @@ function showPhotoNotice(icon, textKey, detailText = "") {
   }
 }
 
+window.buildInstallerLaunchUrl = function () {
+  const baseUrl =
+    typeof INSTALLER_URL !== "undefined"
+      ? String(INSTALLER_URL || "").trim()
+      : "";
+  if (!baseUrl) return "";
+  const lang = currentLang === "kz" ? "kz" : "ru";
+  const theme =
+    typeof window.getCurrentPosTheme === "function"
+      ? window.getCurrentPosTheme()
+      : document.body && document.body.classList.contains("light-theme")
+        ? "light"
+        : "dark";
+  return (
+    baseUrl +
+    (baseUrl.indexOf("?") === -1 ? "?" : "&") +
+    "lang=" +
+    encodeURIComponent(lang) +
+    "&theme=" +
+    encodeURIComponent(theme)
+  );
+};
+
+window.openPosInstallerWindow = function () {
+  const url = window.buildInstallerLaunchUrl();
+  if (!url) return;
+  window.open(url, "_blank", "noopener,noreferrer");
+};
+
+window.renderSettingsBgSyncStatus = function () {
+  const groupEl = document.getElementById("settings-bg-sync-group");
+  const dotEl = document.getElementById("bg-sync-status-dot");
+  const textEl = document.getElementById("bg-sync-status-text");
+  const subEl = document.getElementById("bg-sync-status-sub");
+  const openBtn = document.getElementById("btn-open-installer-settings");
+  if (!groupEl || !dotEl || !textEl) return;
+
+  if (!isCurrentUserManager()) {
+    groupEl.style.display = "none";
+    return;
+  }
+
+  const installerUrl = window.buildInstallerLaunchUrl();
+  groupEl.style.display = "block";
+  if (openBtn) openBtn.style.display = installerUrl ? "flex" : "none";
+
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const sw = window._lastSyncWarning || null;
+  const kaspi = sw && sw.kaspi ? sw.kaspi : null;
+
+  let tone = "idle";
+  let mainText = dict.bg_sync_status_loading || "Статус обновляется...";
+  let subText = "";
+
+  if (kaspi) {
+    if (kaspi.status === "auth_error") {
+      tone = "err";
+      mainText = dict.bg_sync_status_kaspi_auth_err || "Ошибка токена Kaspi (401)";
+      const cabs = (Array.isArray(kaspi.failed_cabinets) ? kaspi.failed_cabinets : [])
+        .map((c) => (c && (c.name || c.id)) || "")
+        .filter(Boolean)
+        .join(", ");
+      subText = cabs || kaspi.error_msg || "";
+    } else if (kaspi.status === "api_error") {
+      tone = "err";
+      mainText = dict.bg_sync_status_kaspi_api_err || "Ошибка синхронизации Kaspi";
+      subText = kaspi.error_msg || "";
+    } else if (kaspi.status === "not_activated") {
+      tone = "warn";
+      mainText =
+        dict.bg_sync_status_kaspi_not_activated ||
+        "Синхронизация Kaspi не активирована";
+    } else if (kaspi.status === "stale") {
+      tone = "warn";
+      const minStr = String(Math.max(1, Number(kaspi.stale_min) || 45));
+      mainText = String(
+        dict.bg_sync_status_kaspi_stale || "Kaspi не обновлялся {min} мин",
+      ).replace("{min}", minStr);
+    } else if (kaspi.status === "ok") {
+      tone = sw && sw.pull_inactive ? "warn" : "ok";
+      const ageMin = Math.max(
+        0,
+        Math.round((Date.now() - (Number(kaspi.last_sync_ts) || Date.now())) / 60000),
+      );
+      if (sw && sw.pull_inactive) {
+        mainText = String(
+          dict.bg_sync_status_pull_pending ||
+            "Очередь файлов ждёт синхронизации ({count})",
+        ).replace("{count}", String(Number(sw.pending_count) || 1));
+      } else if (ageMin <= 0) {
+        mainText =
+          dict.bg_sync_status_ok_kaspi_now ||
+          "Активна (Диск + Kaspi · только что)";
+      } else {
+        mainText = String(
+          dict.bg_sync_status_ok_kaspi ||
+            "Активна (Диск + Kaspi · {min} мин назад)",
+        ).replace("{min}", String(ageMin));
+      }
+    }
+  } else if (sw) {
+    if (sw.pull_inactive) {
+      tone = "warn";
+      mainText = String(
+        dict.bg_sync_status_pull_pending ||
+          "Очередь файлов ждёт синхронизации ({count})",
+      ).replace("{count}", String(Number(sw.pending_count) || 1));
+    } else if (sw.pull_activated === true) {
+      tone = "ok";
+      mainText =
+        dict.bg_sync_status_ok_drive || "Активна (Google Диск и бэкапы)";
+    } else if (sw.pull_activated === false) {
+      tone = "warn";
+      mainText =
+        dict.bg_sync_status_not_activated || "Фоновый агент не активирован";
+    }
+  }
+
+  dotEl.className = "bg-sync-dot bg-sync-dot--" + tone;
+  textEl.removeAttribute("data-i18n");
+  textEl.textContent = mainText;
+  if (subEl) {
+    if (subText) {
+      subEl.textContent = subText;
+      subEl.style.display = "block";
+    } else {
+      subEl.textContent = "";
+      subEl.style.display = "none";
+    }
+  }
+};
+
 window.maybeShowPullSyncWarning = function (syncWarning, forceShow = false) {
   try {
-    if (!syncWarning || !syncWarning.pull_inactive) return;
+    if (!syncWarning || typeof syncWarning !== "object") return;
+    window._lastSyncWarning = syncWarning;
+    if (typeof window.renderSettingsBgSyncStatus === "function") {
+      window.renderSettingsBgSyncStatus();
+    }
+
     const role =
       (currentUser && currentUser.role) ||
       localStorage.getItem("user_role") ||
       "";
     if (String(role).trim().toLowerCase() !== "manager") return;
+
+    const kaspi = syncWarning.kaspi || null;
+    const hasKaspiProblem = Boolean(
+      kaspi &&
+        (kaspi.status === "auth_error" ||
+          kaspi.status === "not_activated" ||
+          kaspi.status === "stale" ||
+          kaspi.status === "api_error"),
+    );
+    const hasPullProblem = Boolean(syncWarning.pull_inactive);
+
+    if (!hasKaspiProblem && !hasPullProblem) return;
 
     const now = Date.now();
     const lastShown = Number(window._lastPullSyncWarningAt) || 0;
@@ -8695,23 +8859,79 @@ window.maybeShowPullSyncWarning = function (syncWarning, forceShow = false) {
     window._lastPullSyncWarningAt = now;
 
     const dict = translations[currentLang] || translations.ru || {};
-    const title = dict.pull_sync_warning_title || "";
-    const count = Number(syncWarning.pending_count) || 1;
-    const body = String(dict.pull_sync_warning_body || "").replace(
-      "{count}",
-      String(count),
-    );
+    const installerUrl = window.buildInstallerLaunchUrl();
     const okLabel = dict.pull_sync_btn_ok || dict.btn_close || "OK";
+    const laterLabel = dict.kaspi_sync_btn_later || okLabel;
+    const activateLabel =
+      dict.kaspi_sync_btn_activate || "🛡️ Открыть активацию";
+
+    let icon = "warning";
+    let title = "";
+    let body = "";
+    let offerInstallerBtn = false;
+
+    if (kaspi && kaspi.status === "auth_error") {
+      icon = "error";
+      title =
+        dict.kaspi_sync_warn_auth_title || "Ошибка доступа к Kaspi API (401)";
+      const cabNames = (
+        Array.isArray(kaspi.failed_cabinets) ? kaspi.failed_cabinets : []
+      )
+        .map((c) => (c && (c.name || c.id)) || "")
+        .filter(Boolean)
+        .join(", ");
+      body = String(dict.kaspi_sync_warn_auth_body || "").replace(
+        "{cabinets}",
+        cabNames || "Kaspi",
+      );
+    } else if (kaspi && kaspi.status === "not_activated") {
+      title =
+        dict.kaspi_sync_warn_not_act_title || "Активируйте синхронизацию Kaspi";
+      body = dict.kaspi_sync_warn_not_act_body || "";
+      offerInstallerBtn = Boolean(installerUrl);
+    } else if (kaspi && kaspi.status === "stale") {
+      title =
+        dict.kaspi_sync_warn_stale_title || "Опрос Kaspi давно не обновлялся";
+      body = String(dict.kaspi_sync_warn_stale_body || "").replace(
+        "{min}",
+        String(Math.max(1, Number(kaspi.stale_min) || 45)),
+      );
+      offerInstallerBtn = Boolean(installerUrl);
+    } else if (kaspi && kaspi.status === "api_error") {
+      title = dict.kaspi_sync_warn_api_title || "Сбой синхронизации Kaspi";
+      body = String(dict.kaspi_sync_warn_api_body || "").replace(
+        "{error}",
+        String(kaspi.error_msg || kaspi.error_code || "API error"),
+      );
+      offerInstallerBtn = Boolean(installerUrl);
+    } else if (hasPullProblem) {
+      title = dict.pull_sync_warning_title || "";
+      const count = Number(syncWarning.pending_count) || 1;
+      body = String(dict.pull_sync_warning_body || "").replace(
+        "{count}",
+        String(count),
+      );
+      offerInstallerBtn = Boolean(installerUrl);
+    }
 
     if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
-      Swal.fire({
-        icon: "warning",
+      const swalOpts = {
+        icon: icon,
         title: title,
         text: body,
-        confirmButtonText: okLabel,
+        confirmButtonText: offerInstallerBtn ? activateLabel : okLabel,
         confirmButtonColor: "var(--accent-blue)",
         background: "var(--bg-modal)",
         color: "var(--text-main)",
+      };
+      if (offerInstallerBtn) {
+        swalOpts.showCancelButton = true;
+        swalOpts.cancelButtonText = laterLabel;
+      }
+      Swal.fire(swalOpts).then((res) => {
+        if (offerInstallerBtn && res && res.isConfirmed) {
+          window.openPosInstallerWindow();
+        }
       });
     } else if (body) {
       alert(body);

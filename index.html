@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.47"></script>
+    <script src="config.js?v=6.0.48"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.47" />
+    <link rel="stylesheet" href="style.css?v=6.0.48" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -1241,6 +1241,41 @@
           </div>
           <div class="staff-link-hint" data-i18n="staff_link_regen_hint">
             При перевыпуске все ранее подключённые устройства сотрудников будут отключены — им потребуется один раз открыть новую ссылку.
+          </div>
+        </div>
+
+        <div
+          id="settings-bg-sync-group"
+          class="s-group"
+          style="display: none"
+        >
+          <div class="s-title" data-i18n="settings_bg_sync">
+            Фоновая синхронизация (Диск + Kaspi)
+          </div>
+          <div class="bg-sync-card">
+            <div class="bg-sync-status-row">
+              <span
+                id="bg-sync-status-dot"
+                class="bg-sync-dot bg-sync-dot--idle"
+                aria-hidden="true"
+              ></span>
+              <span
+                id="bg-sync-status-text"
+                class="bg-sync-status-text"
+                data-i18n="bg_sync_status_loading"
+                >Статус обновляется...</span
+              >
+            </div>
+            <div id="bg-sync-status-sub" class="bg-sync-sub" style="display: none"></div>
+            <button
+              type="button"
+              id="btn-open-installer-settings"
+              class="s-btn bg-sync-btn"
+              onclick="window.openPosInstallerWindow()"
+            >
+              <span data-i18n="bg_sync_btn_open">Активировать / проверить агента</span>
+              <span>🛡️</span>
+            </button>
           </div>
         </div>
 
@@ -4441,7 +4476,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.47";
+        const buildVersion = "6.0.48";
         const version = buildVersion;
 
         const localScripts = [
