@@ -140,6 +140,7 @@ function handleCheckStatusResult_(serverResult, currentEmail) {
     if (googleScreen) googleScreen.style.display = "none";
     const pinScreen = document.getElementById("pin-screen");
     if (pinScreen) pinScreen.style.display = "flex";
+    if (typeof syncPinDefaultHint_ === "function") syncPinDefaultHint_();
     return "EXISTING_CLIENT";
   }
 
@@ -248,6 +249,17 @@ function initGoogleAuth() {
             })
             .then((userInfo) => {
               currentEmail = userInfo.email;
+              const reqLang =
+                (typeof window.appCurrentLang === "string" && window.appCurrentLang === "kz") ||
+                currentLang === "kz"
+                  ? "kz"
+                  : "ru";
+              const reqTheme =
+                typeof window.getCurrentPosTheme === "function"
+                  ? window.getCurrentPosTheme()
+                  : document.body && document.body.classList.contains("light-theme")
+                    ? "light"
+                    : "dark";
               return fetch(GATEWAY_URL, {
                 method: "POST",
                 headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -255,6 +267,8 @@ function initGoogleAuth() {
                   action: "check_status",
                   email: currentEmail,
                   google_access_token: clientAccessToken,
+                  lang: reqLang,
+                  theme: reqTheme,
                 }),
               });
             })
@@ -729,6 +743,7 @@ window.clearAllStoreBindingData = function () {
     "pos_fails",
     "pos_block",
     "pos_block_source",
+    "pos_pin_logged_in_once",
   ];
   keysToClear.forEach((k) => {
     try {
@@ -857,6 +872,7 @@ window.handleAuthExpired = function (serverMessage) {
     if (badge) badge.style.display = "none";
     const pinScreen = document.getElementById("pin-screen");
     if (pinScreen) pinScreen.style.display = "flex";
+    if (typeof syncPinDefaultHint_ === "function") syncPinDefaultHint_();
     if (typeof clearPin === "function") clearPin();
     const errEl = document.getElementById("login-error");
     if (errEl) {
@@ -1804,12 +1820,8 @@ function toggleTheme() {
   if (typeof syncGoogleScreenControls_ === "function") {
     syncGoogleScreenControls_();
   }
-  const setupThemeBtn = document.getElementById("setup-btn-theme");
-  if (setupThemeBtn) {
-    setupThemeBtn.innerText = isLight ? "🌙 Dark" : "☀️ Light";
-    setupThemeBtn.style.color = isLight
-      ? "var(--text-main)"
-      : "var(--text-muted)";
+  if (typeof syncSetupScreenControls_ === "function") {
+    syncSetupScreenControls_();
   }
   if (typeof syncSetupInstallerHref_ === "function") {
     syncSetupInstallerHref_();
@@ -3308,10 +3320,14 @@ function applyLanguage(lang) {
   const langKzEl = document.getElementById("lang-kz");
   if (langRuEl) langRuEl.classList.toggle("active", lang === "ru");
   if (langKzEl) langKzEl.classList.toggle("active", lang === "kz");
-  const setupLangBtn = document.getElementById("setup-btn-lang");
-  if (setupLangBtn) setupLangBtn.innerText = lang === "ru" ? "KZ" : "RU";
   if (typeof syncGoogleScreenControls_ === "function") {
     syncGoogleScreenControls_();
+  }
+  if (typeof syncSetupScreenControls_ === "function") {
+    syncSetupScreenControls_();
+  }
+  if (typeof syncSetupInstallerHref_ === "function") {
+    syncSetupInstallerHref_();
   }
   if (typeof syncStaffInstallLangButtons === "function") {
     syncStaffInstallLangButtons();
@@ -3370,6 +3386,16 @@ function sm(m) {
   if (typeof cart !== "undefined" && cart.length > 0 && typeof update === "function") {
     update();
   }
+}
+
+function syncPinDefaultHint_() {
+  const hintEl = document.getElementById("pin-default-hint");
+  if (!hintEl) return;
+  let loggedInOnce = false;
+  try {
+    loggedInOnce = localStorage.getItem("pos_pin_logged_in_once") === "1";
+  } catch (e) {}
+  hintEl.style.display = loggedInOnce ? "none" : "block";
 }
 
 function addPin(digit) {
@@ -3785,6 +3811,8 @@ async function login(user) {
   currentUser = user;
   window.safeLocalStorageSet("user_role", user.role, { critical: true });
   window.safeLocalStorageSet("user_uid", user.uid, { critical: true });
+  window.safeLocalStorageSet("pos_pin_logged_in_once", "1");
+  syncPinDefaultHint_();
   document.getElementById("pin-screen").style.display = "none";
   const badge = document.getElementById("cashier-info");
   badge.innerText = `👤 ${user.name.toUpperCase()} (${user.uid})`;
@@ -3963,6 +3991,7 @@ function logout() {
 
   document.getElementById("cashier-info").style.display = "none";
   document.getElementById("pin-screen").style.display = "flex";
+  syncPinDefaultHint_();
   clearPin();
 
   // === ОСТАНАВЛИВАЕМ ФОНОВЫЕ ПРОЦЕССЫ ===
@@ -8365,6 +8394,7 @@ function exitJoinScreenToFallback() {
     }
     if (googleScreen) googleScreen.style.display = "none";
     if (pinScreen) pinScreen.style.display = "flex";
+    syncPinDefaultHint_();
     checkBlockTimer();
   } else {
     clearStaffBindingAndReloadToGoogle();
@@ -8460,6 +8490,7 @@ function clearStaleCachesOnTenantSwitch() {
     "pos_fails",
     "pos_block",
     "pos_block_source",
+    "pos_pin_logged_in_once",
   ];
   staleKeys.forEach((k) => {
     try {
@@ -8565,6 +8596,7 @@ async function handleJoinLinkOnStartup(joinKey) {
     if (googleScreen) googleScreen.style.display = "none";
     if (pinScreen) pinScreen.style.display = "flex";
 
+    syncPinDefaultHint_();
     checkBlockTimer();
     displayAppVersion();
     // Тихая фоновая проверка/обновление ключа (при офлайне или таймауте просто продолжаем на кэше)
@@ -8667,6 +8699,7 @@ async function handleJoinLinkOnStartup(joinKey) {
       if (googleScreen) googleScreen.style.display = "none";
       if (pinScreen) pinScreen.style.display = "flex";
 
+      syncPinDefaultHint_();
       checkBlockTimer();
       displayAppVersion();
       return;
@@ -8770,6 +8803,7 @@ window.addEventListener("load", () => {
       // Если ключ уже есть в памяти телефона, пропускаем Google и сразу показываем ПИН-код
       document.getElementById("google-screen").style.display = "none";
       document.getElementById("pin-screen").style.display = "flex";
+      syncPinDefaultHint_();
     }
     // Для устройств сотрудников тихо проверяем актуальность Ссылки магазина при старте
     validateBoundStaffJoinKeyOnStartup();
@@ -8868,7 +8902,15 @@ window.buildInstallerLaunchUrl = function () {
       ? String(INSTALLER_URL || "").trim()
       : "";
   if (!baseUrl) return "";
-  const lang = currentLang === "kz" ? "kz" : "ru";
+  let savedLang = "ru";
+  try {
+    savedLang = localStorage.getItem("pos_lang") || "ru";
+  } catch (e) {}
+  const activeLang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    savedLang;
+  const lang = activeLang === "kz" ? "kz" : "ru";
   const theme =
     typeof window.getCurrentPosTheme === "function"
       ? window.getCurrentPosTheme()
@@ -10354,6 +10396,65 @@ function syncSetupInstallerHref_() {
   }
 }
 
+function pushOnboardingPrefsToMaster_() {
+  if (!clientAccessToken || typeof GATEWAY_URL === "undefined" || !GATEWAY_URL) {
+    return;
+  }
+  const activeLang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang === "kz") ||
+    currentLang === "kz"
+      ? "kz"
+      : "ru";
+  const activeTheme =
+    typeof window.getCurrentPosTheme === "function"
+      ? window.getCurrentPosTheme()
+      : document.body && document.body.classList.contains("light-theme")
+        ? "light"
+        : "dark";
+  try {
+    fetch(GATEWAY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "save_onboarding_prefs",
+        google_access_token: clientAccessToken,
+        lang: activeLang,
+        theme: activeTheme,
+      }),
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function syncSetupScreenControls_() {
+  const isLight =
+    document.body && document.body.classList.contains("light-theme");
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[lang === "kz" ? "kz" : "ru"] || translations.ru)) ||
+    {};
+
+  const themeBtn = document.getElementById("setup-btn-theme");
+  if (themeBtn) {
+    const label = dict.theme_toggle || "Смена темы";
+    themeBtn.innerHTML = isLight
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>'
+      : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>';
+    themeBtn.setAttribute("aria-label", label);
+    themeBtn.setAttribute("title", label);
+    themeBtn.setAttribute("aria-pressed", isLight ? "true" : "false");
+  }
+
+  const ruBtn = document.getElementById("setup-lang-ru");
+  const kzBtn = document.getElementById("setup-lang-kz");
+  if (ruBtn) ruBtn.classList.toggle("active", lang !== "kz");
+  if (kzBtn) kzBtn.classList.toggle("active", lang === "kz");
+}
+
 function showInstallerForm(email) {
   const googleScreen = document.getElementById("google-screen");
   const activeLang = currentLang === "kz" ? "kz" : "ru";
@@ -10361,8 +10462,6 @@ function showInstallerForm(email) {
     (typeof translations !== "undefined" &&
       (translations[activeLang] || translations.ru)) ||
     {};
-  const isLightTheme =
-    document.body && document.body.classList.contains("light-theme");
   window._setupEmail = email;
 
   const installerHref =
@@ -10375,15 +10474,35 @@ function showInstallerForm(email) {
   googleScreen.style.boxSizing = "border-box";
 
   googleScreen.innerHTML = `
-        <div style="margin: auto; max-width: 440px; width: 92%; background: var(--bg-panel); padding: 26px 22px; border-radius: 14px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.45); position: relative; box-sizing: border-box;">
+        <div style="margin: auto; max-width: 440px; width: 92%; background: var(--bg-panel); padding: 22px 22px 26px; border-radius: 14px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.45); position: relative; box-sizing: border-box;">
             
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 16px;">
-                <button type="button" onclick="toggleSetupTheme()" id="setup-btn-theme" style="background: transparent; border: 1px solid var(--border-main); color: ${isLightTheme ? "var(--text-main)" : "var(--text-muted)"}; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: 0.2s;">
-                    ${isLightTheme ? "🌙 Dark" : "☀️ Light"}
-                </button>
-                <button type="button" onclick="toggleSetupLang()" id="setup-btn-lang" style="background: transparent; border: 1px solid var(--border-main); color: var(--text-muted); padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: 0.2s; font-weight: bold;">
-                    ${activeLang === "ru" ? "KZ" : "RU"}
-                </button>
+            <div style="display: flex; justify-content: flex-end; align-items: center; margin-bottom: 16px;">
+                <div class="staff-install-controls">
+                    <button
+                        type="button"
+                        id="setup-btn-theme"
+                        class="staff-install-theme-btn"
+                        onclick="toggleSetupTheme()"
+                        data-i18n-aria="theme_toggle"
+                        data-i18n-title="theme_toggle"
+                        aria-label="${window.escapeHtml(dict.theme_toggle || "Смена темы")}"
+                        title="${window.escapeHtml(dict.theme_toggle || "Смена темы")}"
+                    ></button>
+                    <div class="staff-install-lang-switch" role="group" aria-label="Language">
+                        <button
+                            type="button"
+                            id="setup-lang-ru"
+                            class="staff-install-lang-btn ${activeLang !== "kz" ? "active" : ""}"
+                            onclick="setSetupScreenLang('ru')"
+                        >RU</button>
+                        <button
+                            type="button"
+                            id="setup-lang-kz"
+                            class="staff-install-lang-btn ${activeLang === "kz" ? "active" : ""}"
+                            onclick="setSetupScreenLang('kz')"
+                        >KZ</button>
+                    </div>
+                </div>
             </div>
 
             <h2 style="margin: 0 0 8px 0; color: var(--accent-yellow); text-align: center; font-size: 21px; font-weight: 800;" data-i18n="setup_install_title">
@@ -10409,7 +10528,7 @@ function showInstallerForm(email) {
                 </ol>
             </div>
 
-            <a id="btn-open-installer-setup" href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" data-i18n="setup_btn_open_installer"
+            <a id="btn-open-installer-setup" href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" onclick="syncSetupInstallerHref_(); pushOnboardingPrefsToMaster_();" data-i18n="setup_btn_open_installer"
                 style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 15px 16px; background-color: var(--accent-green, #2ecc71); color: #ffffff; border-radius: 8px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(46, 204, 113, 0.3); margin-bottom: 10px;">
                 ${window.escapeHtml(dict.setup_btn_open_installer || "🚀 Установить базу и активировать систему")}
             </a>
@@ -10430,49 +10549,37 @@ function showInstallerForm(email) {
   if (typeof applyLanguage === "function") {
     applyLanguage(activeLang);
   }
+  syncSetupScreenControls_();
   syncSetupInstallerHref_();
 }
 
 function toggleSetupTheme() {
-  // Используем штатный механизм кассы (класс 'light-theme' на body)
-  const isLight = document.body.classList.toggle("light-theme");
-  currentTheme = isLight ? "light" : "dark";
-  window.safeLocalStorageSet("pos_theme", currentTheme); // Запоминаем навсегда
-  notifyHelpViewerTheme(currentTheme);
-
-  const btn = document.getElementById("setup-btn-theme");
-  if (btn) {
-    if (isLight) {
-      btn.innerText = "🌙 Dark";
-      btn.style.color = "var(--text-main)";
-    } else {
-      btn.innerText = "☀️ Light";
-      btn.style.color = "var(--text-muted)";
-    }
+  if (typeof toggleTheme === "function") {
+    toggleTheme();
   }
-  if (typeof syncGoogleScreenControls_ === "function") {
-    syncGoogleScreenControls_();
-  }
-  if (typeof syncStaffInstallThemeButton === "function") {
-    syncStaffInstallThemeButton();
-  }
+  syncSetupScreenControls_();
   syncSetupInstallerHref_();
+  pushOnboardingPrefsToMaster_();
 }
 
-function toggleSetupLang() {
-  currentLang = currentLang === "ru" ? "kz" : "ru";
-  window.appCurrentLang = currentLang;
-  window.safeLocalStorageSet("pos_lang", currentLang); // Запоминаем навсегда
+window.setSetupScreenLang = function (lang) {
+  const safeLang = lang === "kz" ? "kz" : "ru";
+  currentLang = safeLang;
+  window.appCurrentLang = safeLang;
+  window.safeLocalStorageSet("pos_lang", safeLang);
 
-  const btn = document.getElementById("setup-btn-lang");
-  if (btn) {
-    btn.innerText = currentLang === "ru" ? "KZ" : "RU";
+  if (typeof window.applyLanguage === "function") {
+    window.applyLanguage(safeLang);
+  } else if (typeof applyLanguage === "function") {
+    applyLanguage(safeLang);
   }
-
-  if (typeof applyLanguage === "function") {
-    applyLanguage(currentLang); // Переводим интерфейс мгновенно
-  }
+  syncSetupScreenControls_();
   syncSetupInstallerHref_();
+  pushOnboardingPrefsToMaster_();
+};
+
+function toggleSetupLang() {
+  window.setSetupScreenLang(currentLang === "ru" ? "kz" : "ru");
 }
 
 async function recheckClientStatusAfterInstall() {
@@ -15619,9 +15726,8 @@ function switchHelpViewerLang(targetLang) {
     } else if (typeof applyLanguage === "function") {
       applyLanguage(safeLang);
     }
-    const setupLangBtn = document.getElementById("setup-btn-lang");
-    if (setupLangBtn) {
-      setupLangBtn.innerText = safeLang === "ru" ? "KZ" : "RU";
+    if (typeof syncSetupScreenControls_ === "function") {
+      syncSetupScreenControls_();
     }
   }
   updateHelpViewerThemeBtn(window.getHelpViewerTheme());
@@ -16168,9 +16274,8 @@ if (!window._tcHelpLangListenerBound) {
       applyLanguage(incomingLang);
     }
 
-    const setupLangBtn = document.getElementById("setup-btn-lang");
-    if (setupLangBtn) {
-      setupLangBtn.innerText = incomingLang === "ru" ? "KZ" : "RU";
+    if (typeof syncSetupScreenControls_ === "function") {
+      syncSetupScreenControls_();
     }
     updateHelpViewerThemeBtn(window.getHelpViewerTheme());
 

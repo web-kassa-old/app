@@ -190,6 +190,20 @@
         .num-btn { background: var(--bg-hover); border: 1px solid var(--border-light); color: var(--text-main); font-size: 28px; width: 70px; height: 70px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; user-select: none; transition: 0.1s; font-weight: bold; touch-action: manipulation; }
         .num-btn:active { background: var(--border-light); border-color: var(--accent-green); transform: scale(0.95); }
         .num-btn.btn-clear { color: var(--accent-red); font-size: 22px; }
+        .pin-default-hint {
+            margin-top: 18px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border-main);
+            color: var(--text-muted);
+            font-size: 12.5px;
+            font-weight: 400;
+            letter-spacing: 0.2px;
+            text-align: center;
+            max-width: 280px;
+            line-height: 1.35;
+        }
 
         /* --- ШАПКА --- */
         .header-area { flex-shrink: 0; border-bottom: 1px solid var(--border-main); background: var(--bg-panel); }

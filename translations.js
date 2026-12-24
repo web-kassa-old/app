@@ -108,6 +108,7 @@ const translations = {
     err_network: "Ошибка сети",
     pin_block: "БЛОКИРОВКА. ОЖИДАНИЕ: ",
     pin_wrong: "НЕВЕРНЫЙ ПИН-КОД",
+    pin_first_login_hint: "Первый вход? ПИН по умолчанию: 1111",
     loading_items: "Загрузка товаров...",
     status_offline: " (OFFLINE)",
     status_net_err: " (ОШИБКА СЕТИ - КЭШ)",
@@ -957,11 +958,12 @@ const translations = {
     setup_install_desc:
       "Создание базы на вашем Google Диске и активация синхронизации выполняются за один шаг в Установщике.",
     setup_install_guide_title: "Что нажать на экране предупреждения Google:",
-    setup_install_guide_step1: "Выберите этот же Google-аккаунт.",
+    setup_install_guide_step1:
+      "Нажмите «Просмотреть разрешения» (Review permissions) и выберите этот же Google-аккаунт.",
     setup_install_guide_step2:
-      "Нажмите «Дополнительно» → «Перейти на страницу…».",
+      "Нажмите «Дополнительно» (Advanced) → «Перейти на страницу…» (Go to POS Installer…) → «Продолжить» (Continue).",
     setup_install_guide_step3:
-      "Отметьте «Выбрать все» (Select all) → «Продолжить», затем введите название магазина.",
+      "Отметьте «Выбрать все» (Select all) → «Продолжить» (Continue), затем введите название магазина.",
     setup_btn_open_installer: "🚀 Установить базу и активировать систему",
     setup_btn_already_installed: "Я уже установил — войти",
     setup_recheck_checking: "Проверяем установку...",
@@ -1108,6 +1110,7 @@ const translations = {
     err_network: "Желі қатесі",
     pin_block: "БҰҒАТТАУ. КҮТУ: ",
     pin_wrong: "ҚАТЕ ПИН-КОД",
+    pin_first_login_hint: "Алғашқы кіру ме? Әдепкі PIN: 1111",
     loading_items: "Тауарларды жүктеу...",
     status_offline: " (ЖЕЛІСІЗ)",
     status_net_err: " (ЖЕЛІ ҚАТЕСІ - КЭШ)",
@@ -1958,11 +1961,12 @@ const translations = {
     setup_install_desc:
       "Google Дискіңізде базаны құру және синхрондауды іске қосу Орнатушыда бір қадаммен орындалады.",
     setup_install_guide_title: "Google ескерту экранында не басу керек:",
-    setup_install_guide_step1: "Дәл осы Google-аккаунтты таңдаңыз.",
+    setup_install_guide_step1:
+      "«Рұқсаттарды қарау» (Review permissions) түймесін басып, дәл осы Google-аккаунтты таңдаңыз.",
     setup_install_guide_step2:
-      "«Қосымша» (Дополнительно) → «…бетіне өту» түймесін басыңыз.",
+      "«Қосымша» (Advanced) → «…бетіне өту» (Go to POS Installer…) → «Жалғастыру» (Continue) түймесін басыңыз.",
     setup_install_guide_step3:
-      "«Барлығын таңдау» (Select all) → «Жалғастыру» белгілеп, дүкен атауын енгізіңіз.",
+      "«Барлығын таңдау» (Select all) → «Жалғастыру» (Continue) белгілеп, содан кейін дүкен атауын енгізіңіз.",
     setup_btn_open_installer: "🚀 Базаны орнату және жүйені іске қосу",
     setup_btn_already_installed: "Мен орнатып қойдым — кіру",
     setup_recheck_checking: "Орнату тексерілуде...",
