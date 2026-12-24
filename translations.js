@@ -953,6 +953,24 @@ const translations = {
     setup_btn_activate_sync: "🛡️ Активировать синхронизацию и бэкапы",
     setup_activate_hint:
       "Откроется в новой вкладке. После активации вернитесь сюда и нажмите «Начать работу».",
+    setup_install_title: "Установка Trade Control",
+    setup_install_desc:
+      "Создание базы на вашем Google Диске и активация синхронизации выполняются за один шаг в Установщике.",
+    setup_install_guide_title: "Что нажать на экране предупреждения Google:",
+    setup_install_guide_step1: "Выберите этот же Google-аккаунт.",
+    setup_install_guide_step2:
+      "Нажмите «Дополнительно» → «Перейти на страницу…».",
+    setup_install_guide_step3:
+      "Отметьте «Выбрать все» (Select all) → «Продолжить», затем введите название магазина.",
+    setup_btn_open_installer: "🚀 Установить базу и активировать систему",
+    setup_btn_already_installed: "Я уже установил — войти",
+    setup_recheck_checking: "Проверяем установку...",
+    setup_recheck_not_found:
+      "База ещё не найдена. Завершите установку в открывшейся вкладке Установщика и нажмите кнопку снова.",
+    setup_recheck_error:
+      "Не удалось проверить статус. Проверьте интернет и повторите попытку.",
+    setup_install_footer:
+      "Установщик откроется в новой вкладке. После завершения вернитесь сюда или нажмите «Начать работу».",
     settings_bg_sync: "Фоновая синхронизация (Диск + Kaspi)",
     bg_sync_btn_open: "Активировать / проверить агента",
     bg_sync_status_loading: "Статус обновляется...",
@@ -1936,6 +1954,24 @@ const translations = {
     setup_btn_activate_sync: "🛡️ Синхрондау мен бэкаптарды іске қосу",
     setup_activate_hint:
       "Жаңа қойындыда ашылады. Іске қосқаннан кейін осында оралып, «Жұмысты бастау» түймесін басыңыз.",
+    setup_install_title: "Trade Control орнату",
+    setup_install_desc:
+      "Google Дискіңізде базаны құру және синхрондауды іске қосу Орнатушыда бір қадаммен орындалады.",
+    setup_install_guide_title: "Google ескерту экранында не басу керек:",
+    setup_install_guide_step1: "Дәл осы Google-аккаунтты таңдаңыз.",
+    setup_install_guide_step2:
+      "«Қосымша» (Дополнительно) → «…бетіне өту» түймесін басыңыз.",
+    setup_install_guide_step3:
+      "«Барлығын таңдау» (Select all) → «Жалғастыру» белгілеп, дүкен атауын енгізіңіз.",
+    setup_btn_open_installer: "🚀 Базаны орнату және жүйені іске қосу",
+    setup_btn_already_installed: "Мен орнатып қойдым — кіру",
+    setup_recheck_checking: "Орнату тексерілуде...",
+    setup_recheck_not_found:
+      "База әлі табылмады. Ашылған Орнатушы қойындысында орнатуды аяқтап, түймені қайта басыңыз.",
+    setup_recheck_error:
+      "Күйді тексеру мүмкін болмады. Интернетті тексеріп, қайталап көріңіз.",
+    setup_install_footer:
+      "Орнатушы жаңа қойындыда ашылады. Аяқталған соң осында оралыңыз немесе «Жұмысты бастау» түймесін басыңыз.",
     settings_bg_sync: "Фондық синхрондау (Диск + Kaspi)",
     bg_sync_btn_open: "Агентті іске қосу / тексеру",
     bg_sync_status_loading: "Күйі жаңартылуда...",

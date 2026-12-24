@@ -9,12 +9,9 @@ const GATEWAY_URL = APPS_SCRIPT_URL; // <-- Теперь они одинаков
 // 2. Ключ авторизации Google
 const GOOGLE_CLIENT_ID = "1071015264018-s100se0ek42af15rm9vhq260b3lr7qer.apps.googleusercontent.com";
 
-// === 3. ДАННЫЕ ДЛЯ УСТАНОВЩИКА ===
-// Вставляй сюда полные ссылки на твои шаблоны
-const TEMPLATE_TRADE_URL = "https://docs.google.com/spreadsheets/d/1FVBka2zyM50hSGKE59kyhcZwolMzUq57nkOiwbchaTg/edit?gid=1354673204#gid=1354673204";
-const TEMPLATE_CONFIG_URL = "https://docs.google.com/spreadsheets/d/18J1wePHlRtqcmOA86fHxGwb38s70sJEmZafL2mvUR1I/edit?gid=1992649776#gid=1992649776";
-const ADMIN_EMAIL = "muratanel7@gmail.com"; 
-
+// === 3. УСТАНОВЩИК (POS INSTALLER) ===
+// Ссылки шаблонов (TEMPLATE_TRADE_URL, TEMPLATE_CONFIG_URL) и ADMIN_EMAIL
+// хранятся централизованно в POS Master Control -> Settings и выдаются Установщику динамически.
 // URL деплоя standalone Web App «POS Installer (Test)» (подставьте URL вида https://script.google.com/macros/s/.../exec после публикации)
 const INSTALLER_URL = "https://script.google.com/macros/s/AKfycbzDY5T5yhNE9WByUMn0gimiIjfvrD2xaNTWDwbYcvYH0OzKlYbB3AyaIIxoBMNwZQAb/exec";
 

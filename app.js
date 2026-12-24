@@ -83,33 +83,73 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-const REQUIRED_GOOGLE_OAUTH_SCOPES_ = [
-  "https://www.googleapis.com/auth/drive",
-  "https://www.googleapis.com/auth/spreadsheets",
-];
+function handleCheckStatusResult_(serverResult, currentEmail) {
+  const googleScreen = document.getElementById("google-screen");
+  if (!serverResult || (serverResult.success === false && serverResult.error)) {
+    throw new Error(
+      (serverResult && (serverResult.message || serverResult.error)) ||
+        "Неизвестная ошибка проверки статуса",
+    );
+  }
 
-function hasRequiredGoogleOAuthScopes_(tokenResponse) {
-  if (!tokenResponse) return false;
-  try {
-    if (
-      typeof google !== "undefined" &&
-      google &&
-      google.accounts &&
-      google.accounts.oauth2 &&
-      typeof google.accounts.oauth2.hasGrantedAllScopes === "function"
-    ) {
-      return google.accounts.oauth2.hasGrantedAllScopes(
-        tokenResponse,
-        ...REQUIRED_GOOGLE_OAUTH_SCOPES_,
+  if (
+    serverResult.status === "NEW_USER" ||
+    serverResult.status === "NEW_CLIENT"
+  ) {
+    try {
+      localStorage.removeItem("STAFF_JOIN_KEY");
+    } catch (e) {}
+    if (typeof showInstallerForm === "function") {
+      showInstallerForm(currentEmail);
+    } else {
+      throw new Error(
+        "Функция установки showInstallerForm не найдена в коде!",
       );
     }
-  } catch (e) {}
-  const rawScopes = String(
-    tokenResponse.scope || tokenResponse.granted_scopes || "",
-  ).trim();
-  if (!rawScopes) return false;
-  const grantedSet = new Set(rawScopes.split(/\s+/).filter(Boolean));
-  return REQUIRED_GOOGLE_OAUTH_SCOPES_.every((sc) => grantedSet.has(sc));
+    return "NEW_USER";
+  }
+
+  if (serverResult.status === "EXISTING_CLIENT") {
+    try {
+      localStorage.removeItem("STAFF_JOIN_KEY");
+    } catch (e) {}
+    if (serverResult.api_key) {
+      const nextApiKey = String(serverResult.api_key).trim();
+      let prevApiKey = "";
+      try {
+        prevApiKey = String(
+          localStorage.getItem("CLIENT_API_KEY") ||
+            (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+        ).trim();
+      } catch (e) {}
+      if (
+        prevApiKey &&
+        prevApiKey !== nextApiKey &&
+        typeof clearStaleCachesOnTenantSwitch === "function"
+      ) {
+        clearStaleCachesOnTenantSwitch();
+      }
+      window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
+      window._currentStaffJoinKey = "";
+      window._currentStaffJoinKeyApiKey = "";
+      window.safeLocalStorageSet("CLIENT_API_KEY", nextApiKey, {
+        critical: true,
+      });
+      CLIENT_API_KEY = nextApiKey;
+    }
+    if (googleScreen) googleScreen.style.display = "none";
+    const pinScreen = document.getElementById("pin-screen");
+    if (pinScreen) pinScreen.style.display = "flex";
+    return "EXISTING_CLIENT";
+  }
+
+  if (serverResult.status === "BLOCKED") {
+    throw new Error(translations[currentLang].auth_blocked);
+  }
+
+  throw new Error(
+    "Неизвестный статус от сервера: " + JSON.stringify(serverResult),
+  );
 }
 
 function initGoogleAuth() {
@@ -167,10 +207,10 @@ function initGoogleAuth() {
       return false;
     }
 
+    // Этап 2 онбординга: на tc-hub.cc запрашиваем ТОЛЬКО базовый email (без drive/spreadsheets и красного экрана Google)
     const client = google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
-      scope:
-        "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive",
+      scope: "https://www.googleapis.com/auth/userinfo.email",
 
       callback: (tokenResponse) => {
         isAuthPending = false;
@@ -182,35 +222,6 @@ function initGoogleAuth() {
             (typeof translations !== "undefined" &&
               (translations[activeLang] || translations.ru)) ||
             {};
-
-          if (!hasRequiredGoogleOAuthScopes_(tokenResponse)) {
-            clientAccessToken = "";
-            if (googleScreen) {
-              googleScreen.style.overflowY = "auto";
-              googleScreen.style.padding = "20px 0";
-              googleScreen.style.boxSizing = "border-box";
-              googleScreen.innerHTML = `
-                <div style="margin: auto; max-width: 390px; width: 92%; background: var(--bg-panel); border: 1px solid var(--accent-yellow, #f1c40f); padding: 24px 20px; border-radius: 12px; text-align: center; box-sizing: border-box;">
-                  <div style="font-size: 38px; margin-bottom: 12px;">⚠️</div>
-                  <h2 data-i18n="auth_scopes_missing_title" style="color: var(--accent-yellow, #f1c40f); font-size: 18px; margin: 0 0 10px 0;">${window.escapeHtml(langDict.auth_scopes_missing_title || "")}</h2>
-                  <p data-i18n="auth_scopes_missing_desc" style="color: var(--text-main); font-size: 13px; line-height: 1.5; margin: 0 0 12px 0;">${window.escapeHtml(langDict.auth_scopes_missing_desc || "")}</p>
-                  <div data-i18n="auth_scopes_missing_hint" style="background: rgba(241, 196, 15, 0.1); border: 1px solid rgba(241, 196, 15, 0.3); border-radius: 8px; padding: 10px 12px; color: var(--text-muted); font-size: 12px; line-height: 1.45; margin-bottom: 18px; text-align: left;">${window.escapeHtml(langDict.auth_scopes_missing_hint || "")}</div>
-                  <button
-                    type="button"
-                    id="login-btn-retry-scopes"
-                    onclick="loginWithGoogle(event, true)"
-                    style="background: #4285f4; color: #ffffff; border: none; padding: 13px 20px; border-radius: 6px; font-weight: bold; width: 100%; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px;"
-                  >
-                    <span data-i18n="btn_google">${window.escapeHtml(langDict.btn_google || "ВОЙТИ ЧЕРЕЗ GOOGLE")}</span>
-                  </button>
-                </div>
-              `;
-              if (typeof applyLanguage === "function") {
-                applyLanguage(activeLang);
-              }
-            }
-            return;
-          }
 
           clientAccessToken = tokenResponse.access_token;
 
@@ -256,58 +267,7 @@ function initGoogleAuth() {
               }
             })
             .then((serverResult) => {
-              if (serverResult.success === false && serverResult.error) {
-                throw new Error(serverResult.error);
-              }
-
-              if (
-                serverResult.status === "NEW_USER" ||
-                serverResult.status === "NEW_CLIENT"
-              ) {
-                localStorage.removeItem("STAFF_JOIN_KEY");
-                if (typeof showInstallerForm === "function") {
-                  showInstallerForm(currentEmail);
-                } else {
-                  throw new Error(
-                    "Функция установки showInstallerForm не найдена в коде!",
-                  );
-                }
-              } else if (serverResult.status === "EXISTING_CLIENT") {
-                try {
-                  localStorage.removeItem("STAFF_JOIN_KEY");
-                } catch (e) {}
-                if (serverResult.api_key) {
-                  const nextApiKey = String(serverResult.api_key).trim();
-                  let prevApiKey = "";
-                  try {
-                    prevApiKey = String(
-                      localStorage.getItem("CLIENT_API_KEY") ||
-                        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
-                    ).trim();
-                  } catch (e) {}
-                  if (prevApiKey && prevApiKey !== nextApiKey && typeof clearStaleCachesOnTenantSwitch === "function") {
-                    clearStaleCachesOnTenantSwitch();
-                  }
-                  window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
-                  window._currentStaffJoinKey = "";
-                  window._currentStaffJoinKeyApiKey = "";
-                  window.safeLocalStorageSet(
-                    "CLIENT_API_KEY",
-                    nextApiKey,
-                    { critical: true },
-                  );
-                  CLIENT_API_KEY = nextApiKey;
-                }
-                googleScreen.style.display = "none";
-                document.getElementById("pin-screen").style.display = "flex";
-              } else if (serverResult.status === "BLOCKED") {
-                throw new Error(translations[currentLang].auth_blocked);
-              } else {
-                throw new Error(
-                  "Неизвестный статус от сервера: " +
-                    JSON.stringify(serverResult),
-                );
-              }
+              handleCheckStatusResult_(serverResult, currentEmail);
             })
             .catch((err) => {
               console.error("КРИТИЧЕСКАЯ ОШИБКА:", err);
@@ -10263,105 +10223,86 @@ function qeClearField(e) {
 }
 
 let tokenClient;
-let clientAccessToken = ""; // НОВАЯ ПЕРЕМЕННАЯ: сохраняем токен клиента для Установщика
+let clientAccessToken = "";
 
-function clearSetupStoreNameError() {
-  const input = document.getElementById("setup-store-name");
-  if (input) {
-    input.style.borderColor = "var(--border-main)";
-    input.style.boxShadow = "none";
-  }
-  const errEl = document.getElementById("setup-store-name-error");
-  if (errEl) {
-    errEl.style.display = "none";
+function syncSetupInstallerHref_() {
+  const linkEl = document.getElementById("btn-open-installer-setup");
+  if (!linkEl || typeof window.buildInstallerLaunchUrl !== "function") return;
+  const href = window.buildInstallerLaunchUrl();
+  if (href) {
+    linkEl.setAttribute("href", href);
   }
 }
 
 function showInstallerForm(email) {
   const googleScreen = document.getElementById("google-screen");
   const activeLang = currentLang === "kz" ? "kz" : "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[activeLang] || translations.ru)) ||
+    {};
   const isLightTheme =
     document.body && document.body.classList.contains("light-theme");
   window._setupEmail = email;
+
+  const installerHref =
+    typeof window.buildInstallerLaunchUrl === "function"
+      ? window.buildInstallerLaunchUrl()
+      : "";
 
   googleScreen.style.overflowY = "auto";
   googleScreen.style.padding = "20px 0";
   googleScreen.style.boxSizing = "border-box";
 
   googleScreen.innerHTML = `
-        <div style="margin: auto; max-width: 480px; width: 90%; background: var(--bg-panel); padding: 30px; border-radius: 12px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.5); position: relative; box-sizing: border-box;">
+        <div style="margin: auto; max-width: 440px; width: 92%; background: var(--bg-panel); padding: 26px 22px; border-radius: 14px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.45); position: relative; box-sizing: border-box;">
             
-            <div style="display: flex; justify-content: flex-end; gap: 15px; margin-bottom: 20px;">
-                <button type="button" onclick="toggleSetupTheme()" id="setup-btn-theme" style="background: transparent; border: 1px solid var(--border-main); color: ${isLightTheme ? "var(--text-main)" : "var(--text-muted)"}; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: 0.2s;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 16px;">
+                <button type="button" onclick="toggleSetupTheme()" id="setup-btn-theme" style="background: transparent; border: 1px solid var(--border-main); color: ${isLightTheme ? "var(--text-main)" : "var(--text-muted)"}; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: 0.2s;">
                     ${isLightTheme ? "🌙 Dark" : "☀️ Light"}
                 </button>
-                <button type="button" onclick="toggleSetupLang()" id="setup-btn-lang" style="background: transparent; border: 1px solid var(--border-main); color: var(--text-muted); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: 0.2s; font-weight: bold;">
+                <button type="button" onclick="toggleSetupLang()" id="setup-btn-lang" style="background: transparent; border: 1px solid var(--border-main); color: var(--text-muted); padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: 0.2s; font-weight: bold;">
                     ${activeLang === "ru" ? "KZ" : "RU"}
                 </button>
             </div>
 
-            <h2 style="margin-top: 0; color: var(--accent-yellow); text-align: center; font-weight: var(--font-weight-main);" data-i18n="setup_title">
-                Активация Системы
+            <h2 style="margin: 0 0 8px 0; color: var(--accent-yellow); text-align: center; font-size: 21px; font-weight: 800;" data-i18n="setup_install_title">
+                ${window.escapeHtml(dict.setup_install_title || "Установка Trade Control")}
             </h2>
+            <p style="margin: 0 0 16px 0; color: var(--text-muted); text-align: center; font-size: 13px; line-height: 1.45;" data-i18n="setup_install_desc">
+                ${window.escapeHtml(dict.setup_install_desc || "")}
+            </p>
             
-            <div style="background: var(--bg-hover); padding: 12px; border-radius: 6px; text-align: center; margin-bottom: 25px; border: 1px solid var(--border-main); font-size: 14px;">
-                <span style="color: var(--text-muted);" data-i18n="setup_account">Аккаунт:</span>
+            <div style="background: var(--bg-hover); padding: 11px 12px; border-radius: 8px; text-align: center; margin-bottom: 16px; border: 1px solid var(--border-main); font-size: 13px; word-break: break-word;">
+                <span style="color: var(--text-muted);" data-i18n="setup_account">${window.escapeHtml(dict.setup_account || "Аккаунт:")}</span>
                 <strong style="color: var(--text-main); margin-left: 5px;">${window.escapeHtml(email)}</strong>
             </div>
 
-            <div style="margin-bottom: 20px;">
-                <label for="setup-store-name" style="display: block; margin-bottom: 8px; font-weight: bold; font-size: 14px; color: var(--text-main);" data-i18n="setup_store_name">
-                    Название магазина
-                </label>
-                <input type="text" id="setup-store-name" required data-i18n-placeholder="setup_store_name_placeholder" placeholder="Например: Супермаркет Алатау" oninput="clearSetupStoreNameError()"
-                    style="width: 100%; box-sizing: border-box; padding: 12px 15px; background-color: var(--bg-card); border: 1px solid var(--border-main); color: var(--text-main); border-radius: 6px; font-size: 16px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;">
-                <div id="setup-store-name-error" data-i18n="setup_store_name_required" style="display: none; color: var(--accent-red, #e74c3c); font-size: 12px; font-weight: bold; margin-top: 6px; line-height: 1.35;"></div>
+            <div style="background: var(--bg-card); border: 1px solid var(--border-main); border-radius: 10px; padding: 13px 14px; margin-bottom: 18px;">
+                <div data-i18n="setup_install_guide_title" style="color: var(--text-main); font-size: 13px; font-weight: 700; margin-bottom: 8px;">
+                    ${window.escapeHtml(dict.setup_install_guide_title || "")}
+                </div>
+                <ol style="margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12.5px; line-height: 1.5;">
+                    <li data-i18n="setup_install_guide_step1" style="margin-bottom: 5px;">${window.escapeHtml(dict.setup_install_guide_step1 || "")}</li>
+                    <li data-i18n="setup_install_guide_step2" style="margin-bottom: 5px;">${window.escapeHtml(dict.setup_install_guide_step2 || "")}</li>
+                    <li data-i18n="setup_install_guide_step3">${window.escapeHtml(dict.setup_install_guide_step3 || "")}</li>
+                </ol>
             </div>
 
-            <div style="margin-bottom: 25px;">
-                <label style="display: block; margin-bottom: 8px; font-weight: bold; font-size: 14px; color: var(--text-main);" data-i18n="setup_plan">
-                    Тип лицензии
-                </label>
-                <select id="setup-plan-type" 
-                    style="width: 100%; padding: 12px 15px; background-color: var(--bg-card); border: 1px solid var(--border-main); color: var(--text-main); border-radius: 6px; font-size: 16px; outline: none; cursor: pointer;">
-                    <option value="trial" data-i18n="setup_plan_trial">Тест (14 дней)</option>
-                    <option value="pro" data-i18n="setup_plan_pro">Полная версия</option>
-                </select>
-            </div>
+            <a id="btn-open-installer-setup" href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" data-i18n="setup_btn_open_installer"
+                style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 15px 16px; background-color: var(--accent-green, #2ecc71); color: #ffffff; border-radius: 8px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(46, 204, 113, 0.3); margin-bottom: 10px;">
+                ${window.escapeHtml(dict.setup_btn_open_installer || "🚀 Установить базу и активировать систему")}
+            </a>
 
-            <button type="button" id="btn-start-setup" onclick="submitSetup(window._setupEmail)" 
-                style="width: 100%; padding: 15px; font-size: 16px; background-color: var(--accent-blue); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: opacity 0.2s;">
-                <span data-i18n="setup_btn_start">Развернуть базу данных</span>
+            <button type="button" id="btn-recheck-installed" onclick="recheckClientStatusAfterInstall()" data-i18n="setup_btn_already_installed"
+                style="width: 100%; padding: 13px 16px; background: transparent; color: var(--text-main); border: 1px solid var(--border-light, var(--border-main)); border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 14px; transition: opacity 0.2s;">
+                ${window.escapeHtml(dict.setup_btn_already_installed || "Я уже установил — войти")}
             </button>
 
-            <!-- 1. НОВАЯ КАРТОЧКА: Отказ в лицензии -->
-            <div id="license-error-card" style="display: none; background: var(--bg-card); border: 1px solid var(--accent-red); padding: 15px; border-radius: 8px; margin-top: 15px; text-align: left;">
-                <div style="font-size: 24px; margin-bottom: 10px;">🛑</div>
-                <h3 data-i18n="setup_license_error_title" style="color: var(--accent-red); margin-bottom: 5px;"></h3>
-                <p data-i18n="setup_license_error_desc" style="color: var(--text-main); font-size: 14px; margin-bottom: 10px;"></p>
-                <ul style="color: var(--text-muted); font-size: 12px; margin-left: 20px; line-height: 1.5;">
-                    <li data-i18n="setup_license_error_step1"></li>
-                    <li data-i18n="setup_license_error_step2"></li>
-                </ul>
-            </div>
+            <div id="setup-recheck-status" style="display: none; margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;"></div>
 
-            <!-- 2. СТАРАЯ КАРТОЧКА: Ошибка сети -->
-            <div id="network-error-card" style="display: none; margin-top: 15px; padding: 15px; background-color: rgba(255, 170, 0, 0.08); border: 1px solid rgba(255, 170, 0, 0.3); border-radius: 8px; text-align: left; box-sizing: border-box;">
-                <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                    <span style="font-size: 18px; margin-right: 10px;">⚠️</span>
-                    <strong style="color: #ffb74d; font-size: 14px; letter-spacing: 0.3px;" data-i18n="setup_network_error_title"></strong>
-                </div>
-                <p style="color: #e0e0e0; font-size: 13px; margin: 0 0 12px 0; line-height: 1.4;" data-i18n="setup_network_error_desc"></p>
-                <ul style="color: #aaaaaa; font-size: 12px; margin: 0; padding-left: 20px; line-height: 1.5;">
-                    <li style="margin-bottom: 4px;" data-i18n="setup_network_error_step1"></li>
-                    <li style="margin-bottom: 4px;" data-i18n="setup_network_error_step2"></li>
-                    <li data-i18n="setup_network_error_step3"></li>
-                </ul>
-            </div>
-            
-            <!-- Подвал -->
-            <div style="text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 15px;" data-i18n="setup_footer">
-                Система автоматически создаст структуру папок на вашем Google Диске.
+            <div style="text-align: center; font-size: 11.5px; color: var(--text-muted); margin-top: 14px; line-height: 1.4;" data-i18n="setup_install_footer">
+                ${window.escapeHtml(dict.setup_install_footer || "")}
             </div>
         </div>
     `;
@@ -10369,6 +10310,7 @@ function showInstallerForm(email) {
   if (typeof applyLanguage === "function") {
     applyLanguage(activeLang);
   }
+  syncSetupInstallerHref_();
 }
 
 function toggleSetupTheme() {
@@ -10379,13 +10321,16 @@ function toggleSetupTheme() {
   notifyHelpViewerTheme(currentTheme);
 
   const btn = document.getElementById("setup-btn-theme");
-  if (isLight) {
-    btn.innerText = "🌙 Dark";
-    btn.style.color = "var(--text-main)";
-  } else {
-    btn.innerText = "☀️ Light";
-    btn.style.color = "var(--text-muted)";
+  if (btn) {
+    if (isLight) {
+      btn.innerText = "🌙 Dark";
+      btn.style.color = "var(--text-main)";
+    } else {
+      btn.innerText = "☀️ Light";
+      btn.style.color = "var(--text-muted)";
+    }
   }
+  syncSetupInstallerHref_();
 }
 
 function toggleSetupLang() {
@@ -10401,421 +10346,133 @@ function toggleSetupLang() {
   if (typeof applyLanguage === "function") {
     applyLanguage(currentLang); // Переводим интерфейс мгновенно
   }
+  syncSetupInstallerHref_();
 }
 
-async function submitSetup(email) {
-  const btn = document.getElementById("btn-start-setup");
-  if (!btn) return;
+async function recheckClientStatusAfterInstall() {
+  const btn = document.getElementById("btn-recheck-installed");
+  const statusBox = document.getElementById("setup-recheck-status");
+  const activeLang = currentLang === "kz" ? "kz" : "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[activeLang] || translations.ru)) ||
+    {};
 
-  // 1. ВАЛИДАЦИЯ НАЗВАНИЯ МАГАЗИНА (обязательное поле, без заглушки)
-  const storeNameInput = document.getElementById("setup-store-name");
-  const storeName = storeNameInput ? storeNameInput.value.trim() : "";
-  if (!storeName) {
-    if (storeNameInput) {
-      storeNameInput.style.borderColor = "var(--accent-red, #e74c3c)";
-      storeNameInput.style.boxShadow = "0 0 0 2px rgba(231, 76, 60, 0.25)";
-      storeNameInput.focus();
-      if (typeof storeNameInput.scrollIntoView === "function") {
-        storeNameInput.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-    }
-    const storeErrEl = document.getElementById("setup-store-name-error");
-    if (storeErrEl) {
-      const activeLang = currentLang === "kz" ? "kz" : "ru";
-      const d =
-        (typeof translations !== "undefined" &&
-          (translations[activeLang] || translations.ru)) ||
-        {};
-      storeErrEl.innerText =
-        d.setup_store_name_required ||
-        "Введите название магазина — поле обязательно для заполнения.";
-      storeErrEl.style.display = "block";
-    }
-    return;
-  }
-  clearSetupStoreNameError();
-
-  // 2. БЛОКИРУЕМ КНОПКУ (от двойных кликов)
-  btn.disabled = true;
-  btn.style.opacity = "0.7";
-
-  // 3. === ПОЛНАЯ ОЧИСТКА ИНТЕРФЕЙСА ОТ ПРОШЛЫХ ОШИБОК ===
-  const networkCard = document.getElementById("network-error-card");
-  if (networkCard) networkCard.style.display = "none";
-
-  const licenseCard = document.getElementById("license-error-card");
-  if (licenseCard) licenseCard.style.display = "none";
-
-  const errEl = document.getElementById("setupError");
-  if (errEl) {
-    errEl.innerHTML = "";
-    errEl.style.display = "none";
-  }
-  // ========================================================
-
-  // 4. СЧИТЫВАЕМ ТИП ЛИЦЕНЗИИ
-  const planType = document.getElementById("setup-plan-type").value;
-
-  // 4. ПРОВЕРКА ТОКЕНА
   if (!clientAccessToken) {
-    console.error("❌ Ошибка: Нет clientAccessToken");
-    showSetupError(
-      "Ошибка доступа к Диску. Попробуйте обновить страницу и войти заново.",
-    );
-    btn.disabled = false; // Оживляем кнопку
-    btn.style.opacity = "1";
+    loginWithGoogle();
     return;
   }
 
-  const extractId = (url) => {
-    if (!url) return null;
-    const match = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
-    return match ? match[1] : url.trim();
+  if (btn) {
+    btn.disabled = true;
+    btn.style.opacity = "0.65";
+    btn.removeAttribute("data-i18n");
+    btn.textContent =
+      "⏳ " + (dict.setup_recheck_checking || "Проверяем установку...");
+  }
+  if (statusBox) {
+    statusBox.style.display = "none";
+    statusBox.textContent = "";
+  }
+
+  const showNotice = (tone, key, fallback) => {
+    if (!statusBox) return;
+    const isErr = tone === "err";
+    statusBox.style.display = "block";
+    statusBox.style.background = isErr
+      ? "rgba(231, 76, 60, 0.12)"
+      : "rgba(241, 196, 15, 0.1)";
+    statusBox.style.border = isErr
+      ? "1px solid rgba(231, 76, 60, 0.45)"
+      : "1px solid rgba(241, 196, 15, 0.4)";
+    statusBox.style.color = isErr
+      ? "var(--accent-red, #e74c3c)"
+      : "var(--accent-yellow, #f1c40f)";
+    if (key) {
+      statusBox.setAttribute("data-i18n", key);
+      statusBox.textContent = dict[key] || fallback || "";
+    } else {
+      statusBox.removeAttribute("data-i18n");
+      statusBox.textContent = fallback || "";
+    }
   };
 
-  // 5. ПРОВЕРКА ID ШАБЛОНОВ
-  console.log("🔍 Проверка ID шаблонов...");
-  const tradeId = extractId(
-    typeof TEMPLATE_TRADE_URL !== "undefined" ? TEMPLATE_TRADE_URL : "",
-  );
-  const configId = extractId(
-    typeof TEMPLATE_CONFIG_URL !== "undefined" ? TEMPLATE_CONFIG_URL : "",
-  );
-
-  if (!tradeId || !configId) {
-    console.error("❌ Ошибка: Неверный формат ссылок на шаблоны", {
-      tradeId,
-      configId,
-    });
-    showSetupError("Системная ошибка: Неверный формат ссылок на шаблоны.");
-    btn.disabled = false; // Оживляем кнопку
-    btn.style.opacity = "1";
-    return;
-  }
-
-  console.log(
-    "✅ Все проверки пройдены, начинаем проверку лицензии и создание папок!",
-  );
-
   try {
-    const lang = typeof currentLang !== "undefined" ? currentLang : "ru";
-    const dict =
-      typeof translations !== "undefined" && translations[lang]
-        ? translations[lang]
-        : {};
-
-    // === НОВЫЙ БЛОК: ПРОВЕРКА ЛИЦЕНЗИИ ПЕРЕД УСТАНОВКОЙ ===
-    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${lang === "kz" ? "Лицензияны тексеру..." : "Проверка лицензии..."}</span>`;
-
-    const checkRes = await fetch(GATEWAY_URL, {
+    const res = await fetch(GATEWAY_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
-        action: "checkLicense",
-        email: email,
+        action: "check_status",
+        email: window._setupEmail || "",
         google_access_token: clientAccessToken,
-        storeName: storeName,
       }),
     });
-
-    if (!checkRes.ok)
-      throw new Error("NetworkError: Сбой сервера при проверке базы.");
-    const checkResult = await checkRes.json();
-
-    // Если статус 'error'
-    if (checkResult.status === "error") {
-      if (checkResult.message === "already_exists") {
-        // 1. Показываем карточку
-        const licenseCard = document.getElementById("license-error-card");
-        if (licenseCard) licenseCard.style.display = "block";
-
-        // 2. Оживляем кнопку для новой попытки
-        btn.disabled = false;
-        btn.style.opacity = "1";
-        btn.innerHTML =
-          dict.setup_btn_retry ||
-          (lang === "kz" ? "Қайталау" : "Повторить попытку");
-
-        return; // 🛑 ЖЕСТКО БЛОКИРУЕМ ДАЛЬНЕЙШЕЕ СОЗДАНИЕ ПАПОК
-      } else {
-        throw new Error(`Ошибка базы данных: ${checkResult.message}`);
-      }
+    const text = await res.text();
+    let serverResult = null;
+    try {
+      serverResult = JSON.parse(text);
+    } catch (parseErr) {
+      throw new Error("INVALID_JSON");
     }
 
-    // Если статус 'success' (новое подключение или 'resume' после сбоя) — идем дальше
-    // =======================================================
-
-    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${dict.setup_process_folder || "Создание..."}</span>`;
-
-    // 1. НАХОДИМ ИЛИ СОЗДАЕМ КОРНЕВУЮ ПАПКУ
-    const rootFolderName = `POS_System_Data - ${storeName}`;
-    const rootId = await getOrCreateDriveFolder(
-      rootFolderName,
-      clientAccessToken,
-    );
-
-    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${translations[currentLang].setup_process_struct}</span>`;
-
-    // 2. НАХОДИМ ИЛИ СОЗДАЕМ ПОДПАПКИ СТРОГО ПО ОЧЕРЕДИ
-    let folderIds = {};
-
-    // ДОБАВЬТЕ ЭТУ СТРОКУ: Кладем ID корневой папки в объект
-    folderIds["POS_Root"] = rootId;
-
-    const subfolders = [
-      "POS_Backups",
-      "POS_Images",
-      "POS_Invoices",
-      "POS_Secret_Backups",
-    ];
-
-    for (const name of subfolders) {
-      folderIds[name] = await getOrCreateDriveFolder(
-        name,
-        clientAccessToken,
-        rootId,
-      );
-    }
-
-    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${translations[currentLang].setup_process_copy}</span>`;
-
-    // 3. Копируем Золотые Шаблоны
-    const copyTradeRes = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${tradeId}/copy`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + clientAccessToken,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: `[POS] ${storeName} - Trade Control`,
-          parents: [rootId],
-        }),
-      },
-    );
-    if (!copyTradeRes.ok)
-      throw new Error("Сбой при копировании базы данных Trade Control.");
-    const newTrade = await copyTradeRes.json();
-
-    const copyConfigRes = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${configId}/copy`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + clientAccessToken,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: `[POS] ${storeName} - Config`,
-          parents: [rootId],
-        }),
-      },
-    );
-    if (!copyConfigRes.ok)
-      throw new Error("Сбой при копировании базы данных Config.");
-    const newConfig = await copyConfigRes.json();
-
-    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${translations[currentLang].setup_process_perms}</span>`;
-
-    // 4. Настраиваем права
-    const permRes = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${rootId}/permissions`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + clientAccessToken,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          role: "writer",
-          type: "user",
-          emailAddress: ADMIN_EMAIL,
-        }),
-      },
-    );
-    if (!permRes.ok)
-      throw new Error(`Сбой выдачи прав серверу (${ADMIN_EMAIL})`);
-
-    btn.innerHTML = `⚙️ <span style="font-size: 14px;">${translations[currentLang].setup_process_reg}</span>`;
-
-    // 5. Отправляем все данные на сервер
-    const regRes = await fetch(GATEWAY_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "createTenant",
-        email: email,
-        google_access_token: clientAccessToken,
-        storeName: storeName,
-        plan: planType,
-        lang: currentLang,
-        tradeId: newTrade.id,
-        configId: newConfig.id,
-        folders: folderIds,
-      }),
-    });
-
-    if (!regRes.ok) throw new Error(`Сервер вернул статус ${regRes.status}`);
-    const result = await regRes.json();
-
-    if (result.success) {
-      const activeLang = currentLang === "kz" ? "kz" : "ru";
-      if (typeof clearStaleCachesOnTenantSwitch === "function") {
-        clearStaleCachesOnTenantSwitch();
-      }
-      currentLang = activeLang;
-      window.appCurrentLang = activeLang;
-      window.safeLocalStorageSet("pos_lang", activeLang);
-      const successDict =
-        (typeof translations !== "undefined" &&
-          (translations[activeLang] || translations.ru)) ||
-        {};
-      try {
-        localStorage.removeItem("STAFF_JOIN_KEY");
-      } catch (e) {}
-      window.safeLocalStorageSet("CLIENT_API_KEY", result.api_key, {
-        critical: true,
-      });
-      CLIENT_API_KEY = result.api_key;
-      const installerBaseUrl =
-        typeof INSTALLER_URL !== "undefined"
-          ? String(INSTALLER_URL || "").trim()
-          : "";
-      const installerLang = activeLang;
-      const installerTheme =
-        typeof window.getCurrentPosTheme === "function"
-          ? window.getCurrentPosTheme()
-          : document.body && document.body.classList.contains("light-theme")
-            ? "light"
-            : "dark";
-      const installerHref = installerBaseUrl
-        ? `${installerBaseUrl}${installerBaseUrl.includes("?") ? "&" : "?"}lang=${encodeURIComponent(installerLang)}&theme=${encodeURIComponent(installerTheme)}`
-        : "";
-      const installerBlockHtml = installerHref
-        ? `
-                        <div style="background: rgba(46, 204, 113, 0.1); border: 1px solid rgba(46, 204, 113, 0.5); padding: 15px 14px; border-radius: 10px; margin-bottom: 14px; text-align: left;">
-                            <div data-i18n="setup_activate_card_title" style="color: var(--accent-green, #2ecc71); font-weight: bold; font-size: 15px; margin-bottom: 6px;">${window.escapeHtml(successDict.setup_activate_card_title || "")}</div>
-                            <p data-i18n="setup_activate_card_desc" style="color: var(--text-main); font-size: 13px; line-height: 1.4; margin: 0 0 10px 0;">${window.escapeHtml(successDict.setup_activate_card_desc || "")}</p>
-                            <div style="background: var(--bg-card); border: 1px solid var(--border-main); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;">
-                                <div data-i18n="setup_activate_guide_title" style="color: var(--text-main); font-size: 12px; font-weight: bold; margin-bottom: 6px;">${window.escapeHtml(successDict.setup_activate_guide_title || "")}</div>
-                                <ol style="margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12px; line-height: 1.45;">
-                                    <li data-i18n="setup_activate_guide_step1" style="margin-bottom: 4px;">${window.escapeHtml(successDict.setup_activate_guide_step1 || "")}</li>
-                                    <li data-i18n="setup_activate_guide_step2" style="margin-bottom: 4px;">${window.escapeHtml(successDict.setup_activate_guide_step2 || "")}</li>
-                                    <li data-i18n="setup_activate_guide_step3">${window.escapeHtml(successDict.setup_activate_guide_step3 || "")}</li>
-                                </ol>
-                            </div>
-                            <a href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" data-i18n="setup_btn_activate_sync" style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 15px 16px; background-color: var(--accent-green, #2ecc71); color: #ffffff; border-radius: 8px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(46, 204, 113, 0.3);">
-                                ${window.escapeHtml(successDict.setup_btn_activate_sync || "")}
-                            </a>
-                            <div data-i18n="setup_activate_hint" style="color: var(--text-muted); font-size: 11px; line-height: 1.35; margin-top: 8px;">${window.escapeHtml(successDict.setup_activate_hint || "")}</div>
-                        </div>
-          `
-        : "";
-
-      const googleScreenEl = document.getElementById("google-screen");
-      googleScreenEl.style.overflowY = "auto";
-      googleScreenEl.style.padding = "20px 0";
-      googleScreenEl.style.boxSizing = "border-box";
-      googleScreenEl.innerHTML = `
-                    <div style="margin: auto; text-align: center; max-width: 420px; width: 92%; box-sizing: border-box;">
-                        <div style="font-size: 46px; margin-bottom: 10px;">✅</div>
-                        <h2 data-i18n="setup_success_title" style="color: var(--accent-green); margin: 0 0 8px 0;">${window.escapeHtml(successDict.setup_success_title || "")}</h2>
-                        <p data-i18n="setup_success_desc" style="color: var(--text-main); margin: 0 0 14px 0; font-size: 14px;">${window.escapeHtml(successDict.setup_success_desc || "")}</p>
-                        <div style="background: var(--bg-card); border: 1px dashed var(--accent-yellow); padding: 12px 14px; border-radius: 8px; margin-bottom: 14px;">
-                            <span data-i18n="setup_pin_msg" style="color: var(--text-muted); font-size: 12px; display: block; margin-bottom: 4px;">${window.escapeHtml(successDict.setup_pin_msg || "")}</span>
-                            <span style="color: var(--accent-yellow); font-size: 24px; font-weight: bold; letter-spacing: 2px;">1111</span>
-                        </div>
-                        ${installerBlockHtml}
-                        <button type="button" onclick="window.location.reload(true);" data-i18n="setup_btn_start_work" style="padding: 13px 24px; background: transparent; color: var(--text-main); border: 1px solid var(--border-light, var(--border-main)); border-radius: 8px; cursor: pointer; font-weight: 700; width: 100%; font-size: 14px;">
-                            ${window.escapeHtml(successDict.setup_btn_start_work || "")}
-                        </button>
-                    </div>
-                `;
-      if (typeof applyLanguage === "function") {
-        applyLanguage(activeLang);
-      }
-    } else {
-      showSetupError(
-        result.error || "Неизвестная ошибка сервера при регистрации.",
-      );
-    }
-  } catch (error) {
-    // 🚨 ВЫВОДИМ РЕАЛЬНУЮ ОШИБКУ В КОНСОЛЬ
-    const lang = typeof currentLang !== "undefined" ? currentLang : "ru";
-    const dict =
-      typeof translations !== "undefined" && translations[lang]
-        ? translations[lang]
-        : {};
-
-    // 1. Оживляем кнопку
-    const actionBtn = document.getElementById("btn-start-setup");
-    if (actionBtn) {
-      actionBtn.disabled = false;
-      actionBtn.removeAttribute("disabled");
-      actionBtn.style.opacity = "1";
-      actionBtn.style.pointerEvents = "auto";
-      actionBtn.innerHTML =
-        dict.setup_btn_retry ||
-        (lang === "kz" ? "Қайталау" : "Повторить попытку");
-    }
-
-    // 2. УБРАЛИ 'TypeError', теперь ловим ТОЛЬКО реальные проблемы с сетью
     if (
-      error.message.includes("Failed to fetch") ||
-      error.message.includes("NetworkError")
+      serverResult &&
+      serverResult.success === false &&
+      (serverResult.error === "INVALID_GOOGLE_TOKEN" ||
+        serverResult.error === "GOOGLE_TOKEN_MISSING")
     ) {
-      const card = document.getElementById("network-error-card");
-      if (card) {
-        card.style.display = "block";
+      clientAccessToken = "";
+      loginWithGoogle();
+      return;
+    }
 
-        const title = card.querySelector(
-          '[data-i18n="setup_network_error_title"]',
-        );
-        const desc = card.querySelector(
-          '[data-i18n="setup_network_error_desc"]',
-        );
-        const step1 = card.querySelector(
-          '[data-i18n="setup_network_error_step1"]',
-        );
-        const step2 = card.querySelector(
-          '[data-i18n="setup_network_error_step2"]',
-        );
-        const step3 = card.querySelector(
-          '[data-i18n="setup_network_error_step3"]',
-        );
+    if (serverResult && serverResult.status === "EXISTING_CLIENT") {
+      handleCheckStatusResult_(serverResult, window._setupEmail || "");
+      return;
+    }
 
-        if (title)
-          title.innerHTML =
-            dict.setup_network_error_title || "⚠️ Нет связи с Google Диском";
-        if (desc) desc.innerHTML = dict.setup_network_error_desc || "Сбой сети";
-        if (step1)
-          step1.innerHTML =
-            dict.setup_network_error_step1 || "Проверьте интернет";
-        if (step2)
-          step2.innerHTML =
-            dict.setup_network_error_step2 || "Отключите антивирус";
-        if (step3)
-          step3.innerHTML = dict.setup_network_error_step3 || "Смените браузер";
-      }
-    } else {
-      // 3. Выводим все остальные (скрытые) ошибки стандартным способом
-      if (typeof showSetupError === "function") {
-        showSetupError("Системный сбой: " + error.message);
-      }
+    if (
+      serverResult &&
+      (serverResult.status === "NEW_USER" ||
+        serverResult.status === "NEW_CLIENT")
+    ) {
+      showNotice(
+        "warn",
+        "setup_recheck_not_found",
+        "База ещё не найдена. Завершите установку в открывшейся вкладке Установщика и нажмите кнопку снова.",
+      );
+      return;
+    }
+
+    if (serverResult && serverResult.status === "BLOCKED") {
+      showNotice(
+        "err",
+        "auth_blocked",
+        "Доступ приостановлен. Обратитесь в поддержку.",
+      );
+      return;
+    }
+
+    showNotice(
+      "err",
+      "setup_recheck_error",
+      "Не удалось проверить статус. Проверьте интернет и повторите попытку.",
+    );
+  } catch (err) {
+    showNotice(
+      "err",
+      "setup_recheck_error",
+      "Не удалось проверить статус. Проверьте интернет и повторите попытку.",
+    );
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.style.opacity = "1";
+      btn.setAttribute("data-i18n", "setup_btn_already_installed");
+      btn.textContent =
+        dict.setup_btn_already_installed || "Я уже установил — войти";
     }
   }
-}
-
-function showSetupError(errorMessage) {
-  const btn = document.getElementById("btn-start-setup");
-  if (btn) {
-    btn.disabled = false;
-    btn.style.opacity = "1";
-    btn.style.backgroundColor = "var(--accent-red)";
-    btn.innerHTML = "❌ Ошибка. Попробовать снова";
-  }
-  alert("Ошибка развертывания:\n" + errorMessage);
 }
 // ===================================================================
 
@@ -11585,59 +11242,6 @@ function showUpdatePrompt(newVersion) {
 }
 
 setInterval(checkForAppUpdates, 15 * 60 * 1000);
-
-/**
- * Ищет папку по имени. Если parentId указан, ищет строго внутри родителя.
- * Возвращает ID найденной папки или создает новую.
- */
-async function getOrCreateDriveFolder(
-  folderName,
-  accessToken,
-  parentId = null,
-) {
-  let query = `mimeType='application/vnd.google-apps.folder' and name='${folderName}' and trashed=false`;
-  if (parentId) {
-    query += ` and '${parentId}' in parents`;
-  }
-
-  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id, name)`;
-
-  // 1. Пытаемся найти
-  const searchRes = await fetch(searchUrl, {
-    method: "GET",
-    headers: { Authorization: "Bearer " + accessToken },
-  });
-
-  if (!searchRes.ok)
-    throw new Error(`NetworkError: Ошибка при поиске папки ${folderName}`);
-  const searchData = await searchRes.json();
-
-  // Если папка уже есть — просто отдаем её ID
-  if (searchData.files && searchData.files.length > 0) {
-    return searchData.files[0].id;
-  }
-
-  // 2. Если не нашли — создаем
-  const metadata = {
-    name: folderName,
-    mimeType: "application/vnd.google-apps.folder",
-  };
-  if (parentId) metadata.parents = [parentId];
-
-  const createRes = await fetch("https://www.googleapis.com/drive/v3/files", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + accessToken,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(metadata),
-  });
-
-  if (!createRes.ok)
-    throw new Error(`NetworkError: Ошибка при создании папки ${folderName}`);
-  const createData = await createRes.json();
-  return createData.id;
-}
 
 function openDriveBase() {
   // ЗАХЛОПЫВАЕМ МЕНЮ НАСТРОЕК ПЕРЕД ОТКРЫТИЕМ
