@@ -83,6 +83,35 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+const REQUIRED_GOOGLE_OAUTH_SCOPES_ = [
+  "https://www.googleapis.com/auth/drive",
+  "https://www.googleapis.com/auth/spreadsheets",
+];
+
+function hasRequiredGoogleOAuthScopes_(tokenResponse) {
+  if (!tokenResponse) return false;
+  try {
+    if (
+      typeof google !== "undefined" &&
+      google &&
+      google.accounts &&
+      google.accounts.oauth2 &&
+      typeof google.accounts.oauth2.hasGrantedAllScopes === "function"
+    ) {
+      return google.accounts.oauth2.hasGrantedAllScopes(
+        tokenResponse,
+        ...REQUIRED_GOOGLE_OAUTH_SCOPES_,
+      );
+    }
+  } catch (e) {}
+  const rawScopes = String(
+    tokenResponse.scope || tokenResponse.granted_scopes || "",
+  ).trim();
+  if (!rawScopes) return false;
+  const grantedSet = new Set(rawScopes.split(/\s+/).filter(Boolean));
+  return REQUIRED_GOOGLE_OAUTH_SCOPES_.every((sc) => grantedSet.has(sc));
+}
+
 function initGoogleAuth() {
   try {
     if (isBadInAppBrowser()) {
@@ -147,14 +176,48 @@ function initGoogleAuth() {
         isAuthPending = false;
 
         if (tokenResponse && tokenResponse.access_token) {
-          clientAccessToken = tokenResponse.access_token;
-
           const googleScreen = document.getElementById("google-screen");
+          const activeLang = currentLang === "kz" ? "kz" : "ru";
+          const langDict =
+            (typeof translations !== "undefined" &&
+              (translations[activeLang] || translations.ru)) ||
+            {};
+
+          if (!hasRequiredGoogleOAuthScopes_(tokenResponse)) {
+            clientAccessToken = "";
+            if (googleScreen) {
+              googleScreen.style.overflowY = "auto";
+              googleScreen.style.padding = "20px 0";
+              googleScreen.style.boxSizing = "border-box";
+              googleScreen.innerHTML = `
+                <div style="margin: auto; max-width: 390px; width: 92%; background: var(--bg-panel); border: 1px solid var(--accent-yellow, #f1c40f); padding: 24px 20px; border-radius: 12px; text-align: center; box-sizing: border-box;">
+                  <div style="font-size: 38px; margin-bottom: 12px;">⚠️</div>
+                  <h2 data-i18n="auth_scopes_missing_title" style="color: var(--accent-yellow, #f1c40f); font-size: 18px; margin: 0 0 10px 0;">${window.escapeHtml(langDict.auth_scopes_missing_title || "")}</h2>
+                  <p data-i18n="auth_scopes_missing_desc" style="color: var(--text-main); font-size: 13px; line-height: 1.5; margin: 0 0 12px 0;">${window.escapeHtml(langDict.auth_scopes_missing_desc || "")}</p>
+                  <div data-i18n="auth_scopes_missing_hint" style="background: rgba(241, 196, 15, 0.1); border: 1px solid rgba(241, 196, 15, 0.3); border-radius: 8px; padding: 10px 12px; color: var(--text-muted); font-size: 12px; line-height: 1.45; margin-bottom: 18px; text-align: left;">${window.escapeHtml(langDict.auth_scopes_missing_hint || "")}</div>
+                  <button
+                    type="button"
+                    id="login-btn-retry-scopes"
+                    onclick="loginWithGoogle(event, true)"
+                    style="background: #4285f4; color: #ffffff; border: none; padding: 13px 20px; border-radius: 6px; font-weight: bold; width: 100%; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px;"
+                  >
+                    <span data-i18n="btn_google">${window.escapeHtml(langDict.btn_google || "ВОЙТИ ЧЕРЕЗ GOOGLE")}</span>
+                  </button>
+                </div>
+              `;
+              if (typeof applyLanguage === "function") {
+                applyLanguage(activeLang);
+              }
+            }
+            return;
+          }
+
+          clientAccessToken = tokenResponse.access_token;
 
           // Отрисовка с подстановкой текста из словаря и сохранением data-i18n для смены языка на лету
           googleScreen.innerHTML = `
-                        <h2 data-i18n="auth_checking" style="color: var(--accent-yellow); margin-bottom: 15px;">${translations[currentLang].auth_checking}</h2>
-                        <p data-i18n="auth_connecting" style="color: var(--text-main);">${translations[currentLang].auth_connecting}</p>
+                        <h2 data-i18n="auth_checking" style="color: var(--accent-yellow); margin-bottom: 15px;">${langDict.auth_checking || ""}</h2>
+                        <p data-i18n="auth_connecting" style="color: var(--text-main);">${langDict.auth_connecting || ""}</p>
                     `;
 
           let currentEmail = "";
@@ -274,7 +337,8 @@ function initGoogleAuth() {
   }
 }
 
-function loginWithGoogle() {
+function loginWithGoogle(event, forceConsent) {
+  const tokenReqOpts = forceConsent ? { prompt: "consent" } : undefined;
   let activeClient =
     window.tokenClient ||
     (typeof tokenClient !== "undefined" ? tokenClient : null);
@@ -285,7 +349,11 @@ function loginWithGoogle() {
       (typeof tokenClient !== "undefined" ? tokenClient : null);
   }
   if (activeClient && typeof activeClient.requestAccessToken === "function") {
-    activeClient.requestAccessToken();
+    if (tokenReqOpts) {
+      activeClient.requestAccessToken(tokenReqOpts);
+    } else {
+      activeClient.requestAccessToken();
+    }
     return;
   }
   // Если gsi/client ещё догружается на медленной сети — пробуем дождаться готовности
@@ -298,7 +366,11 @@ function loginWithGoogle() {
       (typeof tokenClient !== "undefined" ? tokenClient : null);
     if (readyClient && typeof readyClient.requestAccessToken === "function") {
       clearInterval(retryTimer);
-      readyClient.requestAccessToken();
+      if (tokenReqOpts) {
+        readyClient.requestAccessToken(tokenReqOpts);
+      } else {
+        readyClient.requestAccessToken();
+      }
     } else if (attempts >= 12) {
       clearInterval(retryTimer);
     }
@@ -344,16 +416,29 @@ const domObserver = new MutationObserver((mutations) => {
   if (hasNewElements && originalApplyLanguage) {
     clearTimeout(window.translateTimeout);
     window.translateTimeout = setTimeout(() => {
-      // Пытаемся узнать текущий язык из нашей переменной
-      let lang = window.appCurrentLang;
+      // Пытаемся узнать текущий язык из памяти приложения и localStorage
+      let lang =
+        window.appCurrentLang === "kz" || window.appCurrentLang === "ru"
+          ? window.appCurrentLang
+          : typeof currentLang === "string" &&
+              (currentLang === "kz" || currentLang === "ru")
+            ? currentLang
+            : "";
 
-      // Если переменная пустая (например, при первом входе), смотрим на активную кнопку
+      if (!lang) {
+        try {
+          const storedLang = localStorage.getItem("pos_lang");
+          if (storedLang === "kz" || storedLang === "ru") lang = storedLang;
+        } catch (e) {}
+      }
+
+      // Резервный вариант — смотрим на активную кнопку
       if (!lang) {
         const activeBtn = document.querySelector(".lang-btn.active");
         if (activeBtn) {
           lang = activeBtn.id.includes("kz") ? "kz" : "ru";
         } else {
-          lang = "ru"; // резервный вариант
+          lang = "ru";
         }
       }
 
@@ -545,8 +630,9 @@ if (langParam === "kz" || langParam === "ru") {
   try {
     savedInitLang = localStorage.getItem("pos_lang") || "ru";
   } catch (e) {}
-  currentLang = savedInitLang;
+  currentLang = savedInitLang === "kz" ? "kz" : "ru";
 }
+window.appCurrentLang = currentLang;
 
 // В установленном ярлыке (standalone) стираем ?k=... из адресной строки;
 // в обычном браузере оставляем ?k=..., чтобы «На экран "Домой"» сохранил полную ссылку магазина
@@ -3137,12 +3223,16 @@ function checkBlockTimer() {
 
 function applyLanguage(lang) {
   // 1. Лечим корень: если язык не передали (вызов из Токенизатора) или в кэше "undefined"
-  if (!lang || lang === "undefined") {
-    lang = window.currentLang || localStorage.getItem("pos_lang");
-    if (!lang || lang === "undefined") lang = "ru"; // финальный фолбэк
+  if (lang !== "kz" && lang !== "ru") {
+    lang =
+      window.appCurrentLang ||
+      (typeof currentLang === "string" ? currentLang : "") ||
+      localStorage.getItem("pos_lang");
+    if (lang !== "kz" && lang !== "ru") lang = "ru"; // финальный фолбэк
   }
 
   currentLang = lang;
+  window.appCurrentLang = lang;
   window.safeLocalStorageSet("pos_lang", lang);
   document.getElementById("lang-ru").classList.toggle("active", lang === "ru");
   document.getElementById("lang-kz").classList.toggle("active", lang === "kz");
@@ -10175,18 +10265,38 @@ function qeClearField(e) {
 let tokenClient;
 let clientAccessToken = ""; // НОВАЯ ПЕРЕМЕННАЯ: сохраняем токен клиента для Установщика
 
+function clearSetupStoreNameError() {
+  const input = document.getElementById("setup-store-name");
+  if (input) {
+    input.style.borderColor = "var(--border-main)";
+    input.style.boxShadow = "none";
+  }
+  const errEl = document.getElementById("setup-store-name-error");
+  if (errEl) {
+    errEl.style.display = "none";
+  }
+}
+
 function showInstallerForm(email) {
   const googleScreen = document.getElementById("google-screen");
+  const activeLang = currentLang === "kz" ? "kz" : "ru";
+  const isLightTheme =
+    document.body && document.body.classList.contains("light-theme");
+  window._setupEmail = email;
+
+  googleScreen.style.overflowY = "auto";
+  googleScreen.style.padding = "20px 0";
+  googleScreen.style.boxSizing = "border-box";
 
   googleScreen.innerHTML = `
-        <div style="max-width: 480px; width: 90%; background: var(--bg-panel); padding: 30px; border-radius: 12px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.5); position: relative;">
+        <div style="margin: auto; max-width: 480px; width: 90%; background: var(--bg-panel); padding: 30px; border-radius: 12px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.5); position: relative; box-sizing: border-box;">
             
             <div style="display: flex; justify-content: flex-end; gap: 15px; margin-bottom: 20px;">
-                <button onclick="toggleSetupTheme()" id="setup-btn-theme" style="background: transparent; border: 1px solid var(--border-main); color: var(--text-muted); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: 0.2s;">
-                    ☀️ Light
+                <button type="button" onclick="toggleSetupTheme()" id="setup-btn-theme" style="background: transparent; border: 1px solid var(--border-main); color: ${isLightTheme ? "var(--text-main)" : "var(--text-muted)"}; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: 0.2s;">
+                    ${isLightTheme ? "🌙 Dark" : "☀️ Light"}
                 </button>
-                <button onclick="toggleSetupLang()" id="setup-btn-lang" style="background: transparent; border: 1px solid var(--border-main); color: var(--text-muted); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: 0.2s; font-weight: bold;">
-                    KZ
+                <button type="button" onclick="toggleSetupLang()" id="setup-btn-lang" style="background: transparent; border: 1px solid var(--border-main); color: var(--text-muted); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: 0.2s; font-weight: bold;">
+                    ${activeLang === "ru" ? "KZ" : "RU"}
                 </button>
             </div>
 
@@ -10200,11 +10310,12 @@ function showInstallerForm(email) {
             </div>
 
             <div style="margin-bottom: 20px;">
-                <label style="display: block; margin-bottom: 8px; font-weight: bold; font-size: 14px; color: var(--text-main);" data-i18n="setup_store_name">
+                <label for="setup-store-name" style="display: block; margin-bottom: 8px; font-weight: bold; font-size: 14px; color: var(--text-main);" data-i18n="setup_store_name">
                     Название магазина
                 </label>
-                <input type="text" id="setup-store-name" placeholder="Супермаркет Алатау" 
-                    style="width: 100%; box-sizing: border-box; padding: 12px 15px; background-color: var(--bg-card); border: 1px solid var(--border-main); color: var(--text-main); border-radius: 6px; font-size: 16px; outline: none;">
+                <input type="text" id="setup-store-name" required data-i18n-placeholder="setup_store_name_placeholder" placeholder="Например: Супермаркет Алатау" oninput="clearSetupStoreNameError()"
+                    style="width: 100%; box-sizing: border-box; padding: 12px 15px; background-color: var(--bg-card); border: 1px solid var(--border-main); color: var(--text-main); border-radius: 6px; font-size: 16px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;">
+                <div id="setup-store-name-error" data-i18n="setup_store_name_required" style="display: none; color: var(--accent-red, #e74c3c); font-size: 12px; font-weight: bold; margin-top: 6px; line-height: 1.35;"></div>
             </div>
 
             <div style="margin-bottom: 25px;">
@@ -10218,7 +10329,7 @@ function showInstallerForm(email) {
                 </select>
             </div>
 
-            <button id="btn-start-setup" onclick="submitSetup('${email}')" 
+            <button type="button" id="btn-start-setup" onclick="submitSetup(window._setupEmail)" 
                 style="width: 100%; padding: 15px; font-size: 16px; background-color: var(--accent-blue); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: opacity 0.2s;">
                 <span data-i18n="setup_btn_start">Развернуть базу данных</span>
             </button>
@@ -10255,11 +10366,8 @@ function showInstallerForm(email) {
         </div>
     `;
 
-  if (
-    typeof applyLanguage === "function" &&
-    typeof currentLang !== "undefined"
-  ) {
-    applyLanguage(currentLang);
+  if (typeof applyLanguage === "function") {
+    applyLanguage(activeLang);
   }
 }
 
@@ -10282,19 +10390,16 @@ function toggleSetupTheme() {
 
 function toggleSetupLang() {
   currentLang = currentLang === "ru" ? "kz" : "ru";
+  window.appCurrentLang = currentLang;
   window.safeLocalStorageSet("pos_lang", currentLang); // Запоминаем навсегда
 
   const btn = document.getElementById("setup-btn-lang");
-  btn.innerText = currentLang === "ru" ? "KZ" : "RU";
+  if (btn) {
+    btn.innerText = currentLang === "ru" ? "KZ" : "RU";
+  }
 
   if (typeof applyLanguage === "function") {
     applyLanguage(currentLang); // Переводим интерфейс мгновенно
-  }
-
-  const input = document.getElementById("setup-store-name");
-  if (input) {
-    input.placeholder =
-      currentLang === "ru" ? "Супермаркет Алатау" : "Мысалы: Алатау дүкені";
   }
 }
 
@@ -10302,11 +10407,39 @@ async function submitSetup(email) {
   const btn = document.getElementById("btn-start-setup");
   if (!btn) return;
 
-  // 1. БЛОКИРУЕМ КНОПКУ (от двойных кликов)
+  // 1. ВАЛИДАЦИЯ НАЗВАНИЯ МАГАЗИНА (обязательное поле, без заглушки)
+  const storeNameInput = document.getElementById("setup-store-name");
+  const storeName = storeNameInput ? storeNameInput.value.trim() : "";
+  if (!storeName) {
+    if (storeNameInput) {
+      storeNameInput.style.borderColor = "var(--accent-red, #e74c3c)";
+      storeNameInput.style.boxShadow = "0 0 0 2px rgba(231, 76, 60, 0.25)";
+      storeNameInput.focus();
+      if (typeof storeNameInput.scrollIntoView === "function") {
+        storeNameInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+    const storeErrEl = document.getElementById("setup-store-name-error");
+    if (storeErrEl) {
+      const activeLang = currentLang === "kz" ? "kz" : "ru";
+      const d =
+        (typeof translations !== "undefined" &&
+          (translations[activeLang] || translations.ru)) ||
+        {};
+      storeErrEl.innerText =
+        d.setup_store_name_required ||
+        "Введите название магазина — поле обязательно для заполнения.";
+      storeErrEl.style.display = "block";
+    }
+    return;
+  }
+  clearSetupStoreNameError();
+
+  // 2. БЛОКИРУЕМ КНОПКУ (от двойных кликов)
   btn.disabled = true;
   btn.style.opacity = "0.7";
 
-  // 2. === ПОЛНАЯ ОЧИСТКА ИНТЕРФЕЙСА ОТ ПРОШЛЫХ ОШИБОК ===
+  // 3. === ПОЛНАЯ ОЧИСТКА ИНТЕРФЕЙСА ОТ ПРОШЛЫХ ОШИБОК ===
   const networkCard = document.getElementById("network-error-card");
   if (networkCard) networkCard.style.display = "none";
 
@@ -10320,9 +10453,7 @@ async function submitSetup(email) {
   }
   // ========================================================
 
-  // 3. СЧИТЫВАЕМ ДАННЫЕ
-  const storeName =
-    document.getElementById("setup-store-name").value.trim() || "Мой Магазин";
+  // 4. СЧИТЫВАЕМ ТИП ЛИЦЕНЗИИ
   const planType = document.getElementById("setup-plan-type").value;
 
   // 4. ПРОВЕРКА ТОКЕНА
@@ -10529,9 +10660,17 @@ async function submitSetup(email) {
     const result = await regRes.json();
 
     if (result.success) {
+      const activeLang = currentLang === "kz" ? "kz" : "ru";
       if (typeof clearStaleCachesOnTenantSwitch === "function") {
         clearStaleCachesOnTenantSwitch();
       }
+      currentLang = activeLang;
+      window.appCurrentLang = activeLang;
+      window.safeLocalStorageSet("pos_lang", activeLang);
+      const successDict =
+        (typeof translations !== "undefined" &&
+          (translations[activeLang] || translations.ru)) ||
+        {};
       try {
         localStorage.removeItem("STAFF_JOIN_KEY");
       } catch (e) {}
@@ -10543,7 +10682,7 @@ async function submitSetup(email) {
         typeof INSTALLER_URL !== "undefined"
           ? String(INSTALLER_URL || "").trim()
           : "";
-      const installerLang = currentLang === "kz" ? "kz" : "ru";
+      const installerLang = activeLang;
       const installerTheme =
         typeof window.getCurrentPosTheme === "function"
           ? window.getCurrentPosTheme()
@@ -10555,32 +10694,47 @@ async function submitSetup(email) {
         : "";
       const installerBlockHtml = installerHref
         ? `
-                        <div style="background: rgba(52, 152, 219, 0.1); border: 1px solid rgba(52, 152, 219, 0.45); padding: 14px; border-radius: 10px; margin-bottom: 18px; text-align: left;">
-                            <div data-i18n="setup_activate_card_title" style="color: var(--accent-blue, #3498db); font-weight: bold; font-size: 14px; margin-bottom: 6px;">${window.escapeHtml(translations[currentLang].setup_activate_card_title)}</div>
-                            <p data-i18n="setup_activate_card_desc" style="color: var(--text-main); font-size: 13px; line-height: 1.4; margin: 0 0 12px 0;">${window.escapeHtml(translations[currentLang].setup_activate_card_desc)}</p>
-                            <a href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" data-i18n="setup_btn_activate_sync" style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 14px 16px; background-color: var(--accent-blue, #3498db); color: #ffffff; border-radius: 6px; font-weight: bold; font-size: 15px;">
-                                ${window.escapeHtml(translations[currentLang].setup_btn_activate_sync)}
+                        <div style="background: rgba(46, 204, 113, 0.1); border: 1px solid rgba(46, 204, 113, 0.5); padding: 15px 14px; border-radius: 10px; margin-bottom: 14px; text-align: left;">
+                            <div data-i18n="setup_activate_card_title" style="color: var(--accent-green, #2ecc71); font-weight: bold; font-size: 15px; margin-bottom: 6px;">${window.escapeHtml(successDict.setup_activate_card_title || "")}</div>
+                            <p data-i18n="setup_activate_card_desc" style="color: var(--text-main); font-size: 13px; line-height: 1.4; margin: 0 0 10px 0;">${window.escapeHtml(successDict.setup_activate_card_desc || "")}</p>
+                            <div style="background: var(--bg-card); border: 1px solid var(--border-main); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;">
+                                <div data-i18n="setup_activate_guide_title" style="color: var(--text-main); font-size: 12px; font-weight: bold; margin-bottom: 6px;">${window.escapeHtml(successDict.setup_activate_guide_title || "")}</div>
+                                <ol style="margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12px; line-height: 1.45;">
+                                    <li data-i18n="setup_activate_guide_step1" style="margin-bottom: 4px;">${window.escapeHtml(successDict.setup_activate_guide_step1 || "")}</li>
+                                    <li data-i18n="setup_activate_guide_step2" style="margin-bottom: 4px;">${window.escapeHtml(successDict.setup_activate_guide_step2 || "")}</li>
+                                    <li data-i18n="setup_activate_guide_step3">${window.escapeHtml(successDict.setup_activate_guide_step3 || "")}</li>
+                                </ol>
+                            </div>
+                            <a href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" data-i18n="setup_btn_activate_sync" style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 15px 16px; background-color: var(--accent-green, #2ecc71); color: #ffffff; border-radius: 8px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(46, 204, 113, 0.3);">
+                                ${window.escapeHtml(successDict.setup_btn_activate_sync || "")}
                             </a>
-                            <div data-i18n="setup_activate_hint" style="color: var(--text-muted); font-size: 11px; line-height: 1.35; margin-top: 8px;">${window.escapeHtml(translations[currentLang].setup_activate_hint)}</div>
+                            <div data-i18n="setup_activate_hint" style="color: var(--text-muted); font-size: 11px; line-height: 1.35; margin-top: 8px;">${window.escapeHtml(successDict.setup_activate_hint || "")}</div>
                         </div>
           `
         : "";
 
-      document.getElementById("google-screen").innerHTML = `
-                    <div style="text-align: center; max-width: 400px; width: 92%;">
-                        <div style="font-size: 50px; margin-bottom: 15px;">✅</div>
-                        <h2 style="color: var(--accent-green); margin-bottom: 10px;">${translations[currentLang].setup_success_title}</h2>
-                        <p style="color: var(--text-main); margin-bottom: 15px;">${translations[currentLang].setup_success_desc}</p>
-                        <div style="background: var(--bg-card); border: 1px dashed var(--accent-yellow); padding: 15px; border-radius: 8px; margin-bottom: 18px;">
-                            <span style="color: var(--text-muted); font-size: 12px; display: block; margin-bottom: 5px;">${translations[currentLang].setup_pin_msg}</span>
+      const googleScreenEl = document.getElementById("google-screen");
+      googleScreenEl.style.overflowY = "auto";
+      googleScreenEl.style.padding = "20px 0";
+      googleScreenEl.style.boxSizing = "border-box";
+      googleScreenEl.innerHTML = `
+                    <div style="margin: auto; text-align: center; max-width: 420px; width: 92%; box-sizing: border-box;">
+                        <div style="font-size: 46px; margin-bottom: 10px;">✅</div>
+                        <h2 data-i18n="setup_success_title" style="color: var(--accent-green); margin: 0 0 8px 0;">${window.escapeHtml(successDict.setup_success_title || "")}</h2>
+                        <p data-i18n="setup_success_desc" style="color: var(--text-main); margin: 0 0 14px 0; font-size: 14px;">${window.escapeHtml(successDict.setup_success_desc || "")}</p>
+                        <div style="background: var(--bg-card); border: 1px dashed var(--accent-yellow); padding: 12px 14px; border-radius: 8px; margin-bottom: 14px;">
+                            <span data-i18n="setup_pin_msg" style="color: var(--text-muted); font-size: 12px; display: block; margin-bottom: 4px;">${window.escapeHtml(successDict.setup_pin_msg || "")}</span>
                             <span style="color: var(--accent-yellow); font-size: 24px; font-weight: bold; letter-spacing: 2px;">1111</span>
                         </div>
                         ${installerBlockHtml}
-                        <button onclick="window.location.reload(true);" style="padding: 15px 30px; background-color: var(--accent-green); color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%;">
-                            ${translations[currentLang].setup_btn_start_work}
+                        <button type="button" onclick="window.location.reload(true);" data-i18n="setup_btn_start_work" style="padding: 13px 24px; background: transparent; color: var(--text-main); border: 1px solid var(--border-light, var(--border-main)); border-radius: 8px; cursor: pointer; font-weight: 700; width: 100%; font-size: 14px;">
+                            ${window.escapeHtml(successDict.setup_btn_start_work || "")}
                         </button>
                     </div>
                 `;
+      if (typeof applyLanguage === "function") {
+        applyLanguage(activeLang);
+      }
     } else {
       showSetupError(
         result.error || "Неизвестная ошибка сервера при регистрации.",

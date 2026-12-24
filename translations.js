@@ -144,6 +144,9 @@ const translations = {
     setup_title: "Активация Системы",
     setup_account: "Аккаунт:",
     setup_store_name: "Название магазина",
+    setup_store_name_placeholder: "Например: Супермаркет Алатау",
+    setup_store_name_required:
+      "Введите название магазина — поле обязательно для заполнения.",
     setup_plan: "Тип лицензии",
     setup_plan_trial: "Тест (14 дней)",
     setup_plan_pro: "Полная версия",
@@ -234,6 +237,11 @@ const translations = {
     auth_title: "Авторизация",
     auth_desc:
       "Для получения доступа к кассовому терминалу и синхронизации с базой данных, пожалуйста, войдите под своим рабочим Google-аккаунтом.",
+    auth_scopes_missing_title: "Не выданы необходимые права Google",
+    auth_scopes_missing_desc:
+      "Для создания и настройки вашей базы данных системе нужен доступ к Google Диску и Google Таблицам. Нажмите «Войти через Google» повторно и обязательно отметьте галочку «Выбрать все» (Select all).",
+    auth_scopes_missing_hint:
+      "Совет: на экране Google сначала отметьте «Выбрать все» (Select all), затем нажмите «Продолжить».",
     btn_google: "ВОЙТИ ЧЕРЕЗ GOOGLE",
     setup_network_error_title: "Нет связи с Google Диском",
     setup_network_error_desc:
@@ -934,7 +942,14 @@ const translations = {
     smart_param_season: "Сезонность",
     setup_activate_card_title: "Шаг 2: Синхронизация и бэкапы",
     setup_activate_card_desc:
-      "Активируйте автоматическое сохранение фото, накладных и ночных копий баз на ваш Google Диск (займёт 10 секунд):",
+      "Активируйте автоматическое сохранение фото, накладных и ночных копий баз на ваш Google Диск:",
+    setup_activate_guide_title: "Что нажать на экранах Google:",
+    setup_activate_guide_step1:
+      "Нажмите «Review permissions» (Проверить разрешения) и выберите свой Google-аккаунт.",
+    setup_activate_guide_step2:
+      "Если появится предупреждение — нажмите «Дополнительно» → «Перейти…».",
+    setup_activate_guide_step3:
+      "Отметьте «Выбрать все» (Select all) и нажмите «Продолжить».",
     setup_btn_activate_sync: "🛡️ Активировать синхронизацию и бэкапы",
     setup_activate_hint:
       "Откроется в новой вкладке. После активации вернитесь сюда и нажмите «Начать работу».",
@@ -1111,6 +1126,9 @@ const translations = {
     setup_title: "Жүйені іске қосу",
     setup_account: "Аккаунт:",
     setup_store_name: "Дүкен атауы",
+    setup_store_name_placeholder: "Мысалы: Алатау дүкені",
+    setup_store_name_required:
+      "Дүкен атауын енгізіңіз — бұл өрісті толтыру міндетті.",
     setup_plan: "Лицензия түрі",
     setup_plan_trial: "Сынақ (14 күн)",
     setup_plan_pro: "Толық нұсқа",
@@ -1201,6 +1219,11 @@ const translations = {
     auth_title: "Авторизация",
     auth_desc:
       "Кассалық терминалға қол жеткізу және деректер қорымен синхрондау үшін жұмыс Google-аккаунтыңызбен кіріңіз.",
+    auth_scopes_missing_title: "Google қажетті рұқсаттары берілмеді",
+    auth_scopes_missing_desc:
+      "Дерекқорды құру және баптау үшін жүйеге Google Диск пен Google Кестелерге рұқсат қажет. «Google арқылы кіру» түймесін қайта басып, міндетті түрде «Барлығын таңдау» (Select all) құсбелгісін қойыңыз.",
+    auth_scopes_missing_hint:
+      "Кеңес: Google экранында алдымен «Барлығын таңдау» (Select all) құсбелгісін қойып, содан кейін «Жалғастыру» түймесін басыңыз.",
     btn_google: "GOOGLE АРҚЫЛЫ КІРУ",
     setup_network_error_title: "Google Дискпен байланыс жоқ",
     setup_network_error_desc:
@@ -1902,7 +1925,14 @@ const translations = {
     smart_param_season: "Маусымдылығы",
     setup_activate_card_title: "2-қадам: Синхрондау және бэкаптар",
     setup_activate_card_desc:
-      "Фото, жүкқұжаттар мен түнгі көшірмелерді Google Дискіңізге автоматты сақтауды іске қосыңыз (10 секунд алады):",
+      "Фото, жүкқұжаттар мен түнгі көшірмелерді Google Дискіңізге автоматты сақтауды іске қосыңыз:",
+    setup_activate_guide_title: "Google экрандарында не басу керек:",
+    setup_activate_guide_step1:
+      "«Review permissions» (Рұқсаттарды тексеру) басып, Google-аккаунтыңызды таңдаңыз.",
+    setup_activate_guide_step2:
+      "Ескерту шықса — «Қосымша» (Дополнительно) → «…бетіне өту» басыңыз.",
+    setup_activate_guide_step3:
+      "«Барлығын таңдау» (Select all) белгілеп, «Жалғастыру» басыңыз.",
     setup_btn_activate_sync: "🛡️ Синхрондау мен бэкаптарды іске қосу",
     setup_activate_hint:
       "Жаңа қойындыда ашылады. Іске қосқаннан кейін осында оралып, «Жұмысты бастау» түймесін басыңыз.",
