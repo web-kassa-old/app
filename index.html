@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.49"></script>
+    <script src="config.js?v=6.0.50"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.49" />
+    <link rel="stylesheet" href="style.css?v=6.0.50" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -170,9 +170,42 @@
           window._isStandaloneMode = isStandalone;
 
           const params = new URLSearchParams(window.location.search);
-          const lang = params.get("lang");
+          const lang = (params.get("lang") || "").trim().toLowerCase();
           if (lang === "kz" || lang === "ru") {
             window._pendingLangParam = lang;
+          }
+          const themeParamEarly = (params.get("theme") || "").trim().toLowerCase();
+          let resolvedInitTheme = "";
+          if (themeParamEarly === "light" || themeParamEarly === "dark") {
+            window._pendingThemeParam = themeParamEarly;
+            resolvedInitTheme = themeParamEarly;
+            try {
+              localStorage.setItem("pos_theme", themeParamEarly);
+            } catch (themeErr) {}
+          } else {
+            try {
+              const savedInitTheme = String(
+                localStorage.getItem("pos_theme") || "",
+              )
+                .trim()
+                .toLowerCase();
+              if (savedInitTheme === "light" || savedInitTheme === "dark") {
+                resolvedInitTheme = savedInitTheme;
+              }
+            } catch (themeReadErr) {}
+            if (!resolvedInitTheme) {
+              resolvedInitTheme =
+                window.matchMedia &&
+                window.matchMedia("(prefers-color-scheme: light)").matches
+                  ? "light"
+                  : "dark";
+            }
+          }
+          if (document.body) {
+            document.body.classList.toggle(
+              "light-theme",
+              resolvedInitTheme === "light",
+            );
           }
           const rawKey = params.get("k");
           if (rawKey && rawKey.trim()) {
@@ -304,122 +337,93 @@
       </div>
     </div>
 
-    <div
-      id="google-screen"
-      style="
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100dvh;
-        z-index: 10000;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        background: var(--bg-body);
-        color: var(--text-main);
-      "
-    >
-      <div style="text-align: center; margin-bottom: 30px">
-        <h1
-          style="
-            font-family: &quot;Roboto Condensed&quot;, sans-serif;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-bottom: 10px;
-          "
-        >
-          TRADE CONTROL
-        </h1>
-        <p
-          data-i18n="app_subtitle"
-          style="color: var(--text-muted); font-size: 14px"
-        >
-          Система автоматизации торговли
-        </p>
+    <div id="google-screen" class="google-screen">
+      <div class="google-screen-topbar">
+        <div class="staff-install-controls">
+          <button
+            type="button"
+            id="google-theme-btn"
+            class="staff-install-theme-btn"
+            onclick="toggleTheme()"
+            data-i18n-aria="theme_toggle"
+            data-i18n-title="theme_toggle"
+            aria-label="Смена Темы (ДЕНЬ/НОЧЬ)"
+            title="Смена Темы (ДЕНЬ/НОЧЬ)"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+          <div class="staff-install-lang-switch" role="group" aria-label="Language">
+            <button
+              type="button"
+              id="google-lang-ru"
+              class="staff-install-lang-btn active"
+              onclick="setGoogleScreenLang('ru')"
+            >
+              RU
+            </button>
+            <button
+              type="button"
+              id="google-lang-kz"
+              class="staff-install-lang-btn"
+              onclick="setGoogleScreenLang('kz')"
+            >
+              KZ
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div
-        style="
-          background: var(--bg-panel);
-          border: 1px solid var(--border-main);
-          padding: 30px;
-          border-radius: 8px;
-          text-align: center;
-          max-width: 360px;
-          width: 90%;
-        "
-      >
-        <h2 data-i18n="auth_title" style="font-size: 18px; margin-bottom: 15px">
-          Авторизация
-        </h2>
-        <p
-          data-i18n="auth_desc"
-          style="
-            color: var(--text-muted);
-            font-size: 13px;
-            margin-bottom: 25px;
-            line-height: 1.5;
-          "
-        >
-          Для получения доступа к кассовому терминалу и синхронизации с базой
-          данных, пожалуйста, войдите под своим рабочим Google-аккаунтом.
-        </p>
+      <div class="google-screen-main">
+        <div class="google-screen-brand">
+          <h1 class="google-screen-brand-title">TRADE CONTROL</h1>
+          <p data-i18n="app_subtitle" class="google-screen-subtitle">
+            Система автоматизации торговли
+          </p>
+        </div>
 
-        <button
-          type="button"
-          id="login-btn"
-          onclick="loginWithGoogle(event)"
-          style="
-            background: #4285f4;
-            color: white;
-            border: none;
-            padding: 12px 20px;
-            border-radius: 4px;
-            font-weight: bold;
-            width: 100%;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-          "
-        >
-          <svg width="18" height="18" viewBox="0 0 18 18">
-            <path
-              d="M17.64 9.2c0-.63-.06-1.25-.16-1.84H9v3.47h4.84c-.21 1.12-.84 2.07-1.8 2.71v2.24h2.91c1.7-1.56 2.69-3.86 2.69-6.58z"
-              fill="#4285F4"
-            />
-            <path
-              d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.91-2.24c-.8.54-1.84.87-3.05.87-2.34 0-4.33-1.57-5.03-3.68H.95v2.3A9 9 0 0 0 9 18z"
-              fill="#34A853"
-            />
-            <path
-              d="M3.97 10.77c-.18-.54-.28-1.11-.28-1.7 0-.59.1-1.16.28-1.7V5.07H.95A8.99 8.99 0 0 0 0 9c0 1.45.35 2.82.95 4.07l3.02-2.3z"
-              fill="#FBBC05"
-            />
-            <path
-              d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.47.89 11.43 0 9 0 5.48 0 2.44 2.02.95 5.07l3.02 2.3c.7-2.11 2.69-3.68 5.03-3.68z"
-              fill="#EA4335"
-            />
-          </svg>
-          <span data-i18n="btn_google">ВОЙТИ ЧЕРЕЗ GOOGLE</span>
-        </button>
+        <div class="google-screen-card">
+          <h2 data-i18n="auth_title" class="google-screen-title">
+            Вход и установка
+          </h2>
+          <p data-i18n="auth_desc" class="google-screen-desc">
+            Войдите через Google-аккаунт магазина — система откроет вашу кассу или поможет создать новую.
+          </p>
+
+          <button
+            type="button"
+            id="login-btn"
+            class="google-login-btn"
+            onclick="loginWithGoogle(event)"
+          >
+            <span class="google-btn-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18">
+                <path
+                  d="M17.64 9.2c0-.63-.06-1.25-.16-1.84H9v3.47h4.84c-.21 1.12-.84 2.07-1.8 2.71v2.24h2.91c1.7-1.56 2.69-3.86 2.69-6.58z"
+                  fill="#4285F4"
+                />
+                <path
+                  d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.91-2.24c-.8.54-1.84.87-3.05.87-2.34 0-4.33-1.57-5.03-3.68H.95v2.3A9 9 0 0 0 9 18z"
+                  fill="#34A853"
+                />
+                <path
+                  d="M3.97 10.77c-.18-.54-.28-1.11-.28-1.7 0-.59.1-1.16.28-1.7V5.07H.95A8.99 8.99 0 0 0 0 9c0 1.45.35 2.82.95 4.07l3.02-2.3z"
+                  fill="#FBBC05"
+                />
+                <path
+                  d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.47.89 11.43 0 9 0 5.48 0 2.44 2.02.95 5.07l3.02 2.3c.7-2.11 2.69-3.68 5.03-3.68z"
+                  fill="#EA4335"
+                />
+              </svg>
+            </span>
+            <span data-i18n="btn_google">ВОЙТИ ЧЕРЕЗ GOOGLE</span>
+          </button>
+        </div>
       </div>
-      <div
-        id="version-google"
-        style="
-          position: absolute;
-          bottom: 20px;
-          font-size: 11px;
-          color: var(--text-muted);
-          letter-spacing: 1px;
-        "
-      >
-        v: ---
-      </div>
+
+      <div id="version-google" class="google-screen-version">v: ---</div>
     </div>
 
     <div id="pin-screen" style="display: none">
@@ -4476,7 +4480,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.49";
+        const buildVersion = "6.0.50";
         const version = buildVersion;
 
         const localScripts = [

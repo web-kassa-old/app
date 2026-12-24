@@ -1,139 +1,959 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Установка терминала</title>
+    <meta charset="UTF-8" />
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark light" />
+    <title>Trade Control</title>
+    <link rel="icon" type="image/png" href="icon-512.png" />
+    <link rel="apple-touch-icon" href="icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Roboto:wght@400;700&display=swap"
+        rel="stylesheet"
+    />
     <style>
-        body { 
-            background-color: #1a1a1a; 
-            color: white; 
-            font-family: sans-serif; 
-            text-align: center; 
-            padding: 50px 20px; 
-            overflow: hidden; 
+        /* =========================================
+           ЕДИНАЯ СИСТЕМА ТЕМ (В СТИЛЕ #staff-install-screen)
+           ========================================= */
+        :root {
+            color-scheme: dark;
+            --bg-body: #0a0a0a;
+            --bg-panel: #111111;
+            --bg-card: #141414;
+            --bg-hover: #1a1a1a;
+
+            --border-main: #222222;
+            --border-light: #333333;
+            --border-focus: #444444;
+
+            --text-main: #ffffff;
+            --text-muted: #9a9a9e;
+
+            --accent-yellow: #f1c40f;
+            --accent-green: #2ecc71;
+            --accent-blue: #3498db;
+
+            --bg-success-dim: #1a3a20;
+
+            --badge-bg: rgba(52, 152, 219, 0.14);
+            --badge-border: rgba(52, 152, 219, 0.45);
+            --badge-text: #7cc4fa;
+
+            --step1-bg: rgba(241, 196, 15, 0.08);
+            --step1-border: rgba(241, 196, 15, 0.72);
+            --step1-sub: #c7c7cc;
+
+            --secondary-bg: transparent;
+            --secondary-border: #3a3a3e;
+            --secondary-text: #ffffff;
+            --secondary-active-bg: #1e1e22;
+
+            --pointer-color: #f1c40f;
+            --pointer-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+
+            --toast-bg: #1c1c1e;
+            --toast-border: #2ecc71;
+            --toast-text: #ffffff;
         }
-        .btn { 
-            display: none; 
-            background: #3498db; 
-            color: white; 
-            padding: 18px 35px; 
-            text-decoration: none; 
-            border-radius: 8px; 
-            font-weight: bold; 
-            margin-top: 20px; 
-            font-size: 18px; 
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-            position: relative;
-            z-index: 10;
+
+        body.light-theme {
+            color-scheme: light;
+            --bg-body: #f2f2f7;
+            --bg-panel: #ffffff;
+            --bg-card: #f8f8fb;
+            --bg-hover: #e5e5ea;
+
+            --border-main: #c6c6c8;
+            --border-light: #c6c6c8;
+            --border-focus: #8e8e93;
+
+            --text-main: #000000;
+            --text-muted: #3a3a3c;
+
+            --accent-yellow: #8a6d00;
+            --accent-green: #1e8449;
+            --accent-blue: #0066d6;
+
+            --bg-success-dim: #e8f5e9;
+
+            --badge-bg: rgba(0, 102, 214, 0.09);
+            --badge-border: rgba(0, 102, 214, 0.35);
+            --badge-text: #0056b3;
+
+            --step1-bg: #fffbeb;
+            --step1-border: #b45309;
+            --step1-sub: #3a3a3c;
+
+            --secondary-bg: #ffffff;
+            --secondary-border: #8e8e93;
+            --secondary-text: #111111;
+            --secondary-active-bg: #e5e5ea;
+
+            --pointer-color: #b45309;
+            --pointer-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+
+            --toast-bg: #1c1c1e;
+            --toast-border: #1e8449;
+            --toast-text: #ffffff;
         }
-        #ios-hint {
-            display: none;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px dashed rgba(255, 255, 255, 0.3);
-            padding: 20px;
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: "Roboto Condensed", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        html,
+        body {
+            width: 100%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: var(--bg-body);
+            color: var(--text-main);
+            -webkit-text-size-adjust: 100%;
+            overscroll-behavior: contain;
+        }
+
+        body {
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        body.is-redirecting #start-screen {
+            display: none !important;
+        }
+
+        .staff-install-screen {
+            width: 100%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: var(--bg-body);
+            color: var(--text-main);
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .staff-install-wrap {
+            width: 100%;
+            max-width: 440px;
+            min-height: 100vh;
+            min-height: 100dvh;
+            margin: 0 auto;
+            padding: max(16px, env(safe-area-inset-top, 16px)) 16px max(88px, calc(env(safe-area-inset-bottom, 20px) + 64px));
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .staff-install-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .staff-install-brand {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+
+        .staff-install-brand-name {
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.9px;
+            text-transform: uppercase;
+            color: var(--accent-yellow);
+            line-height: 1.2;
+        }
+
+        .staff-install-controls {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .staff-install-theme-btn {
+            width: 34px;
+            height: 32px;
+            padding: 0;
+            border-radius: 8px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border-light);
+            color: var(--accent-yellow);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+        }
+
+        .staff-install-theme-btn:active {
+            transform: scale(0.95);
+        }
+
+        body.light-theme .staff-install-theme-btn {
+            color: var(--accent-blue);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+        }
+
+        .staff-install-lang-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px;
+            border-radius: 8px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border-light);
+            flex-shrink: 0;
+        }
+
+        body.light-theme .staff-install-lang-switch {
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+        }
+
+        .staff-install-lang-btn {
+            min-width: 38px;
+            padding: 6px 10px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            line-height: 1;
+            -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .staff-install-lang-btn.active {
+            background: var(--accent-blue);
+            color: #ffffff;
+        }
+
+        .staff-install-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-light);
             border-radius: 12px;
-            margin-bottom: 25px;
-            font-size: 16px;
-            line-height: 1.4;
+            padding: 16px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
         }
-        #status-text {
-            color: #cccccc;
-            margin-bottom: 30px;
+
+        body.light-theme .staff-install-card {
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
         }
-        
+
+        .start-badge {
+            align-self: flex-start;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: var(--badge-bg);
+            border: 1px solid var(--badge-border);
+            color: var(--badge-text);
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        .staff-install-title {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 700;
+            line-height: 1.25;
+            color: var(--text-main);
+        }
+
+        .staff-install-body {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
+        }
+
+        /* Главный блок Шага 1 (жёлтая рамка + иконка компаса из #staff-install-screen) */
+        .start-step1-box {
+            background: var(--step1-bg);
+            border: 2px solid var(--step1-border);
+            border-radius: 10px;
+            padding: 12px 11px;
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            width: 100%;
+        }
+
+        .staff-install-ios-icon {
+            flex-shrink: 0;
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: var(--bg-card);
+            border: 1px solid var(--accent-yellow);
+            color: var(--accent-yellow);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        body.light-theme .staff-install-ios-icon {
+            background: rgba(180, 83, 9, 0.1);
+            border-color: rgba(180, 83, 9, 0.55);
+            color: #92400e;
+        }
+
+        .staff-install-ios-icon svg {
+            display: block;
+            flex-shrink: 0;
+        }
+
+        .start-step1-content {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+        .staff-install-ios-step-body {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .staff-install-step-num {
+            flex-shrink: 0;
+            width: 24px;
+            height: 24px;
+            margin-top: 1px;
+            border-radius: 6px;
+            background: var(--accent-blue);
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+
+        .start-step1-main {
+            margin: 0;
+            font-size: 14.5px;
+            font-weight: 400;
+            line-height: 1.38;
+            color: var(--text-main);
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+        .start-step1-main strong {
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .start-step1-sub {
+            margin: 0;
+            padding-left: 32px;
+            font-size: 12.5px;
+            font-weight: 400;
+            line-height: 1.35;
+            color: var(--step1-sub);
+        }
+
+        .start-step1-sub code {
+            display: inline-block;
+            padding: 0 5px;
+            border-radius: 4px;
+            background: var(--bg-hover);
+            border: 1px solid var(--border-light);
+            color: var(--text-main);
+            font-weight: 700;
+            font-size: 12px;
+        }
+
+        /* Шаг 2 — вторичная контурная кнопка перехода ко входу */
+        .start-step2-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            min-height: 46px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: var(--secondary-bg);
+            border: 1.5px solid var(--secondary-border);
+            color: var(--secondary-text);
+            text-decoration: none;
+            font-size: 14.5px;
+            font-weight: 700;
+            line-height: 1.25;
+            text-align: center;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        }
+
+        .start-step2-btn:active {
+            background: var(--secondary-active-bg);
+            transform: scale(0.99);
+        }
+
+        body.light-theme .start-step2-btn {
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+        }
+
+        .start-step2-num {
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            border-radius: 5px;
+            background: var(--bg-hover);
+            border: 1px solid var(--border-focus);
+            color: var(--text-muted);
+            font-size: 11.5px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+
+        /* Пунктирный блок «Скопировать ссылку» из #staff-install-screen */
+        .staff-install-ios-browser-hint {
+            background: var(--bg-body);
+            border: 1px dashed var(--border-focus);
+            border-radius: 10px;
+            padding: 10px 11px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+
+        body.light-theme .staff-install-ios-browser-hint {
+            background: #f2f2f7;
+            border-color: #8e8e93;
+        }
+
+        .staff-install-ios-browser-text {
+            margin: 0;
+            font-size: 12.5px;
+            font-weight: 400;
+            line-height: 1.38;
+            color: var(--text-muted);
+            flex: 1 1 170px;
+            min-width: 0;
+        }
+
+        .staff-install-copy-btn {
+            flex-shrink: 0;
+            padding: 8px 12px;
+            border-radius: 7px;
+            background: var(--bg-hover);
+            border: 1px solid var(--border-focus);
+            color: var(--text-main);
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1.2;
+            cursor: pointer;
+            white-space: nowrap;
+            -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+        }
+
+        .staff-install-copy-btn:active {
+            opacity: 0.85;
+        }
+
+        body.light-theme .staff-install-copy-btn {
+            background: #ffffff;
+            border-color: #6c6c70;
+            color: #000000;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+        }
+
+        .staff-install-copy-btn.is-copied {
+            background: var(--bg-success-dim);
+            border-color: var(--accent-green);
+            color: var(--accent-green);
+        }
+
+        body.light-theme .staff-install-copy-btn.is-copied {
+            background: #e8f5e9;
+            border-color: #1e8449;
+            color: #1e8449;
+        }
+
+        /* Аккуратная стрелка к значку компаса в правом нижнем углу iOS */
         #pointer-arrow {
             display: none;
             position: fixed;
-            bottom: 30px;
-            right: 30px;
-            font-size: 60px;
-            color: #ffeb3b;
-            text-shadow: 0 4px 10px rgba(0,0,0,0.5);
-            animation: bounceDiagonal 1s infinite;
+            bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+            right: 22px;
+            font-size: 46px;
+            line-height: 1;
+            color: var(--pointer-color);
+            text-shadow: var(--pointer-shadow);
+            animation: bounceDiagonal 1.15s ease-in-out infinite;
             z-index: 100;
+            pointer-events: none;
+            user-select: none;
         }
-        
+
         @keyframes bounceDiagonal {
-            0%, 100% { transform: translate(0, 0); }
-            50% { transform: translate(-15px, -15px); } 
+            0%,
+            100% {
+                transform: translate(0, 0);
+            }
+            50% {
+                transform: translate(-10px, -10px);
+            }
+        }
+
+        /* Краткий тост «Скопировано!» / «Көшірілді!» */
+        .copy-toast {
+            position: fixed;
+            left: 50%;
+            bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 20px));
+            transform: translate(-50%, 16px);
+            padding: 9px 16px;
+            border-radius: 999px;
+            background: var(--toast-bg);
+            border: 1.5px solid var(--toast-border);
+            color: var(--toast-text);
+            font-size: 13.5px;
+            font-weight: 700;
+            line-height: 1.2;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 200;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .copy-toast.is-visible {
+            opacity: 1;
+            transform: translate(-50%, 0);
         }
     </style>
 </head>
 <body>
-    <h2 id="main-title">...</h2>
-    <p id="status-text">...</p>
-    
-    <div id="ios-hint"></div>
+    <div id="start-screen" class="staff-install-screen">
+        <div class="staff-install-wrap">
+            <div class="staff-install-topbar">
+                <div class="staff-install-brand">
+                    <span class="staff-install-brand-name">TRADE CONTROL</span>
+                </div>
+                <div class="staff-install-controls">
+                    <button
+                        type="button"
+                        id="start-theme-btn"
+                        class="staff-install-theme-btn"
+                        aria-label="Смена темы"
+                        title="Смена темы"
+                    ></button>
+                    <div class="staff-install-lang-switch" role="group" aria-label="Language">
+                        <button type="button" id="start-lang-ru" class="staff-install-lang-btn">RU</button>
+                        <button type="button" id="start-lang-kz" class="staff-install-lang-btn">KZ</button>
+                    </div>
+                </div>
+            </div>
 
-    <a id="start-btn" class="btn" href="#">ОТКРЫТЬ КАССУ</a>
-    
-    <div id="pointer-arrow">↘</div>
+            <div class="staff-install-card">
+                <div id="start-badge" class="start-badge">Вход и установка</div>
+                <h1 id="start-title" class="staff-install-title">Откройте в Safari</h1>
+
+                <div class="staff-install-body">
+                    <div class="start-step1-box">
+                        <div id="start-step1-icon" class="staff-install-ios-icon" aria-hidden="true"></div>
+                        <div class="start-step1-content">
+                            <div class="staff-install-ios-step-body">
+                                <span class="staff-install-step-num">1</span>
+                                <p id="start-step1-main" class="start-step1-main"></p>
+                            </div>
+                            <p id="start-step1-sub" class="start-step1-sub"></p>
+                        </div>
+                    </div>
+
+                    <a id="start-btn" class="start-step2-btn" href="https://tc-hub.cc/">
+                        <span class="start-step2-num" aria-hidden="true">2</span>
+                        <span id="start-btn-text">Компаса внизу нет — перейти ко входу →</span>
+                    </a>
+
+                    <div class="staff-install-ios-browser-hint">
+                        <p id="start-copy-hint" class="staff-install-ios-browser-text"></p>
+                        <button type="button" id="start-copy-btn" class="staff-install-copy-btn"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="pointer-arrow" aria-hidden="true">↘</div>
+    <div id="copy-toast" class="copy-toast" role="status" aria-live="polite"></div>
 
     <script>
-        // 1. Читаем параметр языка из ссылки (например, ?lang=kz)
-        var urlParams = new URLSearchParams(window.location.search);
-        var currentLang = urlParams.get('lang') === 'kz' ? 'kz' : 'ru';
+        (function () {
+            var APP_BASE_URL = "https://tc-hub.cc/";
 
-        // 2. Локальный словарь для стартовой страницы
-        var t = {
-            ru: {
-                androidTitle: "Подготовка к запуску",
-                androidStatus: "Нажмите кнопку ниже, чтобы открыть терминал.",
-                iosTitle: "Установка на iPhone",
-                iosHintHtml: '<p style="margin-top: 0; color: #ffeb3b;">⚠️ <b>ВАЖНО ДЛЯ iPHONE:</b></p><p>Если в правом нижнем углу экрана есть <b>значок компаса</b>, нажмите на него!</p><p style="margin-bottom: 0; color: #aaaaaa; font-size: 14px;">Иначе авторизация не сработает.</p>',
-                pcTitle: "Всё готово!",
-                pcStatus: "Можно запускать терминал.",
-                btnText: "ОТКРЫТЬ КАССУ"
-            },
-            kz: {
-                androidTitle: "Іске қосуға дайындық",
-                androidStatus: "Терминалды ашу үшін төмендегі түймені басыңыз.",
-                iosTitle: "iPhone-ға орнату",
-                iosHintHtml: '<p style="margin-top: 0; color: #ffeb3b;">⚠️ <b>iPHONE ҮШІН МАҢЫЗДЫ:</b></p><p>Егер экранның төменгі оң жақ бұрышында <b>компас белгішесі</b> болса, оны басыңыз!</p><p style="margin-bottom: 0; color: #aaaaaa; font-size: 14px;">Әйтпесе кіру мүмкін болмайды.</p>',
-                pcTitle: "Бәрі дайын!",
-                pcStatus: "Терминалды іске қосуға болады.",
-                btnText: "КАССАНЫ АШУ"
+            var SVG_SUN =
+                '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<circle cx="12" cy="12" r="4" />' +
+                '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />' +
+                "</svg>";
+
+            var SVG_MOON =
+                '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />' +
+                "</svg>";
+
+            var SVG_COMPASS =
+                '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<circle cx="12" cy="12" r="10" />' +
+                '<polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />' +
+                "</svg>";
+
+            var SVG_DOTS =
+                '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true">' +
+                '<circle cx="12" cy="5.5" r="2.2" />' +
+                '<circle cx="12" cy="12" r="2.2" />' +
+                '<circle cx="12" cy="18.5" r="2.2" />' +
+                "</svg>";
+
+            var DICT = {
+                ru: {
+                    pageTitle: "Вход и установка — Trade Control",
+                    badge: "Вход и установка",
+                    themeToggle: "Смена темы (светлая / тёмная)",
+                    iosTitle: "Откройте в Safari",
+                    iosStep1Html:
+                        "Если внизу справа есть значок <strong>компаса</strong> — нажмите его (откроется Safari).",
+                    iosStep1SubHtml: "или нажмите <code>…</code> вверху → Открыть в Safari",
+                    iosStep2Btn: "Компаса внизу нет — перейти ко входу →",
+                    iosCopyHint: "Открылось в Яндекс или Chrome? Скопируйте ссылку и откройте в Safari",
+                    wvTitle: "Откройте в браузере",
+                    wvStep1Html:
+                        "Нажмите <code>⋮</code> или <code>…</code> в углу экрана → <strong>«Открыть в браузере»</strong>.",
+                    wvStep1SubHtml: "Встроенный браузер мессенджера ограничивает вход через Google.",
+                    wvCopyHint: "Или скопируйте ссылку и откройте её в Chrome или Safari",
+                    copyBtn: "Скопировать ссылку",
+                    copiedBtn: "Скопировано ✓",
+                    copiedToast: "Скопировано!"
+                },
+                kz: {
+                    pageTitle: "Кіру және орнату — Trade Control",
+                    badge: "Кіру және орнату",
+                    themeToggle: "Тақырыпты ауыстыру (жарық / қараңғы)",
+                    iosTitle: "Safari-де ашыңыз",
+                    iosStep1Html:
+                        "Төменгі оң жақта <strong>компас</strong> белгішесі болса — оны басыңыз (Safari ашылады).",
+                    iosStep1SubHtml: "немесе жоғарыдағы <code>…</code> басыңыз → Safari-де ашу",
+                    iosStep2Btn: "Төменде компас жоқ — кіруге өту →",
+                    iosCopyHint: "Яндекс немесе Chrome-да ашылды ма? Сілтемені көшіріп, Safari-де ашыңыз",
+                    wvTitle: "Браузерде ашыңыз",
+                    wvStep1Html:
+                        "Экран бұрышындағы <code>⋮</code> немесе <code>…</code> белгішесін басыңыз → <strong>«Браузерде ашу»</strong>.",
+                    wvStep1SubHtml: "Мессенджердің кіріктірілген браузері Google арқылы кіруді шектейді.",
+                    wvCopyHint: "Немесе сілтемені көшіріп, Chrome не Safari-де ашыңыз",
+                    copyBtn: "Сілтемені көшіру",
+                    copiedBtn: "Көшірілді ✓",
+                    copiedToast: "Көшірілді!"
+                }
+            };
+
+            function safeGetStorage(key) {
+                try {
+                    return localStorage.getItem(key) || "";
+                } catch (e) {
+                    return "";
+                }
             }
-        };
 
-        // 3. Применяем переводы
-        var btn = document.getElementById('start-btn');
-        var iosHint = document.getElementById('ios-hint');
-        var title = document.getElementById('main-title');
-        var statusText = document.getElementById('status-text');
-        var pointerArrow = document.getElementById('pointer-arrow');
+            function safeSetStorage(key, value) {
+                try {
+                    localStorage.setItem(key, value);
+                } catch (e) {}
+            }
 
-        btn.innerText = t[currentLang].btnText;
-        iosHint.innerHTML = t[currentLang].iosHintHtml;
+            // 1. Читаем параметры URL, localStorage и системную тему
+            var urlParams = new URLSearchParams(window.location.search);
+            var urlLang = (urlParams.get("lang") || "").trim().toLowerCase();
+            var urlTheme = (urlParams.get("theme") || "").trim().toLowerCase();
 
-        var ua = navigator.userAgent;
-        var isIOS = /iPhone|iPad|iPod/i.test(ua);
-        var isAndroid = /Android/i.test(ua);
+            var currentLang = "ru";
+            if (urlLang === "kz" || urlLang === "ru") {
+                currentLang = urlLang;
+                safeSetStorage("pos_lang", currentLang);
+            } else {
+                var savedLang = safeGetStorage("pos_lang").trim().toLowerCase();
+                currentLang = savedLang === "kz" ? "kz" : "ru";
+            }
 
-        // 4. Логика кнопок с передачей языка дальше в приложение
-        var appUrlWithLang = "https://tc-hub.cc/?lang=" + currentLang;
+            var currentTheme = "dark";
+            if (urlTheme === "light" || urlTheme === "dark") {
+                currentTheme = urlTheme;
+                safeSetStorage("pos_theme", currentTheme);
+            } else {
+                var savedTheme = safeGetStorage("pos_theme").trim().toLowerCase();
+                if (savedTheme === "light" || savedTheme === "dark") {
+                    currentTheme = savedTheme;
+                } else if (
+                    window.matchMedia &&
+                    window.matchMedia("(prefers-color-scheme: light)").matches
+                ) {
+                    currentTheme = "light";
+                } else {
+                    currentTheme = "dark";
+                }
+            }
 
-        if (isAndroid) {
-            title.innerText = t[currentLang].androidTitle;
-            statusText.innerText = t[currentLang].androidStatus;
-            btn.style.display = "inline-block";
-            btn.href = "intent://tc-hub.cc/?lang=" + currentLang + "#Intent;scheme=https;package=com.android.chrome;end";
-            
-        } else if (isIOS) {
-            title.innerText = t[currentLang].iosTitle;
-            statusText.style.display = "none";
-            iosHint.style.display = "block";
-            pointerArrow.style.display = "block";
-            btn.style.display = "inline-block";
-            btn.href = appUrlWithLang;
-            
-        } else {
-            title.innerText = t[currentLang].pcTitle;
-            statusText.innerText = t[currentLang].pcStatus;
-            btn.style.display = "inline-block";
-            btn.href = appUrlWithLang;
-        }
+            function buildTargetAppUrl() {
+                return (
+                    APP_BASE_URL +
+                    "?lang=" +
+                    encodeURIComponent(currentLang) +
+                    "&theme=" +
+                    encodeURIComponent(currentTheme)
+                );
+            }
+
+            function syncOwnUrlParams() {
+                try {
+                    var nextUrl = new URL(window.location.href);
+                    nextUrl.searchParams.set("lang", currentLang);
+                    nextUrl.searchParams.set("theme", currentTheme);
+                    window.history.replaceState({}, document.title, nextUrl.pathname + nextUrl.search + nextUrl.hash);
+                } catch (e) {}
+            }
+
+            // 2. Умное определение среды
+            var ua = navigator.userAgent || navigator.vendor || window.opera || "";
+            var maxTouch = Number(navigator.maxTouchPoints) || 0;
+            var isIOS =
+                /iPhone|iPad|iPod/i.test(ua) ||
+                (maxTouch > 1 && /Macintosh/i.test(ua));
+            var isAndroid =
+                /Android/i.test(ua) ||
+                (!isIOS && maxTouch > 1 && /Linux/i.test(ua));
+
+            var isKnownWebView =
+                /Telegram|Instagram|FBAN|FBAV|FB_IAB|FBIOS|TikTok|BytedanceWebview|musical_ly|WhatsApp|Snapchat|Line\/|MicroMessenger|Viber|VKClient|OKApp/i.test(
+                    ua
+                ) ||
+                typeof window.TelegramWebviewProxy !== "undefined" ||
+                Boolean(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+
+            var isAndroidWebView =
+                isAndroid &&
+                (isKnownWebView ||
+                    /;\s*wv\)/i.test(ua) ||
+                    /\bVersion\/\d+\.\d+\s+Chrome\//i.test(ua));
+
+            var isInAppWebView = isAndroidWebView || isKnownWebView;
+
+            // ПК или обычный Android-браузер (не WebView): мгновенный редирект без показа экрана iOS
+            if ((!isIOS && !isAndroid) || (isAndroid && !isInAppWebView)) {
+                document.body.classList.add("is-redirecting");
+                window.location.replace(buildTargetAppUrl());
+                return;
+            }
+
+            var isWebViewScreen = isInAppWebView;
+            var copyResetTimer = null;
+            var toastTimer = null;
+            var isCopiedState = false;
+
+            var themeBtn = document.getElementById("start-theme-btn");
+            var langRuBtn = document.getElementById("start-lang-ru");
+            var langKzBtn = document.getElementById("start-lang-kz");
+            var badgeEl = document.getElementById("start-badge");
+            var titleEl = document.getElementById("start-title");
+            var step1IconEl = document.getElementById("start-step1-icon");
+            var step1MainEl = document.getElementById("start-step1-main");
+            var step1SubEl = document.getElementById("start-step1-sub");
+            var startBtnEl = document.getElementById("start-btn");
+            var startBtnTextEl = document.getElementById("start-btn-text");
+            var copyHintEl = document.getElementById("start-copy-hint");
+            var copyBtnEl = document.getElementById("start-copy-btn");
+            var pointerArrowEl = document.getElementById("pointer-arrow");
+            var toastEl = document.getElementById("copy-toast");
+
+            function applyThemeUI() {
+                var isLight = currentTheme === "light";
+                document.body.classList.toggle("light-theme", isLight);
+                var tr = DICT[currentLang] || DICT.ru;
+                if (themeBtn) {
+                    themeBtn.innerHTML = isLight ? SVG_MOON : SVG_SUN;
+                    themeBtn.setAttribute("aria-label", tr.themeToggle);
+                    themeBtn.setAttribute("title", tr.themeToggle);
+                    themeBtn.setAttribute("aria-pressed", isLight ? "true" : "false");
+                }
+                if (startBtnEl) {
+                    startBtnEl.href = buildTargetAppUrl();
+                }
+            }
+
+            function renderUI() {
+                var tr = DICT[currentLang] || DICT.ru;
+                document.documentElement.lang = currentLang;
+                document.title = tr.pageTitle;
+
+                if (langRuBtn) langRuBtn.classList.toggle("active", currentLang === "ru");
+                if (langKzBtn) langKzBtn.classList.toggle("active", currentLang === "kz");
+
+                if (badgeEl) badgeEl.textContent = tr.badge;
+
+                if (isWebViewScreen) {
+                    if (titleEl) titleEl.textContent = tr.wvTitle;
+                    if (step1IconEl) step1IconEl.innerHTML = SVG_DOTS;
+                    if (step1MainEl) step1MainEl.innerHTML = tr.wvStep1Html;
+                    if (step1SubEl) step1SubEl.innerHTML = tr.wvStep1SubHtml;
+                    if (startBtnEl) startBtnEl.style.display = "none";
+                    if (pointerArrowEl) pointerArrowEl.style.display = "none";
+                    if (copyHintEl) copyHintEl.textContent = tr.wvCopyHint;
+                } else {
+                    if (titleEl) titleEl.textContent = tr.iosTitle;
+                    if (step1IconEl) step1IconEl.innerHTML = SVG_COMPASS;
+                    if (step1MainEl) step1MainEl.innerHTML = tr.iosStep1Html;
+                    if (step1SubEl) step1SubEl.innerHTML = tr.iosStep1SubHtml;
+                    if (startBtnEl) {
+                        startBtnEl.style.display = "flex";
+                        startBtnEl.href = buildTargetAppUrl();
+                    }
+                    if (startBtnTextEl) startBtnTextEl.textContent = tr.iosStep2Btn;
+                    if (pointerArrowEl) pointerArrowEl.style.display = "block";
+                    if (copyHintEl) copyHintEl.textContent = tr.iosCopyHint;
+                }
+
+                if (copyBtnEl) {
+                    copyBtnEl.textContent = isCopiedState ? tr.copiedBtn : tr.copyBtn;
+                    copyBtnEl.classList.toggle("is-copied", isCopiedState);
+                }
+
+                applyThemeUI();
+            }
+
+            function showToast(text) {
+                if (!toastEl || !text) return;
+                toastEl.textContent = text;
+                toastEl.classList.add("is-visible");
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () {
+                    toastEl.classList.remove("is-visible");
+                }, 2200);
+            }
+
+            function fallbackCopyText(text) {
+                try {
+                    var area = document.createElement("textarea");
+                    area.value = text;
+                    area.setAttribute("readonly", "");
+                    area.style.position = "fixed";
+                    area.style.top = "-9999px";
+                    area.style.left = "-9999px";
+                    area.style.opacity = "0";
+                    document.body.appendChild(area);
+                    area.focus();
+                    area.select();
+                    area.setSelectionRange(0, area.value.length);
+                    var ok = document.execCommand("copy");
+                    document.body.removeChild(area);
+                    return Boolean(ok);
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function handleCopyLink() {
+                var targetUrl = buildTargetAppUrl();
+                var tr = DICT[currentLang] || DICT.ru;
+
+                function onCopied() {
+                    isCopiedState = true;
+                    if (copyBtnEl) {
+                        copyBtnEl.textContent = tr.copiedBtn;
+                        copyBtnEl.classList.add("is-copied");
+                    }
+                    showToast(tr.copiedToast);
+                    if (copyResetTimer) clearTimeout(copyResetTimer);
+                    copyResetTimer = setTimeout(function () {
+                        isCopiedState = false;
+                        var activeTr = DICT[currentLang] || DICT.ru;
+                        if (copyBtnEl) {
+                            copyBtnEl.textContent = activeTr.copyBtn;
+                            copyBtnEl.classList.remove("is-copied");
+                        }
+                    }, 2600);
+                }
+
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                    navigator.clipboard
+                        .writeText(targetUrl)
+                        .then(onCopied)
+                        .catch(function () {
+                            if (fallbackCopyText(targetUrl)) {
+                                onCopied();
+                            } else {
+                                try {
+                                    window.prompt(tr.copyBtn, targetUrl);
+                                } catch (e) {}
+                            }
+                        });
+                } else if (fallbackCopyText(targetUrl)) {
+                    onCopied();
+                } else {
+                    try {
+                        window.prompt(tr.copyBtn, targetUrl);
+                    } catch (e) {}
+                }
+            }
+
+            function setLang(lang) {
+                currentLang = lang === "kz" ? "kz" : "ru";
+                safeSetStorage("pos_lang", currentLang);
+                syncOwnUrlParams();
+                renderUI();
+            }
+
+            function toggleTheme() {
+                currentTheme = currentTheme === "light" ? "dark" : "light";
+                safeSetStorage("pos_theme", currentTheme);
+                syncOwnUrlParams();
+                applyThemeUI();
+            }
+
+            if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
+            if (langRuBtn) langRuBtn.addEventListener("click", function () { setLang("ru"); });
+            if (langKzBtn) langKzBtn.addEventListener("click", function () { setLang("kz"); });
+            if (copyBtnEl) copyBtnEl.addEventListener("click", handleCopyLink);
+
+            // Фиксируем ?lang=...&theme=... в адресной строке start.html сразу при открытии,
+            // чтобы при нажатии на компас в SFSafariViewController Safari получил выбранные настройки
+            syncOwnUrlParams();
+            renderUI();
+        })();
     </script>
 </body>
 </html>

@@ -433,6 +433,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       });
   }
+  if (typeof syncGoogleScreenControls_ === "function") {
+    syncGoogleScreenControls_();
+  }
 
   // 3. Обработчик для отображения имени файла накладной
   const invInput = document.getElementById("invoiceFileInput");
@@ -532,7 +535,23 @@ const isStandaloneApp =
 window._isStandaloneMode = isStandaloneApp;
 
 const urlParams = new URLSearchParams(window.location.search);
-const langParam = urlParams.get("lang") || window._pendingLangParam || null;
+const langParam = (
+  urlParams.get("lang") ||
+  window._pendingLangParam ||
+  ""
+)
+  .trim()
+  .toLowerCase();
+const themeParam = (
+  urlParams.get("theme") ||
+  window._pendingThemeParam ||
+  ""
+)
+  .trim()
+  .toLowerCase();
+if (themeParam === "light" || themeParam === "dark") {
+  window.safeLocalStorageSet("pos_theme", themeParam);
+}
 window._initialInstallStepParam = (urlParams.get("step") || "").trim().toLowerCase();
 const rawUrlJoinKey = urlParams.get("k");
 let existingStoredApiKey = "";
@@ -602,7 +621,13 @@ if (urlParams.has("k")) {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (e) {}
   }
-} else if ((langParam === "kz" || langParam === "ru") && !urlParams.has("step")) {
+} else if (
+  (langParam === "kz" ||
+    langParam === "ru" ||
+    themeParam === "light" ||
+    themeParam === "dark") &&
+  !urlParams.has("step")
+) {
   try {
     window.history.replaceState({}, document.title, window.location.pathname);
   } catch (e) {}
@@ -1594,11 +1619,83 @@ document.addEventListener("DOMContentLoaded", () => {
   window.updateQueueBadge();
 });
 
-// Загружаем сохраненную тему
-let currentTheme = localStorage.getItem("pos_theme") || "dark";
-if (currentTheme === "light") {
-  document.body.classList.add("light-theme");
+// Загружаем тему: приоритет ?theme= -> localStorage.pos_theme -> системная тема устройства
+function resolveInitialPosTheme_() {
+  if (
+    typeof themeParam === "string" &&
+    (themeParam === "light" || themeParam === "dark")
+  ) {
+    window.safeLocalStorageSet("pos_theme", themeParam);
+    return themeParam;
+  }
+  let savedTheme = "";
+  try {
+    savedTheme = String(localStorage.getItem("pos_theme") || "")
+      .trim()
+      .toLowerCase();
+  } catch (e) {}
+  if (savedTheme === "light" || savedTheme === "dark") {
+    return savedTheme;
+  }
+  if (
+    window.matchMedia &&
+    window.matchMedia("(prefers-color-scheme: light)").matches
+  ) {
+    return "light";
+  }
+  return "dark";
 }
+
+let currentTheme = resolveInitialPosTheme_();
+if (document.body) {
+  document.body.classList.toggle("light-theme", currentTheme === "light");
+}
+
+function syncGoogleScreenControls_() {
+  const isLight =
+    document.body && document.body.classList.contains("light-theme");
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[lang === "kz" ? "kz" : "ru"] || translations.ru)) ||
+    {};
+
+  const themeBtn = document.getElementById("google-theme-btn");
+  if (themeBtn) {
+    const label = dict.theme_toggle || "Смена темы";
+    themeBtn.innerHTML = isLight
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>'
+      : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>';
+    themeBtn.setAttribute("aria-label", label);
+    themeBtn.setAttribute("title", label);
+    themeBtn.setAttribute("aria-pressed", isLight ? "true" : "false");
+  }
+
+  const ruBtn = document.getElementById("google-lang-ru");
+  const kzBtn = document.getElementById("google-lang-kz");
+  if (ruBtn) ruBtn.classList.toggle("active", lang !== "kz");
+  if (kzBtn) kzBtn.classList.toggle("active", lang === "kz");
+}
+
+window.setGoogleScreenLang = function (lang) {
+  const safeLang = lang === "kz" ? "kz" : "ru";
+  if (typeof window.applyLanguage === "function") {
+    window.applyLanguage(safeLang);
+  } else if (typeof applyLanguage === "function") {
+    applyLanguage(safeLang);
+  } else {
+    currentLang = safeLang;
+    window.appCurrentLang = safeLang;
+    window.safeLocalStorageSet("pos_lang", safeLang);
+  }
+  syncGoogleScreenControls_();
+};
+
+syncGoogleScreenControls_();
 
 const HELP_THEME_STORAGE_KEY = "tc_help_theme";
 
@@ -1703,6 +1800,19 @@ function toggleTheme() {
   }
   if (typeof syncStaffInstallThemeButton === "function") {
     syncStaffInstallThemeButton();
+  }
+  if (typeof syncGoogleScreenControls_ === "function") {
+    syncGoogleScreenControls_();
+  }
+  const setupThemeBtn = document.getElementById("setup-btn-theme");
+  if (setupThemeBtn) {
+    setupThemeBtn.innerText = isLight ? "🌙 Dark" : "☀️ Light";
+    setupThemeBtn.style.color = isLight
+      ? "var(--text-main)"
+      : "var(--text-muted)";
+  }
+  if (typeof syncSetupInstallerHref_ === "function") {
+    syncSetupInstallerHref_();
   }
 }
 
@@ -3194,8 +3304,18 @@ function applyLanguage(lang) {
   currentLang = lang;
   window.appCurrentLang = lang;
   window.safeLocalStorageSet("pos_lang", lang);
-  document.getElementById("lang-ru").classList.toggle("active", lang === "ru");
-  document.getElementById("lang-kz").classList.toggle("active", lang === "kz");
+  const langRuEl = document.getElementById("lang-ru");
+  const langKzEl = document.getElementById("lang-kz");
+  if (langRuEl) langRuEl.classList.toggle("active", lang === "ru");
+  if (langKzEl) langKzEl.classList.toggle("active", lang === "kz");
+  const setupLangBtn = document.getElementById("setup-btn-lang");
+  if (setupLangBtn) setupLangBtn.innerText = lang === "ru" ? "KZ" : "RU";
+  if (typeof syncGoogleScreenControls_ === "function") {
+    syncGoogleScreenControls_();
+  }
+  if (typeof syncStaffInstallLangButtons === "function") {
+    syncStaffInstallLangButtons();
+  }
 
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
@@ -10329,6 +10449,12 @@ function toggleSetupTheme() {
       btn.innerText = "☀️ Light";
       btn.style.color = "var(--text-muted)";
     }
+  }
+  if (typeof syncGoogleScreenControls_ === "function") {
+    syncGoogleScreenControls_();
+  }
+  if (typeof syncStaffInstallThemeButton === "function") {
+    syncStaffInstallThemeButton();
   }
   syncSetupInstallerHref_();
 }
