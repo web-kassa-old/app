@@ -1,6 +1,8 @@
 {
   "name": "Trade Control",
   "short_name": "Trade Control",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#121212",
   "theme_color": "#121212",
