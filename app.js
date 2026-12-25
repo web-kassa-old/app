@@ -137,6 +137,16 @@ function handleCheckStatusResult_(serverResult, currentEmail) {
       });
       CLIENT_API_KEY = nextApiKey;
     }
+    if (serverResult.has_default_pin === true) {
+      window.safeLocalStorageSet("pos_show_default_pin_hint", "1");
+      try {
+        localStorage.removeItem("pos_pin_logged_in_once");
+      } catch (e) {}
+    } else {
+      try {
+        localStorage.removeItem("pos_show_default_pin_hint");
+      } catch (e) {}
+    }
     if (googleScreen) googleScreen.style.display = "none";
     const pinScreen = document.getElementById("pin-screen");
     if (pinScreen) pinScreen.style.display = "flex";
@@ -764,6 +774,7 @@ window.clearAllStoreBindingData = function () {
     "pos_block",
     "pos_block_source",
     "pos_pin_logged_in_once",
+    "pos_show_default_pin_hint",
   ];
   keysToClear.forEach((k) => {
     try {
@@ -3606,11 +3617,13 @@ function sm(m) {
 function syncPinDefaultHint_() {
   const hintEl = document.getElementById("pin-default-hint");
   if (!hintEl) return;
+  let showHint = false;
   let loggedInOnce = false;
   try {
+    showHint = localStorage.getItem("pos_show_default_pin_hint") === "1";
     loggedInOnce = localStorage.getItem("pos_pin_logged_in_once") === "1";
   } catch (e) {}
-  hintEl.style.display = loggedInOnce ? "none" : "block";
+  hintEl.style.display = showHint && !loggedInOnce ? "block" : "none";
 }
 
 function addPin(digit) {
@@ -4043,6 +4056,9 @@ async function login(user) {
   window.safeLocalStorageSet("user_role", user.role, { critical: true });
   window.safeLocalStorageSet("user_uid", user.uid, { critical: true });
   window.safeLocalStorageSet("pos_pin_logged_in_once", "1");
+  try {
+    localStorage.removeItem("pos_show_default_pin_hint");
+  } catch (e) {}
   syncPinDefaultHint_();
   document.getElementById("pin-screen").style.display = "none";
   const badge = document.getElementById("cashier-info");
@@ -8860,6 +8876,7 @@ function clearStaleCachesOnTenantSwitch() {
     "pos_block",
     "pos_block_source",
     "pos_pin_logged_in_once",
+    "pos_show_default_pin_hint",
   ];
   staleKeys.forEach((k) => {
     try {
