@@ -461,11 +461,15 @@ const domObserver = new MutationObserver((mutations) => {
   }
 });
 
-// Запускаем слежку при загрузке страницы
+// Запускаем слежку при загрузке страницы (устойчиво к динамической загрузке скриптов после DOMContentLoaded)
 // === ЕДИНЫЙ БЛОК ИНИЦИАЛИЗАЦИИ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ ===
-document.addEventListener("DOMContentLoaded", () => {
+let _domReadyInitExecuted = false;
+function runDomReadyInit_() {
+  if (_domReadyInitExecuted) return;
+  _domReadyInitExecuted = true;
+
   // 1. Запускаем слежку за изменениями (DOM Observer)
-  if (typeof domObserver !== "undefined") {
+  if (typeof domObserver !== "undefined" && document.body) {
     domObserver.observe(document.body, { childList: true, subtree: true });
   }
 
@@ -482,6 +486,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   if (typeof syncGoogleScreenControls_ === "function") {
     syncGoogleScreenControls_();
+  }
+  if (typeof displayAppVersion === "function") {
+    displayAppVersion();
   }
 
   // 3. Обработчик для отображения имени файла накладной
@@ -501,7 +508,15 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
-});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", runDomReadyInit_, {
+    once: true,
+  });
+} else {
+  setTimeout(runDomReadyInit_, 0);
+}
 
 // === БЕЗОПАСНАЯ ЗАПИСЬ В LOCALSTORAGE (ЗАЩИТА ОТ QUOTAEXCEEDEDERROR НА iOS) ===
 window.safeLocalStorageSet = function (key, value, options) {
@@ -9588,7 +9603,12 @@ async function validateBoundClientApiKeyOnStartup() {
   }
 }
 
-window.addEventListener("load", () => {
+let _appStartupExecuted = false;
+function runAppStartup_() {
+  if (_appStartupExecuted) return;
+  _appStartupExecuted = true;
+
+  displayAppVersion();
   checkBlockTimer();
   applyLanguage(currentLang);
   if (!window.tokenClient && typeof initGoogleAuth === "function") {
@@ -9742,7 +9762,13 @@ window.addEventListener("load", () => {
     });
   }
   // === КОНЕЦ ФИКСА ===
-});
+}
+
+if (document.readyState === "complete") {
+  setTimeout(runAppStartup_, 0);
+} else {
+  window.addEventListener("load", runAppStartup_, { once: true });
+}
 
 let selectedItemId = null,
   tempBase64 = null;

@@ -8,9 +8,8 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.54"></script>
+    <script src="config.js?v=6.0.55"></script>
 
-    <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
       (function setupDynamicManifestForJoinLink() {
         try {
@@ -46,52 +45,59 @@
           var params = new URLSearchParams(window.location.search);
           var rawJoinKey = (params.get("k") || "").trim();
           var rawStoreKey = (params.get("s") || "").trim();
-          if ((rawJoinKey || rawStoreKey) && !isStandalone) {
-            var linkEl = document.getElementById("app-manifest");
+          var hasLinkKey = Boolean(rawJoinKey || rawStoreKey);
+
+          var appendManifestLink = function (href) {
+            if (!href || !document.head) return;
+            var linkEl = document.createElement("link");
+            linkEl.id = "app-manifest";
+            linkEl.rel = "manifest";
+            linkEl.href = href;
+            document.head.appendChild(linkEl);
+          };
+
+          if (hasLinkKey && !isStandalone) {
             if (isIOS) {
-              // На iOS WebKit Blob-манифест может потерять query при «На экран Домой»;
-              // удаляем <link rel="manifest">, чтобы iOS взял иконку/standalone из apple-* метатегов
-              // и сохранил точный window.location.href (с ?s=/?k=, lang, theme).
-              if (linkEl && linkEl.parentNode) {
-                linkEl.parentNode.removeChild(linkEl);
-              }
-            } else {
-              var manifestObj = {
-                name: "Trade Control",
-                short_name: "Trade Control",
-                start_url: window.location.href,
-                scope: new URL("./", window.location.href).href,
-                display: "standalone",
-                background_color: "#121212",
-                theme_color: "#121212",
-                icons: [
-                  {
-                    src: new URL("./icon-512.png", window.location.href).href,
-                    sizes: "512x512",
-                    type: "image/png",
-                  },
-                ],
-              };
-              var manifestJson = JSON.stringify(manifestObj);
-              var manifestHref = "";
-              if (
-                typeof Blob !== "undefined" &&
-                window.URL &&
-                URL.createObjectURL
-              ) {
-                var blob = new Blob([manifestJson], {
-                  type: "application/manifest+json",
-                });
-                manifestHref = URL.createObjectURL(blob);
-              } else {
-                manifestHref =
-                  "data:application/manifest+json;charset=utf-8," +
-                  encodeURIComponent(manifestJson);
-              }
-              if (linkEl && manifestHref) {
-                linkEl.setAttribute("href", manifestHref);
-              }
+              // На iOS не добавляем <link rel="manifest"> вообще (и нет статического тега в HTML),
+              // чтобы preload-сканер и WebKit не увидели "start_url": "/" и сохранили точный
+              // window.location.href (с ?s=/?k=, lang, theme), взяв метаданные из apple-* тегов.
+              return;
             }
+            var manifestObj = {
+              name: "Trade Control",
+              short_name: "Trade Control",
+              start_url: window.location.href,
+              scope: new URL("./", window.location.href).href,
+              display: "standalone",
+              background_color: "#121212",
+              theme_color: "#121212",
+              icons: [
+                {
+                  src: new URL("./icon-512.png", window.location.href).href,
+                  sizes: "512x512",
+                  type: "image/png",
+                },
+              ],
+            };
+            var manifestJson = JSON.stringify(manifestObj);
+            var manifestHref = "";
+            if (
+              typeof Blob !== "undefined" &&
+              window.URL &&
+              URL.createObjectURL
+            ) {
+              var blob = new Blob([manifestJson], {
+                type: "application/manifest+json",
+              });
+              manifestHref = URL.createObjectURL(blob);
+            } else {
+              manifestHref =
+                "data:application/manifest+json;charset=utf-8," +
+                encodeURIComponent(manifestJson);
+            }
+            appendManifestLink(manifestHref || "manifest.json");
+          } else {
+            appendManifestLink("manifest.json");
           }
         } catch (e) {}
       })();
@@ -116,7 +122,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.54" />
+    <link rel="stylesheet" href="style.css?v=6.0.55" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -4563,7 +4569,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.54";
+        const buildVersion = "6.0.55";
         const version = buildVersion;
 
         const localScripts = [
