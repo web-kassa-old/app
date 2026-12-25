@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.51"></script>
+    <script src="config.js?v=6.0.52"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -99,7 +99,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.51" />
+    <link rel="stylesheet" href="style.css?v=6.0.52" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -170,6 +170,15 @@
           window._isStandaloneMode = isStandalone;
 
           const params = new URLSearchParams(window.location.search);
+          const switchAccParam = (params.get("switch_account") || "")
+            .trim()
+            .toLowerCase();
+          if (
+            switchAccParam &&
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(switchAccParam)
+          ) {
+            window._pendingSwitchAccountEmail = switchAccParam;
+          }
           const lang = (params.get("lang") || "").trim().toLowerCase();
           if (lang === "kz" || lang === "ru") {
             window._pendingLangParam = lang;
@@ -207,7 +216,7 @@
               resolvedInitTheme === "light",
             );
           }
-          const rawKey = params.get("k");
+          const rawKey = window._pendingSwitchAccountEmail ? "" : params.get("k");
           if (rawKey && rawKey.trim()) {
             const cleanKey = rawKey.trim();
             let existingApiKey = "";
@@ -392,6 +401,14 @@
             Войдите через Google-аккаунт магазина — система откроет вашу кассу или поможет создать новую.
           </p>
 
+          <div
+            id="google-screen-notice"
+            class="google-screen-notice"
+            style="display: none"
+            role="status"
+            aria-live="polite"
+          ></div>
+
           <button
             type="button"
             id="login-btn"
@@ -454,8 +471,10 @@
           onmouseup="cancelResetHold(this, event)"
           onmouseleave="cancelResetHold(this, event)"
           ontouchstart="startResetHold(this, event)"
+          ontouchmove="handleResetHoldMove(this, event)"
           ontouchend="cancelResetHold(this, event)"
           ontouchcancel="cancelResetHold(this, event)"
+          oncontextmenu="return false;"
         >
           C
         </div>
@@ -4488,7 +4507,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.51";
+        const buildVersion = "6.0.52";
         const version = buildVersion;
 
         const localScripts = [

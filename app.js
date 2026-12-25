@@ -217,6 +217,10 @@ function initGoogleAuth() {
         isAuthPending = false;
 
         if (tokenResponse && tokenResponse.access_token) {
+          window._pendingLoginHintEmail = "";
+          if (typeof window.setGoogleScreenNotice_ === "function") {
+            window.setGoogleScreenNotice_("", null, "warn");
+          }
           const googleScreen = document.getElementById("google-screen");
           const activeLang = currentLang === "kz" ? "kz" : "ru";
           const langDict =
@@ -311,8 +315,24 @@ function initGoogleAuth() {
   }
 }
 
-function loginWithGoogle(event, forceConsent) {
-  const tokenReqOpts = forceConsent ? { prompt: "consent" } : undefined;
+function loginWithGoogle(event, forceConsent, promptOverride) {
+  const tokenReqOpts = {};
+  if (promptOverride) {
+    tokenReqOpts.prompt = String(promptOverride);
+  } else if (forceConsent) {
+    tokenReqOpts.prompt = "consent";
+  }
+  const loginHint =
+    typeof window._pendingLoginHintEmail === "string"
+      ? window._pendingLoginHintEmail.trim()
+      : "";
+  if (loginHint) {
+    tokenReqOpts.hint = loginHint;
+    if (!tokenReqOpts.prompt) {
+      tokenReqOpts.prompt = "select_account";
+    }
+  }
+  const hasReqOpts = Object.keys(tokenReqOpts).length > 0;
   let activeClient =
     window.tokenClient ||
     (typeof tokenClient !== "undefined" ? tokenClient : null);
@@ -323,7 +343,7 @@ function loginWithGoogle(event, forceConsent) {
       (typeof tokenClient !== "undefined" ? tokenClient : null);
   }
   if (activeClient && typeof activeClient.requestAccessToken === "function") {
-    if (tokenReqOpts) {
+    if (hasReqOpts) {
       activeClient.requestAccessToken(tokenReqOpts);
     } else {
       activeClient.requestAccessToken();
@@ -340,7 +360,7 @@ function loginWithGoogle(event, forceConsent) {
       (typeof tokenClient !== "undefined" ? tokenClient : null);
     if (readyClient && typeof readyClient.requestAccessToken === "function") {
       clearInterval(retryTimer);
-      if (tokenReqOpts) {
+      if (hasReqOpts) {
         readyClient.requestAccessToken(tokenReqOpts);
       } else {
         readyClient.requestAccessToken();
@@ -826,6 +846,188 @@ window.handleStaffKeyRevoked = function (serverMessage) {
   }
 };
 
+function disableGoogleAutoSelectSafe_() {
+  try {
+    if (
+      typeof google !== "undefined" &&
+      google &&
+      google.accounts &&
+      google.accounts.id &&
+      typeof google.accounts.id.disableAutoSelect === "function"
+    ) {
+      google.accounts.id.disableAutoSelect();
+    }
+  } catch (e) {}
+}
+
+function getCleanAppRootUrl_() {
+  try {
+    if (window.location.origin && window.location.origin !== "null") {
+      const p = window.location.pathname || "/";
+      if (p === "/" || p === "/index.html") {
+        return window.location.origin + "/";
+      }
+      return window.location.origin + p;
+    }
+  } catch (e) {}
+  return window.location.href.split("?")[0].split("#")[0];
+}
+
+const GOOGLE_SCREEN_NOTICE_SESSION_KEY = "tc_google_screen_notice";
+window._googleScreenNoticeState = window._googleScreenNoticeState || {
+  key: "",
+  params: null,
+  tone: "warn",
+};
+
+function renderGoogleScreenNotice_() {
+  const el = document.getElementById("google-screen-notice");
+  if (!el) return;
+  const st = window._googleScreenNoticeState;
+  if (!st || !st.key) {
+    el.style.display = "none";
+    el.textContent = "";
+    el.classList.remove("is-info");
+    return;
+  }
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[lang === "kz" ? "kz" : "ru"] || translations.ru)) ||
+    {};
+  let text = dict[st.key] || "";
+  if (st.params && typeof st.params === "object") {
+    Object.keys(st.params).forEach((pKey) => {
+      text = text.replace(
+        new RegExp("\\{" + pKey + "\\}", "g"),
+        String(st.params[pKey] || ""),
+      );
+    });
+  }
+  if (!text) {
+    el.style.display = "none";
+    el.textContent = "";
+    return;
+  }
+  el.classList.toggle("is-info", st.tone === "info");
+  el.textContent = text;
+  el.style.display = "block";
+}
+
+window.setGoogleScreenNotice_ = function (key, params = null, tone = "warn") {
+  window._googleScreenNoticeState = {
+    key: String(key || "").trim(),
+    params: params && typeof params === "object" ? params : null,
+    tone: tone === "info" ? "info" : "warn",
+  };
+  renderGoogleScreenNotice_();
+};
+
+function isInvalidStoreBindingError_(res) {
+  if (!res || typeof res !== "object") return false;
+  if (res.success === true || res.status === "success") return false;
+  const errStr = String(res.error || "").trim();
+  const msgStr = String(res.message || "").trim();
+  const combined = (errStr + " " + msgStr).trim();
+  if (!combined) return false;
+  // Заблокированный магазин (TENANT_BLOCKED) НЕ сбрасывает локальную привязку устройства
+  if (/\bTENANT_BLOCKED\b/i.test(combined)) return false;
+  if (
+    /\b(INVALID_API_KEY|API_KEY_MISSING|TENANT_NOT_FOUND)\b/i.test(combined)
+  ) {
+    return true;
+  }
+  if (/База клиента не найдена/i.test(combined)) {
+    return true;
+  }
+  if (
+    /No item with the given ID could be found|Документ с указанным идентификатором не найден/i.test(
+      combined,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+window.handleInvalidStoreBinding = function (
+  noticeKey = "auth_notice_invalid_binding",
+) {
+  if (window._handlingInvalidStoreBinding) return;
+  window._handlingInvalidStoreBinding = true;
+  try {
+    if (typeof window.clearAllStoreBindingData === "function") {
+      window.clearAllStoreBindingData();
+    }
+    disableGoogleAutoSelectSafe_();
+    window._pendingLoginHintEmail = "";
+    window._pendingSwitchAccountEmail = "";
+
+    [
+      "settings-modal",
+      "report-modal",
+      "item-menu-modal",
+      "receipt-modal",
+      "income-modal",
+      "drive-base-modal",
+      "kaspi-modal",
+      "export-modal",
+      "deep-restore-modal",
+      "pin-screen",
+      "staff-install-screen",
+      "join-screen",
+      "cashier-info",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+
+    if (window._staffInstallState) {
+      window._staffInstallState.active = false;
+    }
+    if (typeof clearPin === "function") clearPin();
+
+    try {
+      if (window.location.search || window.location.hash) {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      }
+    } catch (e) {}
+
+    const googleScreen = document.getElementById("google-screen");
+    const loginBtn = document.getElementById("login-btn");
+    if (googleScreen && loginBtn) {
+      googleScreen.style.display = "flex";
+      window.setGoogleScreenNotice_(noticeKey, null, "warn");
+      if (typeof syncGoogleScreenControls_ === "function") {
+        syncGoogleScreenControls_();
+      }
+      if (!window.tokenClient && typeof initGoogleAuth === "function") {
+        initGoogleAuth();
+      }
+    } else {
+      try {
+        sessionStorage.setItem(
+          GOOGLE_SCREEN_NOTICE_SESSION_KEY,
+          JSON.stringify({ key: noticeKey, tone: "warn" }),
+        );
+      } catch (e) {}
+      window.location.replace(getCleanAppRootUrl_());
+    }
+  } finally {
+    setTimeout(() => {
+      window._handlingInvalidStoreBinding = false;
+    }, 1500);
+  }
+};
+
 window.handleAuthExpired = function (serverMessage) {
   if (window._handlingAuthExpired) return;
   window._handlingAuthExpired = true;
@@ -1053,6 +1255,12 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
       // 3.4. При отзыве ссылки магазина немедленно сбрасываем привязку устройства сотрудника
       if (data && data.error === "STAFF_KEY_REVOKED") {
         window.handleStaffKeyRevoked(data.message);
+        return data;
+      }
+
+      // 3.45. При удалённой/несуществующей базе автоматически сбрасываем привязку
+      if (isInvalidStoreBindingError_(data)) {
+        window.handleInvalidStoreBinding("auth_notice_invalid_binding");
         return data;
       }
 
@@ -1352,6 +1560,10 @@ window.ensureSilentSessionReauth = async function (force = false) {
       if (res && res.error === "STAFF_KEY_REVOKED") {
         window.handleStaffKeyRevoked(res.message);
         return { ok: false, reason: "revoked" };
+      }
+      if (isInvalidStoreBindingError_(res)) {
+        window.handleInvalidStoreBinding("auth_notice_invalid_binding");
+        return { ok: false, reason: "invalid_binding" };
       }
       return {
         ok: false,
@@ -1695,6 +1907,9 @@ function syncGoogleScreenControls_() {
   const kzBtn = document.getElementById("google-lang-kz");
   if (ruBtn) ruBtn.classList.toggle("active", lang !== "kz");
   if (kzBtn) kzBtn.classList.toggle("active", lang === "kz");
+  if (typeof renderGoogleScreenNotice_ === "function") {
+    renderGoogleScreenNotice_();
+  }
 }
 
 window.setGoogleScreenLang = function (lang) {
@@ -3685,13 +3900,17 @@ async function handleAutoLogin(val) {
         );
         throw rateErr;
       }
-      // Защита от битых ключей
+      // Заблокированный магазин: не сбрасываем привязку, показываем сообщение
       if (
         res.error &&
-        (res.error.includes("api_key") ||
-          res.error.includes("База клиента не найдена") ||
-          res.error.includes("INVALID"))
+        /\bTENANT_BLOCKED\b/i.test(
+          String(res.error) + " " + String(res.message || ""),
+        )
       ) {
+        throw new Error("TENANT_BLOCKED");
+      }
+      // Автосброс при удалённой/несуществующей базе
+      if (isInvalidStoreBindingError_(res)) {
         throw new Error("BAD_API_KEY");
       }
       const wrongPinErr = new Error("WRONG_PIN");
@@ -3720,13 +3939,25 @@ async function handleAutoLogin(val) {
       return;
     }
 
-    // Автоматический сброс при битом ключе
+    if (error.message === "TENANT_BLOCKED") {
+      field.style.color = "var(--accent-red)";
+      field.classList.add("error-shake");
+      err.innerText =
+        (translations[currentLang] && translations[currentLang].auth_blocked) ||
+        "Доступ приостановлен. Обратитесь в поддержку.";
+      err.style.color = "var(--accent-red)";
+      err.style.visibility = "visible";
+      setTimeout(() => {
+        field.classList.remove("error-shake");
+        field.style.color = "var(--accent-yellow)";
+        clearPin();
+      }, 2200);
+      return;
+    }
+
+    // Автоматический сброс при удалённой / невалидной базе (сохраняя pos_lang и pos_theme)
     if (error.message === "BAD_API_KEY") {
-      localStorage.clear();
-      alert(
-        "Ключ доступа устарел. Приложение будет перезагружено для безопасности.",
-      );
-      window.location.reload(true);
+      window.handleInvalidStoreBinding("auth_notice_invalid_binding");
       return;
     }
 
@@ -4179,6 +4410,10 @@ async function load(isFullSync = false, options = {}) {
             window.handleStaffKeyRevoked(pingData.message);
             return;
           }
+          if (isInvalidStoreBindingError_(pingData)) {
+            window.handleInvalidStoreBinding("auth_notice_invalid_binding");
+            return;
+          }
           if (pingData && pingData.error === "AUTH_EXPIRED") {
             if (typeof window.ensureSilentSessionReauth === "function") {
               const reauth = await window.ensureSilentSessionReauth(true);
@@ -4290,6 +4525,10 @@ async function load(isFullSync = false, options = {}) {
         data = JSON.parse(text);
         if (data && data.error === "STAFF_KEY_REVOKED") {
           window.handleStaffKeyRevoked(data.message);
+          return;
+        }
+        if (isInvalidStoreBindingError_(data)) {
+          window.handleInvalidStoreBinding("auth_notice_invalid_binding");
           return;
         }
         if (data && data.error === "AUTH_EXPIRED") {
@@ -7734,7 +7973,126 @@ window.isStandalonePwaMode = function () {
   );
 };
 
+const IOS_SAFARI_CONFIRMED_KEY = "tc_ios_safari_confirmed";
+const IOS_INSTALL_DISMISSED_KEY = "tc_ios_install_dismissed";
+window._iosSafariConfirmedRam = false;
+window._iosInstallDismissedRam = false;
+
+function isIosThirdPartyBrowser() {
+  const ua = navigator.userAgent || "";
+  return /CriOS|FxiOS|YaBrowser|EdgiOS|OPiOS|GSA\/|DuckDuckGo|Focus\/|SamsungBrowser|UCBrowser/i.test(
+    ua,
+  );
+}
+
+function isIosKnownWebView() {
+  const ua = navigator.userAgent || navigator.vendor || window.opera || "";
+  const isIOS =
+    typeof window.isIosBrowserDevice === "function"
+      ? window.isIosBrowserDevice()
+      : /iPhone|iPad|iPod/i.test(ua);
+  if (!isIOS) return false;
+  const isKnownApp =
+    /Telegram|Instagram|FBAN|FBAV|FB_IAB|FBIOS|TikTok|BytedanceWebview|musical_ly|WhatsApp|Snapchat|Line\/|MicroMessenger|Viber|VKClient|OKApp/i.test(
+      ua,
+    ) ||
+    typeof window.TelegramWebviewProxy !== "undefined" ||
+    Boolean(
+      window.Telegram &&
+        window.Telegram.WebApp &&
+        window.Telegram.WebApp.initData,
+    );
+  if (isKnownApp) return true;
+  return (
+    /\bAppleWebKit\b/i.test(ua) &&
+    !/\bSafari\b/i.test(ua) &&
+    !isIosThirdPartyBrowser()
+  );
+}
+
+function isRealIosSafari() {
+  const ua = navigator.userAgent || navigator.vendor || window.opera || "";
+  const isIOS =
+    typeof window.isIosBrowserDevice === "function"
+      ? window.isIosBrowserDevice()
+      : /iPhone|iPad|iPod/i.test(ua);
+  return (
+    isIOS &&
+    !isIosKnownWebView() &&
+    !isIosThirdPartyBrowser() &&
+    /\bVersion\/\d/i.test(ua) &&
+    /\bSafari\/\d/i.test(ua)
+  );
+}
+
+function isIosSafariConfirmedInSession() {
+  if (window._iosSafariConfirmedRam) return true;
+  try {
+    return sessionStorage.getItem(IOS_SAFARI_CONFIRMED_KEY) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function markIosSafariConfirmedInSession() {
+  window._iosSafariConfirmedRam = true;
+  try {
+    sessionStorage.setItem(IOS_SAFARI_CONFIRMED_KEY, "1");
+  } catch (e) {}
+}
+
+function isIosInstallDismissedInSession() {
+  if (window._iosInstallDismissedRam) return true;
+  try {
+    return sessionStorage.getItem(IOS_INSTALL_DISMISSED_KEY) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function dismissIosInstallScreen() {
+  window._iosInstallDismissedRam = true;
+  try {
+    sessionStorage.setItem(IOS_INSTALL_DISMISSED_KEY, "1");
+  } catch (e) {}
+
+  if (window._staffInstallState) {
+    window._staffInstallState.active = false;
+  }
+  const installScreen = document.getElementById("staff-install-screen");
+  const googleScreen = document.getElementById("google-screen");
+  const pinScreen = document.getElementById("pin-screen");
+  if (installScreen) installScreen.style.display = "none";
+
+  let savedKey = "";
+  try {
+    savedKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    savedKey =
+      typeof CLIENT_API_KEY !== "undefined"
+        ? String(CLIENT_API_KEY).trim()
+        : "";
+  }
+
+  if (savedKey) {
+    if (googleScreen) googleScreen.style.display = "none";
+    if (pinScreen) pinScreen.style.display = "flex";
+    if (typeof syncPinDefaultHint_ === "function") syncPinDefaultHint_();
+    if (typeof checkBlockTimer === "function") checkBlockTimer();
+  } else {
+    if (pinScreen) pinScreen.style.display = "none";
+    if (googleScreen) googleScreen.style.display = "flex";
+    if (typeof syncGoogleScreenControls_ === "function") {
+      syncGoogleScreenControls_();
+    }
+  }
+}
+
 function shouldRequirePwaInstallScreen() {
+  if (isIosInstallDismissedInSession()) return false;
   const env = detectStaffInstallEnv();
   return Boolean(env.isMobile && !env.isStandalone && env.scenario !== "none");
 }
@@ -7744,11 +8102,6 @@ window._staffInstallState = {
   scenario: "none",
   storeName: "",
 };
-
-function isIosThirdPartyBrowser() {
-  const ua = navigator.userAgent || "";
-  return /CriOS|FxiOS|YaBrowser|EdgiOS|OPiOS/i.test(ua);
-}
 
 function hasSafariStepParam() {
   try {
@@ -8158,8 +8511,12 @@ function renderStaffInstallScreen() {
 
   if (scenario === "ios") {
     const isThirdParty = isIosThirdPartyBrowser();
+    const isRealSafari = isRealIosSafari();
+    const manualConfirmed =
+      Boolean(state.iosManualSafari) || isIosSafariConfirmedInSession();
     const showScreen2 =
-      !isThirdParty && (hasSafariStepParam() || Boolean(state.iosManualSafari));
+      !isThirdParty &&
+      (isRealSafari || hasSafariStepParam() || manualConfirmed);
 
     if (!showScreen2) {
       // ЭКРАН 1: Скопировать ссылку и открыть в Safari
@@ -8194,6 +8551,7 @@ function renderStaffInstallScreen() {
         alreadySafariBtn.textContent =
           dict.staff_inst_ios_already_safari_btn || "Я уже в Safari →";
         alreadySafariBtn.addEventListener("click", () => {
+          markIosSafariConfirmedInSession();
           if (window._staffInstallState) {
             window._staffInstallState.iosManualSafari = true;
           }
@@ -8202,7 +8560,7 @@ function renderStaffInstallScreen() {
         bodyEl.appendChild(alreadySafariBtn);
       }
     } else {
-      // ЭКРАН 2: Добавить на экран Домой (2 чистых шага без компаса и копирования)
+      // ЭКРАН 2: Добавить на экран Домой (2 чистых шага + кнопка продолжения в браузере)
       titleEl.textContent =
         dict.staff_inst_safari_title || "Выведите иконку кассы на экран";
 
@@ -8214,6 +8572,17 @@ function renderStaffInstallScreen() {
         dict.staff_inst_safari_note ||
         "После этого открывайте кассу через иконку на рабочем столе";
       bodyEl.appendChild(noteEl);
+
+      const openBrowserBtn = document.createElement("button");
+      openBrowserBtn.type = "button";
+      openBrowserBtn.className = "staff-install-ios-safari-link";
+      openBrowserBtn.textContent =
+        dict.staff_inst_ios_open_browser_btn ||
+        "Открыть кассу сейчас (в браузере)";
+      openBrowserBtn.addEventListener("click", () => {
+        dismissIosInstallScreen();
+      });
+      bodyEl.appendChild(openBrowserBtn);
     }
   } else if (scenario === "android") {
     titleEl.textContent =
@@ -8786,12 +9155,110 @@ async function validateBoundStaffJoinKeyOnStartup() {
   }
 }
 
+async function validateBoundClientApiKeyOnStartup() {
+  // Устройства сотрудников проверяются через validateBoundStaffJoinKeyOnStartup
+  if (window.getStaffJoinKey() || !navigator.onLine) return;
+  let activeApiKey = "";
+  try {
+    activeApiKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    activeApiKey =
+      typeof CLIENT_API_KEY !== "undefined"
+        ? String(CLIENT_API_KEY).trim()
+        : "";
+  }
+  if (!activeApiKey) return;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "checkLicense",
+        api_key: activeApiKey,
+      }),
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    const text = await response.text();
+    if (!text || text.trim().startsWith("<")) return;
+    const data = JSON.parse(text);
+    if (isInvalidStoreBindingError_(data)) {
+      window.handleInvalidStoreBinding("auth_notice_invalid_binding");
+    }
+  } catch (e) {
+    clearTimeout(timeoutId);
+  }
+}
+
 window.addEventListener("load", () => {
   checkBlockTimer();
   applyLanguage(currentLang);
   if (!window.tokenClient && typeof initGoogleAuth === "function") {
     initGoogleAuth();
   }
+
+  // 1. Возврат из POS Installer с переключением на другой Google-аккаунт (?switch_account=...)
+  //    Обрабатываем СТРОГО ДО shouldRequirePwaInstallScreen(), чтобы на iOS не перехватывал экран иконки
+  const switchAccEmail = String(
+    window._pendingSwitchAccountEmail ||
+      new URLSearchParams(window.location.search).get("switch_account") ||
+      "",
+  )
+    .trim()
+    .toLowerCase();
+  if (switchAccEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(switchAccEmail)) {
+    window._pendingSwitchAccountEmail = "";
+    if (typeof window.clearAllStoreBindingData === "function") {
+      window.clearAllStoreBindingData();
+    }
+    disableGoogleAutoSelectSafe_();
+    window._pendingLoginHintEmail = switchAccEmail;
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (e) {}
+    const installScreen = document.getElementById("staff-install-screen");
+    const joinScreen = document.getElementById("join-screen");
+    const pinScreen = document.getElementById("pin-screen");
+    const googleScreen = document.getElementById("google-screen");
+    if (installScreen) installScreen.style.display = "none";
+    if (joinScreen) joinScreen.style.display = "none";
+    if (pinScreen) pinScreen.style.display = "none";
+    if (googleScreen) googleScreen.style.display = "flex";
+    window.setGoogleScreenNotice_(
+      "auth_notice_switch_account",
+      { email: switchAccEmail },
+      "info",
+    );
+    syncGoogleScreenControls_();
+    setTimeout(displayAppVersion, 500);
+    return;
+  }
+
+  // Восстановление отложенного уведомления на #google-screen (после перезагрузки при автосбросе)
+  try {
+    const rawSavedNotice = sessionStorage.getItem(
+      GOOGLE_SCREEN_NOTICE_SESSION_KEY,
+    );
+    if (rawSavedNotice) {
+      sessionStorage.removeItem(GOOGLE_SCREEN_NOTICE_SESSION_KEY);
+      const parsedNotice = JSON.parse(rawSavedNotice);
+      if (parsedNotice && parsedNotice.key) {
+        window.setGoogleScreenNotice_(
+          parsedNotice.key,
+          parsedNotice.params || null,
+          parsedNotice.tone || "warn",
+        );
+      }
+    }
+  } catch (e) {}
+
   // === ИСТИННЫЙ SAAS: ПРОВЕРКА ССЫЛКИ МАГАЗИНА ИЛИ КЛЮЧА ===
   if (window._pendingJoinKey) {
     handleJoinLinkOnStartup(window._pendingJoinKey);
@@ -8805,12 +9272,14 @@ window.addEventListener("load", () => {
       document.getElementById("pin-screen").style.display = "flex";
       syncPinDefaultHint_();
     }
-    // Для устройств сотрудников тихо проверяем актуальность Ссылки магазина при старте
+    // Тихая проверка актуальности привязки: для сотрудников по JoinKey, для владельцев по api_key
     validateBoundStaffJoinKeyOnStartup();
+    validateBoundClientApiKeyOnStartup();
   } else {
     // Если ключа нет, требуем вход через Google
     document.getElementById("google-screen").style.display = "flex";
     document.getElementById("pin-screen").style.display = "none";
+    renderGoogleScreenNotice_();
   }
   setTimeout(displayAppVersion, 500);
   load();
@@ -8896,7 +9365,7 @@ function showPhotoNotice(icon, textKey, detailText = "") {
   }
 }
 
-window.buildInstallerLaunchUrl = function () {
+window.buildInstallerLaunchUrl = function (expectedEmailOverride) {
   const baseUrl =
     typeof INSTALLER_URL !== "undefined"
       ? String(INSTALLER_URL || "").trim()
@@ -8917,14 +9386,30 @@ window.buildInstallerLaunchUrl = function () {
       : document.body && document.body.classList.contains("light-theme")
         ? "light"
         : "dark";
-  return (
+
+  // Первичный переход идёт напрямую на чистый INSTALLER_URL (без AccountChooser и authuser)
+  let url =
     baseUrl +
     (baseUrl.indexOf("?") === -1 ? "?" : "&") +
     "lang=" +
     encodeURIComponent(lang) +
     "&theme=" +
-    encodeURIComponent(theme)
-  );
+    encodeURIComponent(theme);
+
+  const rawExpected = String(
+    expectedEmailOverride ||
+      window._setupEmail ||
+      (typeof getTenantGoogleEmail_ === "function"
+        ? getTenantGoogleEmail_()
+        : "") ||
+      "",
+  )
+    .trim()
+    .toLowerCase();
+  if (rawExpected && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawExpected)) {
+    url += "&expectedEmail=" + encodeURIComponent(rawExpected);
+  }
+  return url;
 };
 
 window.openPosInstallerWindow = function () {
@@ -9892,68 +10377,188 @@ window.mapper2State = {
 // =======================================================
 let pinHoldTimer = null;
 let pinHoldStart = null;
+let pinHoldTriggered = false;
+let pinHoldTouchStartX = 0;
+let pinHoldTouchStartY = 0;
+let pinHoldLastTouchAt = 0;
 const HOLD_DURATION = 2000; // 2 секунды
 
+function resetPinHoldVisual_(btn) {
+  if (!btn) return;
+  btn.style.transition = "background-color 0.2s ease, color 0.2s ease";
+  btn.style.backgroundColor = "";
+  btn.style.color = "";
+}
+
 function startResetHold(btn, e) {
-  if (e && e.type === "touchstart") {
-    e.preventDefault();
+  if (pinHoldTriggered) return;
+
+  const evType = e && e.type ? String(e.type) : "";
+  if (evType === "mousedown" && Date.now() - pinHoldLastTouchAt < 700) {
+    return;
+  }
+  if (evType === "touchstart") {
+    pinHoldLastTouchAt = Date.now();
+    if (e.touches && e.touches.length > 1) {
+      cancelResetHold(btn, e);
+      return;
+    }
+    if (e.touches && e.touches[0]) {
+      pinHoldTouchStartX = e.touches[0].clientX;
+      pinHoldTouchStartY = e.touches[0].clientY;
+    }
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+  }
+
+  if (pinHoldTimer) {
+    clearTimeout(pinHoldTimer);
+    pinHoldTimer = null;
   }
 
   pinHoldStart = Date.now();
 
-  // Плавная заливка твоей кнопки (div) красным цветом
-  btn.style.transition = `background-color ${HOLD_DURATION}ms linear, color ${HOLD_DURATION}ms linear`;
-  btn.style.backgroundColor = "var(--accent-red)";
-  btn.style.color = "#ffffff";
+  // Плавная заливка кнопки красным цветом
+  if (btn) {
+    btn.style.transition = `background-color ${HOLD_DURATION}ms linear, color ${HOLD_DURATION}ms linear`;
+    btn.style.backgroundColor = "var(--accent-red)";
+    btn.style.color = "#ffffff";
+  }
 
   pinHoldTimer = setTimeout(() => {
-    // === ПРОШЛО 2 СЕКУНДЫ: АВАРИЙНЫЙ СБРОС ===
+    // === ПРОШЛО 2 СЕКУНДЫ: УСИЛЕННЫЙ АВАРИЙНЫЙ СБРОС ===
+    pinHoldTimer = null;
+    pinHoldStart = null;
+    pinHoldTriggered = true;
 
     if (navigator.vibrate) {
-      navigator.vibrate([100, 50, 100, 50, 200]);
+      try {
+        navigator.vibrate([100, 50, 100, 50, 200]);
+      } catch (vibErr) {}
     }
+
+    // Сохраняем язык и тему интерфейса до полной очистки localStorage
+    let preservedLang = "ru";
+    let preservedTheme = "dark";
+    try {
+      const storedLang = String(localStorage.getItem("pos_lang") || "")
+        .trim()
+        .toLowerCase();
+      preservedLang =
+        storedLang === "kz" || storedLang === "ru"
+          ? storedLang
+          : currentLang === "kz"
+            ? "kz"
+            : "ru";
+      const storedTheme = String(localStorage.getItem("pos_theme") || "")
+        .trim()
+        .toLowerCase();
+      preservedTheme =
+        storedTheme === "light" || storedTheme === "dark"
+          ? storedTheme
+          : typeof window.getCurrentPosTheme === "function"
+            ? window.getCurrentPosTheme()
+            : "dark";
+    } catch (prefErr) {}
+
+    const resetDict =
+      (typeof translations !== "undefined" &&
+        (translations[preservedLang] || translations.ru)) ||
+      {};
+    const resettingTitle =
+      resetDict.pin_resetting_data || "Сброс данных...";
 
     document.body.style.transition = "background-color 0.1s ease";
     document.body.style.backgroundColor = "var(--accent-red)";
 
     document.body.innerHTML = `
-            <div style="height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; color: white;">
+            <div style="height: 100vh; height: 100dvh; display: flex; flex-direction: column; justify-content: center; align-items: center; color: white;">
                 <div style="font-size: 60px; margin-bottom: 20px;">🔄</div>
-                <h2 style="font-family: sans-serif;">Сброс данных...</h2>
+                <h2 style="font-family: sans-serif;">${window.escapeHtml(resettingTitle)}</h2>
             </div>
         `;
 
-    localStorage.clear();
-    sessionStorage.clear();
+    if (typeof window.clearAllStoreBindingData === "function") {
+      try {
+        window.clearAllStoreBindingData();
+      } catch (clrErr) {}
+    }
+    try {
+      localStorage.clear();
+    } catch (lsErr) {}
+    try {
+      sessionStorage.clear();
+    } catch (ssErr) {}
+    try {
+      localStorage.setItem("pos_lang", preservedLang);
+      localStorage.setItem("pos_theme", preservedTheme);
+    } catch (restoreErr) {}
 
+    disableGoogleAutoSelectSafe_();
+
+    const cleanRootUrl = getCleanAppRootUrl_();
     setTimeout(() => {
-      window.location.reload(true);
-    }, 500);
+      window.location.replace(cleanRootUrl);
+    }, 450);
   }, HOLD_DURATION);
 }
 
+function handleResetHoldMove(btn, e) {
+  if (!pinHoldStart || pinHoldTriggered) return;
+  if (e && e.touches && e.touches[0]) {
+    const dx = Math.abs(e.touches[0].clientX - pinHoldTouchStartX);
+    const dy = Math.abs(e.touches[0].clientY - pinHoldTouchStartY);
+    if (dx > 28 || dy > 28) {
+      if (pinHoldTimer) {
+        clearTimeout(pinHoldTimer);
+        pinHoldTimer = null;
+      }
+      pinHoldStart = null;
+      resetPinHoldVisual_(btn);
+    }
+  }
+}
+
 function cancelResetHold(btn, e) {
-  if (e && (e.type === "touchend" || e.type === "touchcancel")) {
-    e.preventDefault();
+  const evType = e && e.type ? String(e.type) : "";
+  if (evType === "touchend" || evType === "touchcancel") {
+    pinHoldLastTouchAt = Date.now();
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+  } else if (
+    (evType === "mouseup" || evType === "mouseleave") &&
+    Date.now() - pinHoldLastTouchAt < 700
+  ) {
+    return;
   }
 
-  if (!pinHoldStart) return;
+  if (pinHoldTriggered) return;
+  if (!pinHoldStart) {
+    resetPinHoldVisual_(btn);
+    return;
+  }
 
-  clearTimeout(pinHoldTimer);
-  let holdTime = Date.now() - pinHoldStart;
+  if (pinHoldTimer) {
+    clearTimeout(pinHoldTimer);
+    pinHoldTimer = null;
+  }
+  const holdTime = Date.now() - pinHoldStart;
   pinHoldStart = null;
 
-  // Если отпустили быстро (короткий тап) — вызываем ТВОЮ родную функцию
-  if (holdTime < HOLD_DURATION) {
+  // Короткий тап (не отмена по touchcancel/mouseleave) — очищаем введённый PIN
+  if (
+    holdTime < HOLD_DURATION &&
+    evType !== "touchcancel" &&
+    evType !== "mouseleave"
+  ) {
     if (typeof clearPin === "function") {
       clearPin();
     }
   }
 
-  // Мгновенно возвращаем твой div в исходное состояние
-  btn.style.transition = "background-color 0.2s ease, color 0.2s ease";
-  btn.style.backgroundColor = "";
-  btn.style.color = "";
+  resetPinHoldVisual_(btn);
 }
 
 // --- ЛОГИКА МАССОВОЙ НАЦЕНКИ ---
@@ -10318,7 +10923,11 @@ window.confirmCategoryRename = async function() {
 
 // --- ГЛОБАЛЬНАЯ ГЛУШИЛКА КОНТЕКСТНОГО МЕНЮ ДЛЯ КНОПОК ---
 document.addEventListener("contextmenu", function (e) {
-  if (e.target.closest(".cat-btn") || e.target.closest(".c-item")) {
+  if (
+    e.target.closest(".cat-btn") ||
+    e.target.closest(".c-item") ||
+    e.target.closest("#btn-clear-pin")
+  ) {
     e.preventDefault(); // Запрещаем Андроиду показывать меню "Download/Share"
   }
 });
@@ -10538,6 +11147,13 @@ function showInstallerForm(email) {
                 ${window.escapeHtml(dict.setup_btn_already_installed || "Я уже установил — войти")}
             </button>
 
+            <div style="text-align: center; margin-top: 8px;">
+                <button type="button" onclick="switchGoogleAccountFromSetup()" data-i18n="setup_btn_switch_google"
+                    style="background: transparent; border: none; color: var(--accent-blue, #3498db); font-size: 13px; font-weight: 700; padding: 6px 10px; cursor: pointer; text-decoration: underline;">
+                    ${window.escapeHtml(dict.setup_btn_switch_google || "Сменить Google-аккаунт")}
+                </button>
+            </div>
+
             <div id="setup-recheck-status" style="display: none; margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;"></div>
 
             <div style="text-align: center; font-size: 11.5px; color: var(--text-muted); margin-top: 14px; line-height: 1.4;" data-i18n="setup_install_footer">
@@ -10580,6 +11196,12 @@ window.setSetupScreenLang = function (lang) {
 
 function toggleSetupLang() {
   window.setSetupScreenLang(currentLang === "ru" ? "kz" : "ru");
+}
+
+function switchGoogleAccountFromSetup() {
+  disableGoogleAutoSelectSafe_();
+  window._pendingLoginHintEmail = "";
+  loginWithGoogle(null, false, "select_account");
 }
 
 async function recheckClientStatusAfterInstall() {

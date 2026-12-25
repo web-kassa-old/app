@@ -190,6 +190,13 @@
         .num-btn { background: var(--bg-hover); border: 1px solid var(--border-light); color: var(--text-main); font-size: 28px; width: 70px; height: 70px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; user-select: none; transition: 0.1s; font-weight: bold; touch-action: manipulation; }
         .num-btn:active { background: var(--border-light); border-color: var(--accent-green); transform: scale(0.95); }
         .num-btn.btn-clear { color: var(--accent-red); font-size: 22px; }
+        #btn-clear-pin {
+            touch-action: none;
+            -webkit-touch-callout: none !important;
+            -webkit-user-select: none !important;
+            user-select: none !important;
+            -webkit-tap-highlight-color: transparent;
+        }
         .pin-default-hint {
             margin-top: 18px;
             padding: 6px 14px;
@@ -7164,6 +7171,38 @@ body.light-theme .staff-install-ios-safari-link {
     font-size: 14px;
     font-weight: 400;
     line-height: 1.5;
+}
+
+.google-screen-notice {
+    margin: 0 0 18px 0;
+    padding: 11px 13px;
+    border-radius: 9px;
+    border: 1px solid rgba(241, 196, 15, 0.45);
+    background: rgba(241, 196, 15, 0.1);
+    color: var(--accent-yellow);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.42;
+    text-align: left;
+    word-break: break-word;
+}
+
+.google-screen-notice.is-info {
+    border-color: rgba(52, 152, 219, 0.45);
+    background: rgba(52, 152, 219, 0.12);
+    color: #7cc4fa;
+}
+
+body.light-theme .google-screen-notice {
+    background: #fffbeb;
+    border-color: rgba(180, 83, 9, 0.45);
+    color: #92400e;
+}
+
+body.light-theme .google-screen-notice.is-info {
+    background: rgba(0, 102, 214, 0.08);
+    border-color: rgba(0, 102, 214, 0.35);
+    color: #0056b3;
 }
 
 .google-login-btn {

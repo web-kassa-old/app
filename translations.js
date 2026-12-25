@@ -999,6 +999,12 @@ const translations = {
       "Фоновый агент сообщил об ошибке Kaspi API: {error}. Проверьте настройки или повторите опрос позже.",
     kaspi_sync_btn_activate: "🛡️ Открыть активацию",
     kaspi_sync_btn_later: "Позже",
+    auth_notice_invalid_binding:
+      "Привязка магазина больше недействительна или база была удалена. Войдите через Google повторно.",
+    auth_notice_switch_account:
+      "Установка завершена для {email}. Нажмите «Войти через Google» и выберите этот аккаунт.",
+    setup_btn_switch_google: "Сменить Google-аккаунт",
+    pin_resetting_data: "Сброс данных...",
   },
   kz: {
     btn_sale: "САТУ",
@@ -2002,5 +2008,11 @@ const translations = {
       "Фондық агент Kaspi API қатесін хабарлады: {error}. Баптауларды тексеріңіз немесе кейінірек қайталаңыз.",
     kaspi_sync_btn_activate: "🛡️ Іске қосуды ашу",
     kaspi_sync_btn_later: "Кейінірек",
+    auth_notice_invalid_binding:
+      "Дүкен байланысы жарамсыз немесе база жойылған. Google арқылы қайта кіріңіз.",
+    auth_notice_switch_account:
+      "Орнату {email} аккаунты үшін аяқталды. «Google арқылы кіру» түймесін басып, осы аккаунтты таңдаңыз.",
+    setup_btn_switch_google: "Google-аккаунтты ауыстыру",
+    pin_resetting_data: "Деректер тазалануда...",
   },
 };

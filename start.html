@@ -915,7 +915,8 @@
                     andInstallingTitle: "Устанавливаем иконку на рабочий стол...",
                     andInstallingSub: "Подождите ~10 секунд, пока Android создаст ярлык.",
                     andDoneTitle: "Готово!",
-                    andDoneDesc: "Откройте иконку Trade Control на рабочем столе.",
+                    andDoneDesc:
+                        "Приложение установлено — откройте иконку Trade Control на рабочем столе",
                     andDoneNote: "Эту вкладку можно закрыть.",
                     andFallbackTitle: "Готово к запуску",
                     andOpenCashBtn: "Открыть кассу →",
@@ -963,7 +964,8 @@
                     andInstallingTitle: "Белгіше басты экранға орнатылуда...",
                     andInstallingSub: "Android белгішені жасағанша ~10 секунд күтіңіз.",
                     andDoneTitle: "Дайын!",
-                    andDoneDesc: "Басты экраннан Trade Control белгішесін ашыңыз.",
+                    andDoneDesc:
+                        "Қолданба орнатылды — басты экраннан Trade Control белгішесін ашыңыз",
                     andDoneNote: "Бұл қойындыны жабуға болады.",
                     andFallbackTitle: "Іске қосуға дайын",
                     andOpenCashBtn: "Кассаны ашу →",
@@ -1077,16 +1079,25 @@
                     /;\s*wv\)/i.test(ua) ||
                     /\bVersion\/\d+\.\d+\s+Chrome\//i.test(ua));
 
-            var isOtherIOSBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser/i.test(ua);
+            var isOtherIOSBrowser =
+                /CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|GSA\/|DuckDuckGo|Focus\/|SamsungBrowser|UCBrowser/i.test(
+                    ua
+                );
             var isIOSWebView =
                 isIOS &&
                 (isKnownWebView ||
                     (/\bAppleWebKit\b/i.test(ua) &&
                         !/\bSafari\b/i.test(ua) &&
                         !isOtherIOSBrowser));
+            var isRealIOSSafari =
+                isIOS &&
+                !isIOSWebView &&
+                !isOtherIOSBrowser &&
+                /\bVersion\/\d/i.test(ua) &&
+                /\bSafari\/\d/i.test(ua);
 
             // ПК (не мобильное) или настоящий iOS Safari → мгновенный переход на tc-hub.cc
-            if ((!isIOS && !isAndroid) || (isIOS && !isIOSWebView && !isOtherIOSBrowser)) {
+            if ((!isIOS && !isAndroid) || isRealIOSSafari) {
                 document.body.classList.add("is-redirecting");
                 window.location.replace(buildTargetAppUrl());
                 return;
@@ -1286,7 +1297,13 @@
                         .then(function (choice) {
                             window._startDeferredInstallPrompt = null;
                             if (choice && choice.outcome === "accepted") {
-                                startAndroidInstallCountdown();
+                                if (androidInstallTimer) {
+                                    clearTimeout(androidInstallTimer);
+                                    androidInstallTimer = null;
+                                }
+                                window._startAppInstalled = true;
+                                androidPhase = "installed";
+                                renderUI();
                             } else {
                                 if (btnEl) btnEl.disabled = false;
                                 androidPhase = "fallback";
@@ -1504,7 +1521,12 @@
             };
 
             window._onStartAppInstalled = function () {
-                if (envScenario === "android_browser" && androidPhase !== "installing") {
+                if (envScenario === "android_browser") {
+                    if (androidInstallTimer) {
+                        clearTimeout(androidInstallTimer);
+                        androidInstallTimer = null;
+                    }
+                    window._startAppInstalled = true;
                     androidPhase = "installed";
                     renderUI();
                 }
