@@ -1004,6 +1004,9 @@ const translations = {
     auth_notice_switch_account:
       "Установка завершена для {email}. Нажмите «Войти через Google» и выберите этот аккаунт.",
     setup_btn_switch_google: "Сменить Google-аккаунт",
+    setup_ios_private_hint_title: "Не открывается вход Google?",
+    setup_ios_private_hint_body:
+      "Если нижняя панель Safari тёмная (включён «Частный доступ»), нажмите значок двух квадратиков в правом нижнем углу → переключите внизу на «Вкладки» и откройте tc-hub.cc снова.",
     pin_resetting_data: "Сброс данных...",
   },
   kz: {
@@ -2013,6 +2016,9 @@ const translations = {
     auth_notice_switch_account:
       "Орнату {email} аккаунты үшін аяқталды. «Google арқылы кіру» түймесін басып, осы аккаунтты таңдаңыз.",
     setup_btn_switch_google: "Google-аккаунтты ауыстыру",
+    setup_ios_private_hint_title: "Google арқылы кіру ашылмай ма?",
+    setup_ios_private_hint_body:
+      "Егер Safari төменгі панелі қараңғы болса («Жеке қолжетімділік» қосулы), төменгі оң бұрыштағы екі шаршы белгішесін басыңыз → төменнен «Қойындылар» бөліміне ауысып, tc-hub.cc сайтын қайта ашыңыз.",
     pin_resetting_data: "Деректер тазалануда...",
   },
 };

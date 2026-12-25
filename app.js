@@ -132,6 +132,9 @@ function handleCheckStatusResult_(serverResult, currentEmail) {
       window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
       window._currentStaffJoinKey = "";
       window._currentStaffJoinKeyApiKey = "";
+      if (typeof removeUnlinkedStoreKey_ === "function") {
+        removeUnlinkedStoreKey_(nextApiKey);
+      }
       window.safeLocalStorageSet("CLIENT_API_KEY", nextApiKey, {
         critical: true,
       });
@@ -571,6 +574,76 @@ window.safeLocalStorageSet = function (key, value, options) {
   }
 };
 
+// === СПИСОК ОТВЯЗАННЫХ КЛЮЧЕЙ МАГАЗИНА (ЗАЩИТА ОТ ПОВТОРНОГО АВТОВХОДА ИЗ СТАРОГО ЯРЛЫКА ?s=) ===
+const POS_UNLINKED_KEYS_STORAGE_KEY = "pos_unlinked_keys";
+const POS_UNLINKED_KEYS_MAX = 10;
+
+function readUnlinkedStoreKeys_() {
+  try {
+    const raw = localStorage.getItem(POS_UNLINKED_KEYS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((k) => String(k || "").trim())
+      .filter(Boolean)
+      .slice(-POS_UNLINKED_KEYS_MAX);
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeUnlinkedStoreKeys_(keys) {
+  try {
+    const clean = [];
+    const seen = new Set();
+    (Array.isArray(keys) ? keys : []).forEach((k) => {
+      const s = String(k || "").trim();
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        clean.push(s);
+      }
+    });
+    const trimmed = clean.slice(-POS_UNLINKED_KEYS_MAX);
+    if (trimmed.length === 0) {
+      localStorage.removeItem(POS_UNLINKED_KEYS_STORAGE_KEY);
+    } else {
+      window.safeLocalStorageSet(
+        POS_UNLINKED_KEYS_STORAGE_KEY,
+        JSON.stringify(trimmed),
+        { critical: true },
+      );
+    }
+    return trimmed;
+  } catch (e) {
+    return [];
+  }
+}
+
+function isStoreKeyUnlinked_(apiKey) {
+  const cleanKey = String(apiKey || "").trim();
+  if (!cleanKey) return false;
+  return readUnlinkedStoreKeys_().includes(cleanKey);
+}
+
+function addUnlinkedStoreKey_(apiKey) {
+  const cleanKey = String(apiKey || "").trim();
+  if (!cleanKey) return;
+  const list = readUnlinkedStoreKeys_().filter((k) => k !== cleanKey);
+  list.push(cleanKey);
+  writeUnlinkedStoreKeys_(list);
+}
+
+function removeUnlinkedStoreKey_(apiKey) {
+  const cleanKey = String(apiKey || "").trim();
+  if (!cleanKey) return;
+  const list = readUnlinkedStoreKeys_();
+  const next = list.filter((k) => k !== cleanKey);
+  if (next.length !== list.length) {
+    writeUnlinkedStoreKeys_(next);
+  }
+}
+
 // 1. Читаем адресную строку и режим запуска (обычный браузер vs установленный ярлык)
 const isStandaloneApp =
   (window.matchMedia &&
@@ -598,6 +671,7 @@ if (themeParam === "light" || themeParam === "dark") {
 }
 window._initialInstallStepParam = (urlParams.get("step") || "").trim().toLowerCase();
 const rawUrlJoinKey = urlParams.get("k");
+const rawUrlStoreKey = urlParams.get("s");
 let existingStoredApiKey = "";
 let existingStoredJoinKey = "";
 try {
@@ -640,6 +714,36 @@ if (window._pendingJoinKey) {
   }
 }
 
+// Отдельная обработка ?s= (ключ магазина из Установщика; НЕ путать с ?k=!)
+if (!window._pendingJoinKey && !cleanUrlJoinKey) {
+  const cleanUrlStoreKey = String(
+    window._pendingStoreKey || rawUrlStoreKey || "",
+  ).trim();
+  if (cleanUrlStoreKey) {
+    if (
+      isStandaloneApp &&
+      (existingStoredApiKey || isStoreKeyUnlinked_(cleanUrlStoreKey))
+    ) {
+      window._pendingStoreKey = "";
+      if (document.documentElement) {
+        document.documentElement.classList.remove("is-joining");
+      }
+      try {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      } catch (e) {}
+    } else {
+      window._pendingStoreKey = cleanUrlStoreKey;
+      if (document.documentElement) {
+        document.documentElement.classList.add("is-joining");
+      }
+    }
+  }
+}
+
 // ОФИЦИАЛЬНО ОБЪЯВЛЯЕМ ПЕРЕМЕННУЮ РАНЬШЕ ВСЕХ
 let currentLang;
 
@@ -658,13 +762,16 @@ if (langParam === "kz" || langParam === "ru") {
 window.appCurrentLang = currentLang;
 
 // В установленном ярлыке (standalone) стираем ?k=... из адресной строки;
-// в обычном браузере оставляем ?k=..., чтобы «На экран "Домой"» сохранил полную ссылку магазина
+// в обычном браузере оставляем ?k=... и ?s=..., чтобы «На экран "Домой"» сохранил полную ссылку магазина
 if (urlParams.has("k")) {
   if (isStandaloneApp) {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (e) {}
   }
+} else if (urlParams.has("s")) {
+  // Для ?s= в обычном браузере query сохраняется до ухода со #staff-install-screen;
+  // в standalone очистку выполняет ветка выше или handleStoreKeyOnStartup()
 } else if (
   (langParam === "kz" ||
     langParam === "ru" ||
@@ -8072,6 +8179,13 @@ function dismissIosInstallScreen() {
     sessionStorage.setItem(IOS_INSTALL_DISMISSED_KEY, "1");
   } catch (e) {}
 
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.has("s")) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  } catch (e) {}
+
   if (window._staffInstallState) {
     window._staffInstallState.active = false;
   }
@@ -8815,14 +8929,18 @@ function showJoinErrorState(titleKey, descKey, options = {}) {
 
   if (actionsEl) {
     actionsEl.textContent = "";
-    if (options.retryKey) {
+    if (options.retryKey || typeof options.onRetry === "function") {
       const retryBtn = document.createElement("button");
       retryBtn.type = "button";
       retryBtn.className = "join-btn join-btn--primary";
       retryBtn.setAttribute("data-i18n", "join_btn_retry");
       retryBtn.textContent = dict.join_btn_retry || "Повторить";
       retryBtn.addEventListener("click", () => {
-        handleJoinLinkOnStartup(options.retryKey);
+        if (typeof options.onRetry === "function") {
+          options.onRetry();
+        } else {
+          handleJoinLinkOnStartup(options.retryKey);
+        }
       });
       actionsEl.appendChild(retryBtn);
     }
@@ -8837,9 +8955,10 @@ function showJoinErrorState(titleKey, descKey, options = {}) {
     const backBtnKey = hasBoundStore ? "join_btn_go_pin" : "join_btn_go_google";
     const backBtn = document.createElement("button");
     backBtn.type = "button";
-    backBtn.className = options.retryKey
-      ? "join-btn join-btn--secondary"
-      : "join-btn join-btn--primary";
+    backBtn.className =
+      options.retryKey || typeof options.onRetry === "function"
+        ? "join-btn join-btn--secondary"
+        : "join-btn join-btn--primary";
     backBtn.setAttribute("data-i18n", backBtnKey);
     backBtn.textContent =
       dict[backBtnKey] ||
@@ -9172,6 +9291,261 @@ async function validateBoundStaffJoinKeyOnStartup() {
   }
 }
 
+async function handleStoreKeyOnStartup(storeKey) {
+  const cleanKey = String(storeKey || "").trim();
+  const installEnv = detectStaffInstallEnv();
+  const isStandalone = Boolean(installEnv.isStandalone);
+
+  if (!cleanKey) {
+    window._pendingStoreKey = "";
+    if (document.documentElement) {
+      document.documentElement.classList.remove("is-joining");
+    }
+    exitJoinScreenToFallback();
+    return;
+  }
+
+  let prevApiKey = "";
+  try {
+    prevApiKey = String(
+      localStorage.getItem("CLIENT_API_KEY") ||
+        (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+    ).trim();
+  } catch (e) {
+    prevApiKey =
+      typeof CLIENT_API_KEY !== "undefined"
+        ? String(CLIENT_API_KEY).trim()
+        : "";
+  }
+
+  // Standalone PWA:
+  // 1) если CLIENT_API_KEY уже есть — игнорируем ?s= из ярлыка, стираем query и запускаемся как обычно;
+  // 2) если CLIENT_API_KEY пуст и ?s= в pos_unlinked_keys — игнорируем ?s=, стираем query и открываем #google-screen.
+  if (isStandalone) {
+    if (prevApiKey) {
+      window._pendingStoreKey = "";
+      CLIENT_API_KEY = prevApiKey;
+      try {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      } catch (e) {}
+      if (document.documentElement) {
+        document.documentElement.classList.remove("is-joining");
+      }
+      const joinScreen = document.getElementById("join-screen");
+      const googleScreen = document.getElementById("google-screen");
+      const pinScreen = document.getElementById("pin-screen");
+      const installScreen = document.getElementById("staff-install-screen");
+      if (window._staffInstallState) window._staffInstallState.active = false;
+      if (installScreen) installScreen.style.display = "none";
+      if (joinScreen) joinScreen.style.display = "none";
+      if (googleScreen) googleScreen.style.display = "none";
+      if (pinScreen) pinScreen.style.display = "flex";
+      syncPinDefaultHint_();
+      checkBlockTimer();
+      displayAppVersion();
+      validateBoundStaffJoinKeyOnStartup();
+      validateBoundClientApiKeyOnStartup();
+      return;
+    }
+    if (isStoreKeyUnlinked_(cleanKey)) {
+      window._pendingStoreKey = "";
+      try {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      } catch (e) {}
+      if (document.documentElement) {
+        document.documentElement.classList.remove("is-joining");
+      }
+      const joinScreen = document.getElementById("join-screen");
+      const googleScreen = document.getElementById("google-screen");
+      const pinScreen = document.getElementById("pin-screen");
+      const installScreen = document.getElementById("staff-install-screen");
+      if (window._staffInstallState) window._staffInstallState.active = false;
+      if (installScreen) installScreen.style.display = "none";
+      if (joinScreen) joinScreen.style.display = "none";
+      if (pinScreen) pinScreen.style.display = "none";
+      if (googleScreen) googleScreen.style.display = "flex";
+      if (typeof syncGoogleScreenControls_ === "function") {
+        syncGoogleScreenControls_();
+      }
+      renderGoogleScreenNotice_();
+      displayAppVersion();
+      return;
+    }
+  }
+
+  showJoinLoadingState();
+
+  if (!navigator.onLine) {
+    showJoinErrorState("join_net_err_title", "join_net_err_desc", {
+      icon: "📡",
+      onRetry: () => handleStoreKeyOnStartup(cleanKey),
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "checkLicense",
+        api_key: cleanKey,
+      }),
+      redirect: "follow",
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+    const text = await response.text();
+    if (!text || text.trim().startsWith("<")) {
+      throw new Error("SERVER_HTML");
+    }
+
+    const data = JSON.parse(text);
+    const isValid = Boolean(
+      data &&
+        (data.status === "success" || data.success === true) &&
+        data.subscription === "active",
+    );
+
+    if (isValid) {
+      window._pendingStoreKey = "";
+      removeUnlinkedStoreKey_(cleanKey);
+
+      try {
+        localStorage.removeItem("STAFF_JOIN_KEY");
+      } catch (e) {}
+
+      const isDifferentStore = Boolean(prevApiKey && prevApiKey !== cleanKey);
+      if (isDifferentStore) {
+        clearStaleCachesOnTenantSwitch();
+      }
+
+      window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
+      window._currentStaffJoinKey = "";
+      window._currentStaffJoinKeyApiKey = "";
+      window.safeLocalStorageSet("CLIENT_API_KEY", cleanKey, {
+        critical: true,
+      });
+      CLIENT_API_KEY = cleanKey;
+
+      if (data.has_default_pin === true) {
+        window.safeLocalStorageSet("pos_show_default_pin_hint", "1");
+        if (!prevApiKey || isDifferentStore) {
+          try {
+            localStorage.removeItem("pos_pin_logged_in_once");
+          } catch (e) {}
+        }
+      } else {
+        try {
+          localStorage.removeItem("pos_show_default_pin_hint");
+        } catch (e) {}
+      }
+
+      if (document.documentElement) {
+        document.documentElement.classList.remove("is-joining");
+      }
+
+      if (isStandalone) {
+        try {
+          window.history.replaceState(
+            {},
+            document.title,
+            window.location.pathname,
+          );
+        } catch (e) {}
+        const joinScreen = document.getElementById("join-screen");
+        const googleScreen = document.getElementById("google-screen");
+        const pinScreen = document.getElementById("pin-screen");
+        const installScreen = document.getElementById("staff-install-screen");
+        if (window._staffInstallState) window._staffInstallState.active = false;
+        if (installScreen) installScreen.style.display = "none";
+        if (joinScreen) joinScreen.style.display = "none";
+        if (googleScreen) googleScreen.style.display = "none";
+        if (pinScreen) pinScreen.style.display = "flex";
+        syncPinDefaultHint_();
+        checkBlockTimer();
+        displayAppVersion();
+        return;
+      }
+
+      // Явный возврат из Установщика в обычном браузере (!isStandalone):
+      // сбрасываем сессионный флаг скрытия, чтобы на мобильном всегда показать #staff-install-screen
+      window._iosInstallDismissedRam = false;
+      try {
+        sessionStorage.removeItem(IOS_INSTALL_DISMISSED_KEY);
+      } catch (e) {}
+
+      if (shouldRequirePwaInstallScreen()) {
+        // Оставляем ?s=&lang=&theme= в адресной строке для добавления на экран «Домой»
+        showStaffInstallScreen(installEnv.scenario, data.store_name || "");
+        displayAppVersion();
+        return;
+      }
+
+      // На ПК стираем ?s= и сразу открываем #pin-screen
+      try {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname,
+        );
+      } catch (e) {}
+
+      const joinScreen = document.getElementById("join-screen");
+      const googleScreen = document.getElementById("google-screen");
+      const pinScreen = document.getElementById("pin-screen");
+      const installScreen = document.getElementById("staff-install-screen");
+      if (window._staffInstallState) window._staffInstallState.active = false;
+      if (installScreen) installScreen.style.display = "none";
+      if (joinScreen) joinScreen.style.display = "none";
+      if (googleScreen) googleScreen.style.display = "none";
+      if (pinScreen) pinScreen.style.display = "flex";
+      syncPinDefaultHint_();
+      checkBlockTimer();
+      displayAppVersion();
+      return;
+    }
+
+    const errCombined = String(
+      ((data && data.error) || "") + " " + ((data && data.message) || ""),
+    );
+    window._pendingStoreKey = "";
+    if (document.documentElement) {
+      document.documentElement.classList.remove("is-joining");
+    }
+
+    if (/\bTENANT_BLOCKED\b/i.test(errCombined)) {
+      window.handleInvalidStoreBinding("auth_blocked");
+      return;
+    }
+
+    // Ключ невалиден или база удалена
+    if (isStandalone) {
+      addUnlinkedStoreKey_(cleanKey);
+    }
+    window.handleInvalidStoreBinding("auth_notice_invalid_binding");
+  } catch (err) {
+    clearTimeout(timeoutId);
+    console.error("Ошибка проверки ключа магазина (?s=):", err);
+    showJoinErrorState("join_net_err_title", "join_net_err_desc", {
+      icon: "📡",
+      onRetry: () => handleStoreKeyOnStartup(cleanKey),
+    });
+  }
+}
+
 async function validateBoundClientApiKeyOnStartup() {
   // Устройства сотрудников проверяются через validateBoundStaffJoinKeyOnStartup
   if (window.getStaffJoinKey() || !navigator.onLine) return;
@@ -9223,13 +9597,23 @@ window.addEventListener("load", () => {
 
   // 1. Возврат из POS Installer с переключением на другой Google-аккаунт (?switch_account=...)
   //    Обрабатываем СТРОГО ДО shouldRequirePwaInstallScreen(), чтобы на iOS не перехватывал экран иконки
-  const switchAccEmail = String(
-    window._pendingSwitchAccountEmail ||
-      new URLSearchParams(window.location.search).get("switch_account") ||
-      "",
-  )
-    .trim()
-    .toLowerCase();
+  //    (только если нет ?s=, который теперь является основным способом возврата из Установщика)
+  const hasPendingStoreKeyOnLoad = Boolean(
+    String(
+      window._pendingStoreKey ||
+        new URLSearchParams(window.location.search).get("s") ||
+        "",
+    ).trim(),
+  );
+  const switchAccEmail = hasPendingStoreKeyOnLoad
+    ? ""
+    : String(
+        window._pendingSwitchAccountEmail ||
+          new URLSearchParams(window.location.search).get("switch_account") ||
+          "",
+      )
+        .trim()
+        .toLowerCase();
   if (switchAccEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(switchAccEmail)) {
     window._pendingSwitchAccountEmail = "";
     if (typeof window.clearAllStoreBindingData === "function") {
@@ -9276,9 +9660,11 @@ window.addEventListener("load", () => {
     }
   } catch (e) {}
 
-  // === ИСТИННЫЙ SAAS: ПРОВЕРКА ССЫЛКИ МАГАЗИНА ИЛИ КЛЮЧА ===
+  // === ИСТИННЫЙ SAAS: ПРОВЕРКА ССЫЛКИ МАГАЗИНА, КЛЮЧА ИЗ УСТАНОВЩИКА (?s=) ИЛИ ЛОКАЛЬНОГО КЛЮЧА ===
   if (window._pendingJoinKey) {
     handleJoinLinkOnStartup(window._pendingJoinKey);
+  } else if (window._pendingStoreKey) {
+    handleStoreKeyOnStartup(window._pendingStoreKey);
   } else if (CLIENT_API_KEY) {
     if (shouldRequirePwaInstallScreen()) {
       const installEnv = detectStaffInstallEnv();
@@ -10455,10 +10841,24 @@ function startResetHold(btn, e) {
       } catch (vibErr) {}
     }
 
-    // Сохраняем язык и тему интерфейса до полной очистки localStorage
+    // Сохраняем язык, тему и список отвязанных ключей (включая текущий CLIENT_API_KEY) до полной очистки localStorage
     let preservedLang = "ru";
     let preservedTheme = "dark";
+    let preservedUnlinkedKeys = [];
     try {
+      const prevBoundKey = String(
+        localStorage.getItem("CLIENT_API_KEY") ||
+          (typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : ""),
+      ).trim();
+      preservedUnlinkedKeys = readUnlinkedStoreKeys_().filter(
+        (k) => k !== prevBoundKey,
+      );
+      if (prevBoundKey) {
+        preservedUnlinkedKeys.push(prevBoundKey);
+      }
+      preservedUnlinkedKeys = preservedUnlinkedKeys.slice(
+        -POS_UNLINKED_KEYS_MAX,
+      );
       const storedLang = String(localStorage.getItem("pos_lang") || "")
         .trim()
         .toLowerCase();
@@ -10510,6 +10910,12 @@ function startResetHold(btn, e) {
     try {
       localStorage.setItem("pos_lang", preservedLang);
       localStorage.setItem("pos_theme", preservedTheme);
+      if (preservedUnlinkedKeys.length > 0) {
+        localStorage.setItem(
+          POS_UNLINKED_KEYS_STORAGE_KEY,
+          JSON.stringify(preservedUnlinkedKeys),
+        );
+      }
     } catch (restoreErr) {}
 
     disableGoogleAutoSelectSafe_();
@@ -11094,13 +11500,31 @@ function showInstallerForm(email) {
     typeof window.buildInstallerLaunchUrl === "function"
       ? window.buildInstallerLaunchUrl()
       : "";
+  const isIosDevice =
+    typeof window.isIosBrowserDevice === "function"
+      ? window.isIosBrowserDevice()
+      : /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+        ((Number(navigator.maxTouchPoints) || 0) > 1 &&
+          /Macintosh/i.test(navigator.userAgent || ""));
+  const iosPrivateHintHtml = isIosDevice
+    ? `
+            <details class="setup-ios-private-hint">
+                <summary class="setup-ios-private-hint-summary">
+                    <span data-i18n="setup_ios_private_hint_title">${window.escapeHtml(dict.setup_ios_private_hint_title || "Не открывается вход Google?")}</span>
+                    <span class="setup-ios-private-hint-chevron" aria-hidden="true">▾</span>
+                </summary>
+                <p class="setup-ios-private-hint-body" data-i18n="setup_ios_private_hint_body">
+                    ${window.escapeHtml(dict.setup_ios_private_hint_body || "")}
+                </p>
+            </details>`
+    : "";
 
   googleScreen.style.overflowY = "auto";
   googleScreen.style.padding = "20px 0";
   googleScreen.style.boxSizing = "border-box";
 
   googleScreen.innerHTML = `
-        <div style="margin: auto; max-width: 440px; width: 92%; background: var(--bg-panel); padding: 22px 22px 26px; border-radius: 14px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.45); position: relative; box-sizing: border-box;">
+        <div id="setup-screen" style="margin: auto; max-width: 440px; width: 92%; background: var(--bg-panel); padding: 22px 22px 26px; border-radius: 14px; border: 1px solid var(--border-light); text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.45); position: relative; box-sizing: border-box;">
             
             <div style="display: flex; justify-content: flex-end; align-items: center; margin-bottom: 16px;">
                 <div class="staff-install-controls">
@@ -11157,7 +11581,7 @@ function showInstallerForm(email) {
             <a id="btn-open-installer-setup" href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" onclick="syncSetupInstallerHref_(); pushOnboardingPrefsToMaster_();" data-i18n="setup_btn_open_installer"
                 style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 15px 16px; background-color: var(--accent-green, #2ecc71); color: #ffffff; border-radius: 8px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(46, 204, 113, 0.3); margin-bottom: 10px;">
                 ${window.escapeHtml(dict.setup_btn_open_installer || "🚀 Установить базу и активировать систему")}
-            </a>
+            </a>${iosPrivateHintHtml}
 
             <button type="button" id="btn-recheck-installed" onclick="recheckClientStatusAfterInstall()" data-i18n="setup_btn_already_installed"
                 style="width: 100%; padding: 13px 16px; background: transparent; color: var(--text-main); border: 1px solid var(--border-light, var(--border-main)); border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 14px; transition: opacity 0.2s;">

@@ -8,7 +8,7 @@
     />
     <title>Trade Control</title>
 
-    <script src="config.js?v=6.0.53"></script>
+    <script src="config.js?v=6.0.54"></script>
 
     <link id="app-manifest" rel="manifest" href="manifest.json" />
     <script>
@@ -36,44 +36,61 @@
             window.navigator.standalone === true;
           window._isStandaloneMode = isStandalone;
 
+          var ua =
+            navigator.userAgent || navigator.vendor || window.opera || "";
+          var maxTouch = Number(navigator.maxTouchPoints) || 0;
+          var isIOS =
+            /iPhone|iPad|iPod/i.test(ua) ||
+            (maxTouch > 1 && /Macintosh/i.test(ua));
+
           var params = new URLSearchParams(window.location.search);
-          var rawKey = params.get("k");
-          if (rawKey && rawKey.trim() && !isStandalone) {
-            var manifestObj = {
-              name: "Trade Control",
-              short_name: "Trade Control",
-              start_url: window.location.href,
-              scope: new URL("./", window.location.href).href,
-              display: "standalone",
-              background_color: "#121212",
-              theme_color: "#121212",
-              icons: [
-                {
-                  src: new URL("./icon-512.png", window.location.href).href,
-                  sizes: "512x512",
-                  type: "image/png",
-                },
-              ],
-            };
-            var manifestJson = JSON.stringify(manifestObj);
-            var manifestHref = "";
-            if (
-              typeof Blob !== "undefined" &&
-              window.URL &&
-              URL.createObjectURL
-            ) {
-              var blob = new Blob([manifestJson], {
-                type: "application/manifest+json",
-              });
-              manifestHref = URL.createObjectURL(blob);
-            } else {
-              manifestHref =
-                "data:application/manifest+json;charset=utf-8," +
-                encodeURIComponent(manifestJson);
-            }
+          var rawJoinKey = (params.get("k") || "").trim();
+          var rawStoreKey = (params.get("s") || "").trim();
+          if ((rawJoinKey || rawStoreKey) && !isStandalone) {
             var linkEl = document.getElementById("app-manifest");
-            if (linkEl && manifestHref) {
-              linkEl.setAttribute("href", manifestHref);
+            if (isIOS) {
+              // На iOS WebKit Blob-манифест может потерять query при «На экран Домой»;
+              // удаляем <link rel="manifest">, чтобы iOS взял иконку/standalone из apple-* метатегов
+              // и сохранил точный window.location.href (с ?s=/?k=, lang, theme).
+              if (linkEl && linkEl.parentNode) {
+                linkEl.parentNode.removeChild(linkEl);
+              }
+            } else {
+              var manifestObj = {
+                name: "Trade Control",
+                short_name: "Trade Control",
+                start_url: window.location.href,
+                scope: new URL("./", window.location.href).href,
+                display: "standalone",
+                background_color: "#121212",
+                theme_color: "#121212",
+                icons: [
+                  {
+                    src: new URL("./icon-512.png", window.location.href).href,
+                    sizes: "512x512",
+                    type: "image/png",
+                  },
+                ],
+              };
+              var manifestJson = JSON.stringify(manifestObj);
+              var manifestHref = "";
+              if (
+                typeof Blob !== "undefined" &&
+                window.URL &&
+                URL.createObjectURL
+              ) {
+                var blob = new Blob([manifestJson], {
+                  type: "application/manifest+json",
+                });
+                manifestHref = URL.createObjectURL(blob);
+              } else {
+                manifestHref =
+                  "data:application/manifest+json;charset=utf-8," +
+                  encodeURIComponent(manifestJson);
+              }
+              if (linkEl && manifestHref) {
+                linkEl.setAttribute("href", manifestHref);
+              }
             }
           }
         } catch (e) {}
@@ -99,7 +116,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.53" />
+    <link rel="stylesheet" href="style.css?v=6.0.54" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -117,7 +134,7 @@
         var hasJoinOrBound = false;
         try {
           var p = new URLSearchParams(window.location.search);
-          if ((p.get("k") || "").trim()) hasJoinOrBound = true;
+          if ((p.get("k") || "").trim() || (p.get("s") || "").trim()) hasJoinOrBound = true;
           if (!hasJoinOrBound && (localStorage.getItem("CLIENT_API_KEY") || "").trim()) {
             hasJoinOrBound = true;
           }
@@ -217,6 +234,7 @@
             );
           }
           const rawKey = window._pendingSwitchAccountEmail ? "" : params.get("k");
+          const rawStoreKey = params.get("s");
           if (rawKey && rawKey.trim()) {
             const cleanKey = rawKey.trim();
             let existingApiKey = "";
@@ -255,6 +273,44 @@
               document.documentElement.classList.remove("is-joining");
             } else {
               window._pendingJoinKey = cleanKey;
+              document.documentElement.classList.add("is-joining");
+            }
+          } else if (rawStoreKey && rawStoreKey.trim()) {
+            const cleanStoreKey = rawStoreKey.trim();
+            window._pendingSwitchAccountEmail = "";
+            let existingApiKeyForStore = "";
+            let isUnlinkedStoreKey = false;
+            try {
+              existingApiKeyForStore = String(
+                localStorage.getItem("CLIENT_API_KEY") || "",
+              ).trim();
+              const rawUnlinked = localStorage.getItem("pos_unlinked_keys");
+              if (rawUnlinked) {
+                const parsedUnlinked = JSON.parse(rawUnlinked);
+                if (Array.isArray(parsedUnlinked)) {
+                  isUnlinkedStoreKey = parsedUnlinked.some(
+                    (k) => String(k || "").trim() === cleanStoreKey,
+                  );
+                }
+              }
+            } catch (storeStorageErr) {}
+
+            if (isStandalone) {
+              if (existingApiKeyForStore || isUnlinkedStoreKey) {
+                window._pendingStoreKey = "";
+                document.documentElement.classList.remove("is-joining");
+                window.history.replaceState(
+                  {},
+                  document.title,
+                  window.location.pathname,
+                );
+              } else {
+                window._pendingStoreKey = cleanStoreKey;
+                document.documentElement.classList.add("is-joining");
+              }
+            } else {
+              // В обычном браузере (?s= из Установщика) не стираем query до ухода со #staff-install-screen
+              window._pendingStoreKey = cleanStoreKey;
               document.documentElement.classList.add("is-joining");
             }
           }
@@ -4507,7 +4563,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.53";
+        const buildVersion = "6.0.54";
         const version = buildVersion;
 
         const localScripts = [

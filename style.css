@@ -7271,3 +7271,65 @@ body.light-theme .google-screen-version {
     color: #48484a;
     font-weight: 600;
 }
+
+/* Компактный спойлер подсказки «Частный доступ» Safari на #setup-screen (только iOS) */
+.setup-ios-private-hint {
+    margin: 0 0 10px 0;
+    border-radius: 8px;
+    border: 1px solid var(--border-main);
+    background: var(--bg-card);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.setup-ios-private-hint-summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.setup-ios-private-hint-summary::-webkit-details-marker {
+    display: none;
+}
+
+.setup-ios-private-hint[open] > .setup-ios-private-hint-summary {
+    color: var(--text-main);
+    border-bottom: 1px solid var(--border-main);
+}
+
+.setup-ios-private-hint-chevron {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    transition: transform 0.18s ease;
+}
+
+.setup-ios-private-hint[open] > .setup-ios-private-hint-summary .setup-ios-private-hint-chevron {
+    transform: rotate(180deg);
+}
+
+.setup-ios-private-hint-body {
+    margin: 0;
+    padding: 9px 12px 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+body.light-theme .setup-ios-private-hint {
+    background: #f8f8fb;
+    border-color: #d1d1d6;
+}
+
+body.light-theme .setup-ios-private-hint-body {
+    color: #3a3a3c;
+}
