@@ -728,8 +728,15 @@
     flex-shrink: 0;
 }
 
+.report-modal-filters {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-main);
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
 .report-list-scroll {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -751,10 +758,14 @@
 
 .methods-scroll { 
     display: flex; 
+    align-items: stretch;
     gap: 6px; 
-    padding: 8px 10px 12px 10px; /* Увеличили нижний отступ для скролла */
+    padding: 8px 10px 10px 10px;
     overflow-x: auto; 
+    overflow-y: hidden;
+    flex-shrink: 0;
     border-bottom: 1px solid var(--border-main);
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: thin; /* Для Firefox */
     scrollbar-color: var(--border-focus) transparent; 
 }
@@ -762,9 +773,9 @@
 .methods-scroll::-webkit-scrollbar { height: 4px; }
 .methods-scroll::-webkit-scrollbar-track { background: transparent; }
 .methods-scroll::-webkit-scrollbar-thumb { background: var(--border-focus); border-radius: 4px; }
-.method-card { min-width: 85px; background: var(--bg-panel); border: 1px solid var(--border-main); border-radius: 4px; padding: 6px 8px; cursor: pointer; transition: 0.2s; flex-shrink: 0; text-align: center; }
-.method-card .m-title { font-size: 10px; color: var(--text-muted); font-weight: bold; margin-bottom: 2px; text-transform: uppercase; }
-.method-card .m-sum { font-size: 13px; font-weight: bold; color: var(--text-main); }
+.method-card { min-width: 85px; min-height: 46px; background: var(--bg-panel); border: 1px solid var(--border-main); border-radius: 4px; padding: 6px 8px; cursor: pointer; transition: 0.2s; flex-shrink: 0; text-align: center; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; }
+.method-card .m-title { font-size: 10px; color: var(--text-muted); font-weight: bold; margin-bottom: 2px; text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
+.method-card .m-sum { font-size: 13px; font-weight: bold; color: var(--text-main); line-height: 1.2; white-space: nowrap; }
 
 .method-card.active-all { border-color: var(--text-main); background: var(--bg-hover); }
 .method-card.active-cash { border-color: var(--pay-cash); background: rgba(46, 204, 113, 0.1); }
@@ -774,7 +785,7 @@
 .method-card.active-trans { border-color: var(--pay-trans); background: rgba(243, 156, 18, 0.1); }
 .method-card.active-market { border-color: var(--pay-market); background: rgba(147, 147, 97, 0.1); }
 
-.toggles-row { display: flex; gap: 6px; padding: 6px 10px; background: var(--bg-body); border-bottom: 1px solid var(--border-main); align-items: center; transition: 0.2s; }
+.toggles-row { display: flex; gap: 6px; padding: 6px 10px; background: var(--bg-body); border-bottom: 1px solid var(--border-main); align-items: center; transition: 0.2s; flex-shrink: 0; }
 .t-group { display: flex; flex: 1; background: var(--bg-panel); border-radius: 4px; border: 1px solid var(--border-main); overflow: hidden; }
 .t-btn { flex: 1; text-align: center; padding: 6px 0; font-size: 11px; font-weight: bold; color: var(--text-muted); cursor: pointer; user-select: none; }
 .t-btn.active.s-sale { background: rgba(46, 204, 113, 0.15); color: var(--accent-green); }
@@ -783,7 +794,7 @@
 .t-divider { color: var(--border-main); font-size: 12px; }
 
 /* Дизайн списка аккордеона */
-.list-header-v3 { display: flex; font-size: 9px; color: var(--text-muted); font-weight: bold; margin-bottom: 6px; text-transform: uppercase; padding: 0 4px; }
+.list-header-v3 { display: flex; flex-shrink: 0; font-size: 9px; color: var(--text-muted); font-weight: bold; margin-bottom: 6px; text-transform: uppercase; padding: 0 4px; }
 .acc-item { background: var(--bg-panel); border: 1px solid var(--border-main); border-radius: 4px; margin-bottom: 4px; overflow: hidden; }
 .acc-header { display: flex; justify-content: space-between; align-items: center; padding: 8px; cursor: pointer; user-select: none; }
 .acc-title-col { flex: 1; font-size: 12px; font-weight: bold; color: var(--text-main); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1019,8 +1030,8 @@ button,
 /* 2. Вкладки (Tabs) для модальных окон */
 .modal-tab {
     flex: 1;
-    padding: 14px;
-    font-size: 14px;
+    padding: 11px 12px;
+    font-size: 13.5px;
     border-radius: 6px;
     font-weight: bold;
     cursor: pointer;
@@ -1135,7 +1146,7 @@ button,
     border-radius: 12px;
     width: 100%;
     max-width: 600px;
-    padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+    padding: 14px 14px calc(12px + env(safe-area-inset-bottom, 0px));
     color: var(--text-main);
     max-height: calc(90vh - env(safe-area-inset-bottom, 0px));
     max-height: calc(90dvh - env(safe-area-inset-bottom, 0px));
@@ -1158,7 +1169,7 @@ button,
 }
 
 .income-modal-title {
-    margin: 0 0 12px 0;
+    margin: 0 0 10px 0;
     padding-right: 96px;
     color: var(--accent-green);
     flex-shrink: 0;
@@ -1193,12 +1204,112 @@ button,
 #tab-new-product {
     flex: 1 1 auto;
     min-height: 0;
-    height: 75vh;
-    height: 75dvh;
+    width: 100%;
+    position: relative;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.nt-form-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-bottom: 2px;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     touch-action: pan-y;
+    box-sizing: border-box;
+}
+
+.nt-row {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.nt-input {
+    width: 100%;
+    font-size: 15px;
+    background: var(--bg-body, rgba(0, 0, 0, 0.03));
+    border: 1px solid var(--border-main);
+    color: var(--text-main);
+    padding: 8px 11px;
+    border-radius: 4px;
+    box-sizing: border-box;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.nt-input--flex {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.nt-input--select {
+    font-size: 14px;
+    padding: 8px 24px 8px 10px;
+}
+
+.nt-num-col {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+}
+
+.nt-num-label {
+    color: var(--text-muted);
+    font-size: 11.5px;
+    margin-bottom: 2px;
+    line-height: 1.2;
+}
+
+.nt-num-input {
+    width: 100%;
+    font-size: 15px;
+    background: var(--bg-body);
+    border: 1px solid var(--border-light);
+    color: var(--text-main);
+    padding: 8px 6px;
+    border-radius: 4px;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+#nt-custom-numpad {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    padding: 2px 0 0;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+#nt-custom-numpad .np-btn {
+    height: 44px;
+    font-size: 20px;
+    font-weight: bold;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+#nt-custom-numpad .np-btn--danger {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+#saveNewProductBtn {
+    margin-top: 0;
+    padding: 13px 15px;
+    flex-shrink: 0;
 }
 
 .mapper2-area,
@@ -3980,8 +4091,8 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    flex: 1;
-    min-height: 120px;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     padding-right: 2px;
     -webkit-overflow-scrolling: touch;

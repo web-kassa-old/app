@@ -453,7 +453,7 @@ const domObserver = new MutationObserver((mutations) => {
       window.isAutoTranslating = true;
       domObserver.disconnect();
 
-      originalApplyLanguage(lang);
+      originalApplyLanguage(lang, { fromObserver: true });
 
       domObserver.observe(document.body, { childList: true, subtree: true });
       window.isAutoTranslating = false;
@@ -908,7 +908,8 @@ window.clearAllStoreBindingData = function () {
       if (
         k.startsWith("report_") ||
         k.startsWith("totals_cache_") ||
-        k.startsWith("shift_totals_")
+        k.startsWith("shift_totals_") ||
+        k.startsWith("kaspi_enabled")
       ) {
         localStorage.removeItem(k);
       }
@@ -918,6 +919,7 @@ window.clearAllStoreBindingData = function () {
     sessionStorage.clear();
   } catch (e) {}
 
+  window.kaspiEnabled = undefined;
   window.kaspiTemplatesList = [];
   window.kaspiTemplatesLoaded = false;
   window.kaspiTemplateCache = {};
@@ -3655,7 +3657,7 @@ function checkBlockTimer() {
   return false;
 }
 
-function applyLanguage(lang) {
+function applyLanguage(lang, opts) {
   // 1. Лечим корень: если язык не передали (вызов из Токенизатора) или в кэше "undefined"
   if (lang !== "kz" && lang !== "ru") {
     lang =
@@ -3714,10 +3716,10 @@ function applyLanguage(lang) {
     window.renderSettingsBgSyncStatus();
   }
 
-  sm(mode);
+  sm(mode, { skipCartUpdate: Boolean(opts && opts.fromObserver) });
 }
 
-function sm(m) {
+function sm(m, opts) {
   mode = m;
   document.getElementById("ms").classList.toggle("active-s", m === "sale");
   document.getElementById("mr").classList.toggle("active-r", m === "return");
@@ -3734,8 +3736,14 @@ function sm(m) {
     document.body.style.removeProperty("--bg-body");
   }
 
-  // Перерисовываем корзину, чтобы мгновенно скрыть/показать предупреждение резерва при смене режима
-  if (typeof cart !== "undefined" && cart.length > 0 && typeof update === "function") {
+  // Перерисовываем корзину при смене режима (или ручной смене языка),
+  // но НЕ при авто-вызове из MutationObserver (domObserver), чтобы не уничтожать активную кнопку проверки Kaspi и фокус полей
+  if (
+    !(opts && opts.skipCartUpdate) &&
+    typeof cart !== "undefined" &&
+    cart.length > 0 &&
+    typeof update === "function"
+  ) {
     update();
   }
 }
@@ -4015,6 +4023,9 @@ async function handleAutoLogin(val) {
         try {
           localStorage.removeItem("DRIVE_DATA");
         } catch (e) {}
+      }
+      if (typeof res.kaspi_enabled === "boolean") {
+        setKaspiIntegrationEnabled_(res.kaspi_enabled);
       }
 
       field.style.color = "var(--accent-green)";
@@ -4838,6 +4849,9 @@ async function load(isFullSync = false, options = {}) {
           JSON.stringify(data.logisticsBlockMarkers),
         );
       }
+      if (typeof data.kaspi_enabled === "boolean") {
+        setKaspiIntegrationEnabled_(data.kaspi_enabled);
+      }
       if (typeof window.populateLogisticsSelect === "function") {
         const intSel = document.getElementById("internalLogisticsSelect");
         if (intSel) window.populateLogisticsSelect(intSel, intSel.value);
@@ -5327,12 +5341,92 @@ function handleFocus(elem, rowId) {
   setTimeout(alignRow, 750);
 }
 
+function getKaspiEnabledStorageKey_() {
+  const apiKey =
+    typeof CLIENT_API_KEY === "string" && CLIENT_API_KEY
+      ? CLIENT_API_KEY.trim()
+      : "";
+  return apiKey ? "kaspi_enabled_" + apiKey : "kaspi_enabled";
+}
+
+function isKaspiIntegrationEnabled_() {
+  if (typeof window.kaspiEnabled === "boolean") {
+    return window.kaspiEnabled === true;
+  }
+  try {
+    const raw = localStorage.getItem(getKaspiEnabledStorageKey_());
+    if (raw === "1" || raw === "true") {
+      window.kaspiEnabled = true;
+      return true;
+    }
+    if (raw === "0" || raw === "false") {
+      window.kaspiEnabled = false;
+      return false;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function setKaspiIntegrationEnabled_(val, opts) {
+  if (typeof val !== "boolean") return;
+  const prev = window.kaspiEnabled;
+  window.kaspiEnabled = val;
+  window.safeLocalStorageSet(getKaspiEnabledStorageKey_(), val ? "1" : "0");
+  if (
+    !(opts && opts.skipCartUpdate) &&
+    prev !== val &&
+    typeof cart !== "undefined" &&
+    cart.length > 0 &&
+    typeof update === "function"
+  ) {
+    update();
+  }
+}
+
+function shouldShowKaspiCartWarning_(item) {
+  if (!item || mode === "return") return false;
+  if (!isKaspiIntegrationEnabled_()) return false;
+  const remainingStock =
+    (parseFloat(item.stock) || 0) - (parseFloat(item.qty) || 0);
+  const minStockLevel =
+    item.min_stock !== undefined ? Number(item.min_stock) : 1;
+  return remainingStock <= minStockLevel;
+}
+
+function showKaspiCheckToast_(icon, text) {
+  const safeText = String(text || "").trim();
+  if (!safeText) return;
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon: icon || "info",
+      title: safeText,
+      showConfirmButton: false,
+      timer: 3500,
+      timerProgressBar: true,
+      background: "var(--bg-modal)",
+      color: "var(--text-main)",
+      didOpen: (toastEl) => {
+        const container = toastEl && toastEl.closest(".swal2-container");
+        if (container) container.style.zIndex = "2147483640";
+      },
+    });
+  } else {
+    alert(safeText);
+  }
+}
+
 function buildKaspiCheckBtnHtml(itemId) {
+  if (!isKaspiIntegrationEnabled_()) return "";
   const safeId = window.escapeHtml(itemId);
+  const btnText =
+    (translations[currentLang] && translations[currentLang].kaspi_check_btn) ||
+    "🔍 ПРОВЕРИТЬ РЕЗЕРВ KASPI";
   return `
     <div style="width: 100%; margin-top: 8px;">
-        <button data-item-id="${safeId}" onclick="checkKaspiFromCart(this.dataset.itemId, this)" style="width: 100%; background: var(--bg-card); color: var(--accent-red); border: 2px dashed var(--accent-red); padding: 10px; border-radius: 4px; font-size: 12px; font-weight: 900; cursor: pointer; text-transform: uppercase; transition: 0.2s;">
-            ${window.escapeHtml(translations[currentLang].kaspi_check_btn)}
+        <button type="button" class="kaspi-check-btn" data-item-id="${safeId}" data-i18n="kaspi_check_btn" onclick="checkKaspiFromCart(this.dataset.itemId, this)" style="width: 100%; background: var(--bg-card); color: var(--accent-red); border: 2px dashed var(--accent-red); padding: 10px; border-radius: 4px; font-size: 12px; font-weight: 900; cursor: pointer; text-transform: uppercase; transition: 0.2s;">
+            ${window.escapeHtml(btnText)}
         </button>
     </div>
   `;
@@ -5344,12 +5438,12 @@ function updateCartRowWarning(itemId) {
   const wrap = document.getElementById(`kaspi-wrap-${itemId}`);
   if (!item || !row || !wrap) return;
 
-  const remainingStock = item.stock - item.qty;
-  const minStockLevel = item.min_stock !== undefined ? item.min_stock : 1;
-  const shouldWarn = mode !== "return" && remainingStock <= minStockLevel;
+  const shouldWarn = shouldShowKaspiCartWarning_(item);
 
   row.style.background = shouldWarn ? "var(--bg-danger-dim)" : "var(--bg-panel)";
-  row.style.border = shouldWarn ? "2px solid var(--accent-red)" : "1px solid var(--border-main)";
+  row.style.border = shouldWarn
+    ? "2px solid var(--accent-red)"
+    : "1px solid var(--border-main)";
   // Всегда сбрасываем предыдущий проверенный статус/disabled кнопки при изменении количества
   wrap.innerHTML = shouldWarn ? buildKaspiCheckBtnHtml(item.id) : "";
 }
@@ -5359,15 +5453,12 @@ function update() {
     .map((item, idx) => {
       const safeId = window.escapeHtml(item.id);
       const safeName = window.escapeHtml(item.name);
-      // === ПРОВЕРКА КРИТИЧЕСКОГО ОСТАТКА ДЛЯ ОТРИСОВКИ КНОПКИ ===
-      let remainingStock = item.stock - item.qty;
+      // === ПРОВЕРКА КРИТИЧЕСКОГО ОСТАТКА ДЛЯ ОТРИСОВКИ КНОПКИ KASPI ===
       let rowBgColor = "var(--bg-panel)";
       let rowBorder = "1px solid var(--border-main)";
       let kaspiBtnHtml = "";
 
-      let minStockLevel = item.min_stock !== undefined ? item.min_stock : 1;
-
-      if (mode !== "return" && remainingStock <= minStockLevel) {
+      if (shouldShowKaspiCartWarning_(item)) {
         rowBgColor = "var(--bg-danger-dim)";
         rowBorder = "2px solid var(--accent-red)";
         kaspiBtnHtml = buildKaspiCheckBtnHtml(item.id);
@@ -5417,116 +5508,263 @@ function update() {
 }
 
 async function checkKaspiFromCart(itemId, btnElem) {
-  const tr = translations[currentLang];
-  if (!navigator.onLine) return alert(tr.kaspi_err_net);
+  const tr =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const getLiveBtn = () => {
+    if (btnElem && btnElem.isConnected) return btnElem;
+    const wrap = document.getElementById(`kaspi-wrap-${itemId}`);
+    return wrap ? wrap.querySelector("button.kaspi-check-btn") : null;
+  };
+  const initialBtn = getLiveBtn();
+  if (!initialBtn) return;
+  if (initialBtn.dataset.checking === "1") return;
+
+  const setBtnErrorState = (targetBtn, errMsg) => {
+    if (!targetBtn) return;
+    targetBtn.removeAttribute("data-i18n");
+    targetBtn.style.background = "var(--bg-hover)";
+    targetBtn.style.color = "var(--accent-red)";
+    targetBtn.style.border = "2px solid var(--accent-red)";
+    targetBtn.style.opacity = "1";
+    targetBtn.disabled = false;
+    delete targetBtn.dataset.checking;
+    targetBtn.innerHTML = `❌ ${window.escapeHtml(errMsg || tr.kaspi_err_server || "ОШИБКА СВЯЗИ С СЕРВЕРОМ")}`;
+  };
+
+  if (!navigator.onLine) {
+    const netMsg = tr.kaspi_err_net || "Ошибка сети";
+    setBtnErrorState(initialBtn, netMsg);
+    showKaspiCheckToast_("error", netMsg);
+    return;
+  }
 
   const cartItem = cart.find((x) => String(x.id) === String(itemId));
-  const requestedQty = cartItem && Number(cartItem.qty) > 0 ? Number(cartItem.qty) : 1;
+  const requestedQty =
+    cartItem && Number(cartItem.qty) > 0 ? Number(cartItem.qty) : 1;
 
-  const originalText = btnElem.innerHTML;
-  btnElem.innerHTML = tr.kaspi_checking;
-  btnElem.disabled = true;
-  btnElem.style.opacity = "0.7";
+  const idleText = tr.kaspi_check_btn || "🔍 ПРОВЕРИТЬ РЕЗЕРВ KASPI";
+  initialBtn.dataset.checking = "1";
+  initialBtn.removeAttribute("data-i18n");
+  initialBtn.innerHTML = window.escapeHtml(tr.kaspi_checking || "⏳ ПРОВЕРКА...");
+  initialBtn.disabled = true;
+  initialBtn.style.opacity = "0.75";
+
+  const sendCheckRequest = async (tokenOverride) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    try {
+      const kaspiCheckPayload = {
+        api_key: CLIENT_API_KEY,
+        session_token: tokenOverride || window.getSessionToken(),
+        action: "check_kaspi",
+        item_id: itemId,
+        requested_qty: requestedQty,
+      };
+      const kaspiStaffJk = window.getStaffJoinKey();
+      if (kaspiStaffJk) {
+        kaspiCheckPayload.join_key = kaspiStaffJk;
+      }
+
+      const response = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(kaspiCheckPayload),
+        redirect: "follow",
+        signal: controller.signal,
+      });
+      const text = await response.text();
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      if (text.trim().startsWith("<")) {
+        throw new Error(tr.kaspi_err_server || "ОШИБКА СВЯЗИ С СЕРВЕРОМ");
+      }
+      return JSON.parse(text);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
 
   try {
-    const kaspiCheckPayload = {
-      api_key: CLIENT_API_KEY,
-      session_token: window.getSessionToken(),
-      action: "check_kaspi",
-      item_id: itemId,
-      requested_qty: requestedQty,
-    };
-    const kaspiStaffJk = window.getStaffJoinKey();
-    if (kaspiStaffJk) {
-      kaspiCheckPayload.join_key = kaspiStaffJk;
+    let sessTok = window.getSessionToken();
+    if (
+      !sessTok &&
+      typeof window.ensureSilentSessionReauth === "function"
+    ) {
+      const reauth = await window.ensureSilentSessionReauth(false);
+      if (reauth && reauth.ok && reauth.token) {
+        sessTok = reauth.token;
+      }
     }
 
-    const response = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      body: JSON.stringify(kaspiCheckPayload),
-    });
+    let res = await sendCheckRequest(sessTok);
 
-    const res = await response.json();
+    if (
+      res &&
+      res.error === "AUTH_EXPIRED" &&
+      typeof window.ensureSilentSessionReauth === "function"
+    ) {
+      const reauth = await window.ensureSilentSessionReauth(true);
+      if (reauth && reauth.ok && reauth.token) {
+        res = await sendCheckRequest(reauth.token);
+      }
+    }
+
+    const liveBtn = getLiveBtn();
+
     if (res && res.error === "STAFF_KEY_REVOKED") {
+      if (liveBtn) {
+        liveBtn.setAttribute("data-i18n", "kaspi_check_btn");
+        liveBtn.innerHTML = window.escapeHtml(idleText);
+        liveBtn.disabled = false;
+        liveBtn.style.opacity = "1";
+        delete liveBtn.dataset.checking;
+      }
       window.handleStaffKeyRevoked(res.message);
-      btnElem.innerHTML = originalText;
-      btnElem.disabled = false;
-      btnElem.style.opacity = "1";
+      return;
+    }
+    if (res && isInvalidStoreBindingError_(res)) {
+      if (liveBtn) {
+        liveBtn.disabled = false;
+        liveBtn.style.opacity = "1";
+        delete liveBtn.dataset.checking;
+      }
+      window.handleInvalidStoreBinding("auth_notice_invalid_binding");
       return;
     }
     if (res && res.error === "AUTH_EXPIRED") {
+      if (liveBtn) {
+        liveBtn.setAttribute("data-i18n", "kaspi_check_btn");
+        liveBtn.innerHTML = window.escapeHtml(idleText);
+        liveBtn.disabled = false;
+        liveBtn.style.opacity = "1";
+        delete liveBtn.dataset.checking;
+      }
       window.handleAuthExpired(res.message);
-      btnElem.innerHTML = originalText;
-      btnElem.disabled = false;
-      btnElem.style.opacity = "1";
       return;
     }
-    btnElem.style.opacity = "1";
+
+    if (!liveBtn) return;
+    liveBtn.style.opacity = "1";
+    liveBtn.disabled = false;
+    delete liveBtn.dataset.checking;
+
+    // 1. Явная серверная ошибка (проверяем ДО res.safe === false!)
+    if (!res || res.success === false || res.status === "error" || res.error) {
+      const errDetail = String(
+        (res && (res.message || res.error)) ||
+          tr.kaspi_err_api ||
+          "ОШИБКА СЕРВЕРА KASPI",
+      ).trim();
+      setBtnErrorState(liveBtn, errDetail);
+      showKaspiCheckToast_("error", errDetail);
+      return;
+    }
 
     const availNum = res.available !== undefined ? Number(res.available) : 0;
+    const reservedQty = Number(res.reserved_qty) || 0;
+    const freshReserve = Number(res.fresh_kaspi_reserve) || 0;
+    const totalRes = reservedQty + freshReserve;
+    const minStockVal =
+      res.min_stock !== undefined ? Number(res.min_stock) : 1;
     const pcsShort = tr.kaspi_pcs_short || "шт.";
     const availLabel = tr.kaspi_avail_short || "Доступно:";
-    const dbOnlyNoteHtml = res.kaspi_error
-      ? `<div style="font-size: 10px; font-weight: 600; opacity: 0.9; margin-top: 3px; text-transform: none;">${tr.kaspi_db_only_note || "(Kaspi недоступен, проверка по базе)"}</div>`
+    const isKaspiNotConfigured =
+      res.kaspi_checked === false && !res.kaspi_error;
+
+    if (isKaspiNotConfigured) {
+      setKaspiIntegrationEnabled_(false, { skipCartUpdate: true });
+    }
+
+    const statusNoteText = res.kaspi_error
+      ? tr.kaspi_db_only_note || "(Kaspi недоступен, проверка по базе)"
+      : isKaspiNotConfigured
+        ? tr.kaspi_not_configured_note || "(Kaspi не настроен, проверка по базе)"
+        : "";
+    const statusNoteHtml = statusNoteText
+      ? `<div style="font-size: 10px; font-weight: 600; opacity: 0.9; margin-top: 3px; text-transform: none;">${window.escapeHtml(statusNoteText)}</div>`
       : "";
 
-    if (res.safe === false) {
-      const reservedQty = Number(res.reserved_qty) || 0;
-      const freshReserve = Number(res.fresh_kaspi_reserve) || 0;
-      const minStockVal = res.min_stock !== undefined ? Number(res.min_stock) : 1;
-
-      btnElem.style.background = "var(--accent-red)";
-      btnElem.style.color = "#ffffff";
-      btnElem.style.border = "2px solid var(--accent-red)";
-
-      const isKaspiReserveReason =
-        res.reason === "kaspi_reserve" ||
-        freshReserve > 0 ||
-        (reservedQty > 0 && res.reason !== "min_stock");
-
-      if (isKaspiReserveReason) {
-        const totalRes = reservedQty + freshReserve;
-        const freshPart =
-          freshReserve > 0 && reservedQty > 0
-            ? ` (+${freshReserve} ${tr.kaspi_fresh_label || "нов."})`
-            : "";
-        btnElem.innerHTML =
-          `⚠️ ${tr.kaspi_danger} <span style="color: #ffd700; font-size: 1.1em; font-weight: 900; margin-left: 4px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);">${totalRes}${freshPart} ${tr.kaspi_pcs}</span>` +
-          `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${availLabel} ${availNum} ${pcsShort}</div>` +
-          dbOnlyNoteHtml;
-      } else {
-        btnElem.innerHTML =
-          `⚠️ ${tr.kaspi_min_stock_danger || "СТРАХОВОЙ МИН. ОСТАТОК:"} <span style="color: #ffd700; font-size: 1.05em; font-weight: 900;">${minStockVal} ${pcsShort}</span>` +
-          `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${availLabel} ${availNum} ${pcsShort}</div>` +
-          dbOnlyNoteHtml;
-      }
-
+    // 2. Обнаружен резерв Kaspi (из БД и/или свежих заказов API)
+    if (totalRes > 0) {
+      liveBtn.style.background = "var(--accent-red)";
+      liveBtn.style.color = "#ffffff";
+      liveBtn.style.border = "2px solid var(--accent-red)";
+      const freshPart =
+        freshReserve > 0 && reservedQty > 0
+          ? ` (+${freshReserve} ${tr.kaspi_fresh_label || "нов."})`
+          : "";
+      liveBtn.innerHTML =
+        `⚠️ ${window.escapeHtml(tr.kaspi_danger || "ТОВАР В РЕЗЕРВЕ KASPI:")} <span style="color: #ffd700; font-size: 1.1em; font-weight: 900; margin-left: 4px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);">${totalRes}${window.escapeHtml(freshPart)} ${window.escapeHtml(tr.kaspi_pcs || "шт. НЕ ПРОДАВАТЬ!")}</span>` +
+        `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)}</div>` +
+        statusNoteHtml;
       if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
-    } else if (res.safe === true) {
-      btnElem.style.background = "var(--bg-success-dim)";
-      btnElem.style.color = "var(--accent-green)";
-      btnElem.style.border = "2px solid var(--accent-green)";
-      btnElem.innerHTML =
-        `✅ ${tr.kaspi_safe} <span style="margin-left: 4px; font-weight: 900;">(${availLabel} ${availNum} ${pcsShort})</span>` +
-        dbOnlyNoteHtml;
-    } else if (res.warning) {
-      btnElem.style.background = "var(--bg-hover)";
-      btnElem.style.color = "var(--text-main)";
-      btnElem.style.border = "1px solid var(--border-focus)";
-      btnElem.innerHTML = `⚙️ ${tr.kaspi_no_token}`;
+      return;
+    }
+
+    // 3. Резервов Kaspi нет (0) и остаток безопасен
+    if (res.safe === true) {
+      liveBtn.style.background = "var(--bg-success-dim)";
+      liveBtn.style.color = "var(--accent-green)";
+      liveBtn.style.border = "2px solid var(--accent-green)";
+      liveBtn.innerHTML =
+        `✅ ${window.escapeHtml(tr.kaspi_safe || "В РЕЗЕРВЕ ЧИСТО. МОЖНО ПРОДАВАТЬ")} <span style="margin-left: 4px; font-weight: 900;">(${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)})</span>` +
+        statusNoteHtml;
+      return;
+    }
+
+    // 4. Резервов Kaspi нет (0), но сработал страховой мин. остаток (или токен удалили прямо во время смены)
+    if (res.safe === false) {
+      if (isKaspiNotConfigured) {
+        liveBtn.style.background = "var(--bg-hover)";
+        liveBtn.style.color = "var(--text-main)";
+        liveBtn.style.border = "2px solid var(--border-focus)";
+        liveBtn.innerHTML =
+          `⚙️ ${window.escapeHtml(tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН")}` +
+          `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(tr.kaspi_min_stock_danger || "СТРАХОВОЙ МИН. ОСТАТОК:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)}</div>` +
+          statusNoteHtml;
+        showKaspiCheckToast_(
+          "info",
+          tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН",
+        );
+      } else {
+        liveBtn.style.background = "var(--bg-success-dim)";
+        liveBtn.style.color = "var(--accent-green)";
+        liveBtn.style.border = "2px solid var(--accent-green)";
+        liveBtn.innerHTML =
+          `✅ ${window.escapeHtml(tr.kaspi_reserve_zero || "Резерв Kaspi: 0")} ${window.escapeHtml(pcsShort)}` +
+          `<div style="font-size: 11px; font-weight: 700; color: var(--accent-yellow); margin-top: 3px;">⚠️ ${window.escapeHtml(tr.kaspi_min_stock_danger || "СТРАХОВОЙ МИН. ОСТАТОК:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)}</div>` +
+          statusNoteHtml;
+      }
+      return;
+    }
+
+    if (res.warning) {
+      liveBtn.style.background = "var(--bg-hover)";
+      liveBtn.style.color = "var(--text-main)";
+      liveBtn.style.border = "1px solid var(--border-focus)";
+      liveBtn.innerHTML = `⚙️ ${window.escapeHtml(tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН")}`;
     } else {
-      btnElem.innerHTML = `❌ ${tr.kaspi_err_api}`;
+      const apiErr = tr.kaspi_err_api || "ОШИБКА СЕРВЕРА KASPI";
+      setBtnErrorState(liveBtn, apiErr);
+      showKaspiCheckToast_("error", apiErr);
     }
   } catch (e) {
-    alert(tr.kaspi_err_server);
-    btnElem.innerHTML = originalText;
-    btnElem.disabled = false;
-    btnElem.style.opacity = "1";
+    const liveBtn = getLiveBtn();
+    const isTimeout = e && e.name === "AbortError";
+    const errMsg = isTimeout
+      ? tr.kaspi_err_timeout || "Превышено время ожидания сервера"
+      : (tr.kaspi_err_server || "ОШИБКА СВЯЗИ С СЕРВЕРОМ") +
+        (e && e.message ? ` (${e.message})` : "");
+    setBtnErrorState(liveBtn, errMsg);
+    showKaspiCheckToast_("error", errMsg);
   }
 }
 
 function qty(id, d) {
-  const i = cart.find((x) => x.id === id);
+  const i = cart.find((x) => String(x.id) === String(id));
   if (i) {
     i.qty += d;
     if (i.qty <= 0) {
@@ -5547,14 +5785,16 @@ function qty(id, d) {
 
         setTimeout(() => {
           row.style.transition = "background 0.3s"; // Плавно гасим
-          row.style.background = ""; // Возвращаем родной фон панели
+          row.style.background = shouldShowKaspiCartWarning_(i)
+            ? "var(--bg-danger-dim)"
+            : "var(--bg-panel)";
         }, 150);
       }
     }
   }
 }
 function rm(id) {
-  cart = cart.filter((x) => x.id !== id);
+  cart = cart.filter((x) => String(x.id) !== String(id));
   update();
 }
 function total() {

@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.60"
+      href="/icon-512.png?v=6.0.61"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.60" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.60" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.61" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.61" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -26,7 +26,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.60"></script>
+    <script src="config.js?v=6.0.61"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -151,7 +151,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.60" />
+    <link rel="stylesheet" href="style.css?v=6.0.61" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -1029,9 +1029,7 @@
         </div>
       </div>
 
-      <div
-        style="padding: 8px 10px; border-bottom: 1px solid var(--border-main)"
-      >
+      <div class="report-modal-filters">
         <div
           id="date-range-controls"
           style="
@@ -2193,7 +2191,7 @@
         <!-- Добавили id="mapperTabsContainer" -->
         <div
           id="mapperTabsContainer"
-          style="display: flex; gap: 10px; margin-bottom: 16px; flex-shrink: 0"
+          style="display: flex; gap: 10px; margin-bottom: 10px; flex-shrink: 0"
         >
           <button
             id="tab-btn-import"
@@ -2967,49 +2965,19 @@
           </div>
         </div>
         <!-- ВКЛАДКА 2: НОВЫЙ ТОВАР -->
-        <div
-          id="tab-new-product"
-          style="
-            display: none;
-            width: 100%;
-            position: relative;
-            flex-direction: column;
-            box-sizing: border-box;
-          "
-        >
-          <div
-            style="
-              flex: 1;
-              overflow-y: auto;
-              display: flex;
-              flex-direction: column;
-              padding-bottom: 10px;
-              -webkit-overflow-scrolling: touch;
-            "
-          >
+        <div id="tab-new-product" style="display: none">
+          <div class="nt-form-scroll">
             <!-- Штрихкод и сканер -->
-            <div style="display: flex; gap: 10px; margin-bottom: 8px">
+            <div class="nt-row">
               <input
                 type="text"
                 id="nt-barcode"
+                class="nt-input nt-input--flex"
                 placeholder="Штрихкод..."
                 data-i18n-placeholder="ph_barcode"
                 onpointerdown="window.setNtActive(this, event)"
                 oninput="window.formatNtInput(this)"
                 inputmode="none"
-                style="
-                  flex: 1;
-                  font-size: 15px;
-                  background: var(--bg-body, rgba(0, 0, 0, 0.03));
-                  border: 1px solid var(--border-main);
-                  color: var(--text-main);
-                  padding: 10px 12px;
-                  border-radius: 4px;
-                  box-sizing: border-box;
-                  transition:
-                    background-color 0.2s,
-                    border-color 0.2s;
-                "
               />
               <button
                 type="button"
@@ -3048,42 +3016,23 @@
             <input
               type="text"
               id="nt-name"
+              class="nt-input"
               placeholder="Наименование товара..."
               data-i18n-placeholder="ph_name"
-              style="
-                width: 100%;
-                font-size: 15px;
-                background: var(--bg-body, rgba(0, 0, 0, 0.03));
-                border: 1px solid var(--border-main);
-                color: var(--text-main);
-                padding: 10px 12px;
-                border-radius: 4px;
-                margin-bottom: 8px;
-                box-sizing: border-box;
-              "
             />
 
             <!-- Поставщик и Категория -->
-            <div style="display: flex; gap: 10px; margin-bottom: 10px">
-              <div style="position: relative; flex: 1">
+            <div class="nt-row">
+              <div style="position: relative; flex: 1; min-width: 0">
                 <input
                   type="text"
                   id="nt-supplier-input"
+                  class="nt-input nt-input--select"
                   placeholder="Поставщик..."
                   data-i18n-placeholder="ph_supplier"
                   onclick="window.openFullscreenSupplier()"
                   readonly
-                  style="
-                    width: 100%;
-                    font-size: 14px;
-                    background: var(--bg-body, rgba(0, 0, 0, 0.03));
-                    border: 1px solid var(--border-main);
-                    color: var(--text-main);
-                    padding: 10px 25px 10px 12px;
-                    border-radius: 4px;
-                    cursor: pointer;
-                    box-sizing: border-box;
-                  "
+                  style="cursor: pointer"
                 />
                 <span
                   style="
@@ -3098,24 +3047,15 @@
                   >▼</span
                 >
               </div>
-              <div style="position: relative; flex: 1">
+              <div style="position: relative; flex: 1; min-width: 0">
                 <input
                   type="text"
                   id="nt-category-input"
+                  class="nt-input nt-input--select"
                   placeholder="Категория..."
                   data-i18n-placeholder="ph_category"
                   onclick="if (this.readOnly) toggleNtCategoryDropdown(event);"
                   readonly
-                  style="
-                    width: 100%;
-                    font-size: 14px;
-                    background: var(--bg-body, rgba(0, 0, 0, 0.03));
-                    border: 1px solid var(--border-main);
-                    color: var(--text-main);
-                    padding: 10px 25px 10px 12px;
-                    border-radius: 4px;
-                    box-sizing: border-box;
-                  "
                 />
                 <span
                   id="nt-category-arrow"
@@ -3154,98 +3094,43 @@
             </div>
 
             <!-- Цифры -->
-            <div style="display: flex; gap: 10px; margin-bottom: 10px">
-              <div style="flex: 1; text-align: center">
-                <div
-                  style="
-                    color: var(--text-muted);
-                    font-size: 12px;
-                    margin-bottom: 3px;
-                  "
-                  data-i18n="nt_qty"
-                >
-                  Количество
-                </div>
+            <div class="nt-row">
+              <div class="nt-num-col">
+                <div class="nt-num-label" data-i18n="nt_qty">Количество</div>
                 <input
                   type="text"
                   id="nt-qty"
+                  class="nt-num-input"
                   value="0"
                   onpointerdown="window.setNtActive(this, event)"
                   oninput="window.formatNtInput(this)"
                   inputmode="none"
-                  style="
-                    width: 100%;
-                    font-size: 15px;
-                    background: var(--bg-body);
-                    border: 1px solid var(--border-light);
-                    color: var(--text-main);
-                    padding: 10px;
-                    border-radius: 4px;
-                    text-align: center;
-                    box-sizing: border-box;
-                  "
                 />
               </div>
-              <div style="flex: 1; text-align: center">
-                <div
-                  style="
-                    color: var(--text-muted);
-                    font-size: 12px;
-                    margin-bottom: 3px;
-                  "
-                  data-i18n="nt_price_in"
-                >
+              <div class="nt-num-col">
+                <div class="nt-num-label" data-i18n="nt_price_in">
                   Цена закупа
                 </div>
                 <input
                   type="text"
                   id="nt-price-in"
+                  class="nt-num-input"
                   value="0"
                   onpointerdown="window.setNtActive(this, event)"
                   oninput="window.formatNtInput(this)"
                   inputmode="none"
-                  style="
-                    width: 100%;
-                    font-size: 15px;
-                    background: var(--bg-body);
-                    border: 1px solid var(--border-light);
-                    color: var(--text-main);
-                    padding: 10px;
-                    border-radius: 4px;
-                    text-align: center;
-                    box-sizing: border-box;
-                  "
                 />
               </div>
-              <div style="flex: 1; text-align: center">
-                <div
-                  style="
-                    color: var(--text-muted);
-                    font-size: 12px;
-                    margin-bottom: 3px;
-                  "
-                  data-i18n="nt_price_out"
-                >
-                  Розница
-                </div>
+              <div class="nt-num-col">
+                <div class="nt-num-label" data-i18n="nt_price_out">Розница</div>
                 <input
                   type="text"
                   id="nt-price-out"
+                  class="nt-num-input"
                   value="0"
                   onpointerdown="window.setNtActive(this, event)"
                   oninput="window.formatNtInput(this)"
                   inputmode="none"
-                  style="
-                    width: 100%;
-                    font-size: 15px;
-                    background: var(--bg-body);
-                    border: 1px solid var(--border-light);
-                    color: var(--text-main);
-                    padding: 10px;
-                    border-radius: 4px;
-                    text-align: center;
-                    box-sizing: border-box;
-                  "
                 />
               </div>
             </div>
@@ -3294,29 +3179,7 @@
             </div>
 
             <!-- Встроенная клавиатура -->
-            <style>
-              #nt-custom-numpad {
-                gap: 6px !important;
-                margin-bottom: 12px !important;
-                padding: 4px !important;
-              }
-              #nt-custom-numpad .np-btn {
-                height: 50px !important;
-                font-size: 22px !important;
-                font-weight: bold !important;
-                border-radius: 6px !important;
-                display: flex !important;
-                align-items: center !important;
-                justify-content: center !important;
-                margin: 0 !important;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1) !important;
-              }
-            </style>
-
-            <div
-              id="nt-custom-numpad"
-              style="display: none; grid-template-columns: repeat(3, 1fr)"
-            >
+            <div id="nt-custom-numpad" style="display: none">
               <button
                 type="button"
                 class="np-btn"
@@ -3382,12 +3245,7 @@
               </button>
               <button
                 type="button"
-                class="np-btn"
-                style="
-                  background: #ff4d4d !important;
-                  color: #fff !important;
-                  border: none !important;
-                "
+                class="np-btn np-btn--danger"
                 onpointerdown="event.preventDefault(); window.qeNumpad('C', event)"
               >
                 C
@@ -3401,12 +3259,7 @@
               </button>
               <button
                 type="button"
-                class="np-btn"
-                style="
-                  background: #ff4d4d !important;
-                  color: #fff !important;
-                  border: none !important;
-                "
+                class="np-btn np-btn--danger"
                 onpointerdown="event.preventDefault(); window.qeNumpad('DEL', event)"
               >
                 ⌫
@@ -3420,7 +3273,6 @@
             type="button"
             onclick="saveNewProduct()"
             class="btn-primary green"
-            style="margin-top: auto; padding: 15px; flex-shrink: 0"
             data-i18n="btn_save_ready"
           >
             ✅ ОПРИХОДОВАТЬ НА СКЛАД
@@ -4568,7 +4420,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.60";
+        const buildVersion = "6.0.61";
         const version = buildVersion;
 
         const localScripts = [
