@@ -1219,10 +1219,10 @@ button,
     overflow-x: hidden;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
     padding-bottom: 2px;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
+    overscroll-behavior: none;
     touch-action: pan-y;
     box-sizing: border-box;
 }
@@ -1289,7 +1289,7 @@ button,
 }
 
 #nt-custom-numpad .np-btn {
-    height: 44px;
+    height: 42px;
     font-size: 20px;
     font-weight: bold;
     border-radius: 6px;
@@ -1310,6 +1310,54 @@ button,
     margin-top: 0;
     padding: 13px 15px;
     flex-shrink: 0;
+}
+
+.nt-category-dropdown-portal {
+    display: none;
+    position: fixed;
+    z-index: 100060;
+    max-height: 250px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    background: var(--bg-modal);
+    color: var(--text-main);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    box-sizing: border-box;
+}
+
+body.light-theme .nt-category-dropdown-portal {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.nt-cat-option {
+    padding: 13px 14px;
+    font-size: 15px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border-light);
+    color: var(--text-main);
+    background: transparent;
+    transition: background-color 0.15s ease;
+    word-break: break-word;
+}
+
+.nt-cat-option:last-child {
+    border-bottom: none;
+}
+
+.nt-cat-option:hover,
+.nt-cat-option:active {
+    background: var(--bg-hover);
+}
+
+.nt-cat-option--new {
+    border-bottom: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    font-weight: 700;
 }
 
 .mapper2-area,

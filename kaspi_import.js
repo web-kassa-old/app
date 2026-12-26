@@ -144,6 +144,11 @@ function toggleIncomeModule() {
     if (typeof window.closeSheet === "function") {
       window.closeSheet();
     }
+    if (typeof window.closeNtCategoryDropdown === "function") {
+      window.closeNtCategoryDropdown();
+    }
+    const ntNumpad = document.getElementById("nt-custom-numpad");
+    if (ntNumpad) ntNumpad.style.display = "none";
   }
 }
 

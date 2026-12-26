@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.61"
+      href="/icon-512.png?v=6.0.62"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.61" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.61" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.62" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.62" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -26,7 +26,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.61"></script>
+    <script src="config.js?v=6.0.62"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -151,7 +151,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.61" />
+    <link rel="stylesheet" href="style.css?v=6.0.62" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -3073,23 +3073,6 @@
                   "
                   >▼</span
                 >
-                <div
-                  id="nt-category-dropdown"
-                  style="
-                    display: none;
-                    position: absolute;
-                    top: calc(100% + 4px);
-                    left: 0;
-                    width: 100%;
-                    max-height: 250px;
-                    overflow-y: auto;
-                    background: var(--bg-modal);
-                    border: 1px solid var(--border-light);
-                    border-radius: 4px;
-                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-                    z-index: 9999;
-                  "
-                ></div>
               </div>
             </div>
 
@@ -3280,6 +3263,13 @@
         </div>
       </div>
     </div>
+    <!-- === ПОРТАЛ ВЫПАДАЮЩЕГО СПИСКА КАТЕГОРИЙ «НОВОГО ТОВАРА» (поверх #income-modal) === -->
+    <div
+      id="nt-category-dropdown"
+      class="nt-category-dropdown-portal"
+      style="display: none"
+    ></div>
+
     <!-- === BOTTOM SHEET (ШТОРКА ВЫБОРА КОЛОНКИ — на верхнем уровне body, чтобы overflow:hidden модалки её не обрезал на iOS) === -->
     <div
       class="sheet-overlay"
@@ -4420,7 +4410,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.61";
+        const buildVersion = "6.0.62";
         const version = buildVersion;
 
         const localScripts = [

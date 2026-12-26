@@ -5281,6 +5281,113 @@ function clearSearch(event) {
 }
 window.clearSearch = clearSearch;
 
+function getActualItemStock_(itemId, fallbackStock) {
+  const key = String(itemId ?? "");
+  const dbItem =
+    typeof db !== "undefined" && Array.isArray(db)
+      ? db.find((x) => String(x.id) === key)
+      : null;
+  const raw = parseFloat(dbItem ? dbItem.stock : fallbackStock);
+  return Number.isFinite(raw) ? raw : 0;
+}
+
+function showStockLimitToast_(availableStock, itemName) {
+  const tr =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const safeStock = Math.max(0, Number(availableStock) || 0);
+  let msg =
+    safeStock <= 0
+      ? tr.stock_out_of_stock || "Товара нет в наличии"
+      : String(
+          tr.stock_limit_reached || "На складе только {stock} шт.",
+        ).replace("{stock}", String(safeStock));
+  if (itemName) {
+    msg = `${itemName}: ${msg}`;
+  }
+  showKaspiCheckToast_("warning", msg);
+  if (navigator.vibrate) {
+    try {
+      navigator.vibrate([40, 30, 40]);
+    } catch (e) {}
+  }
+}
+
+function validateCartStockForSale_() {
+  if (mode === "return") return true;
+  for (let idx = 0; idx < cart.length; idx++) {
+    const c = cart[idx];
+    if (!c) continue;
+    const actualStock = getActualItemStock_(c.id, c.stock);
+    c.stock = actualStock;
+    if (actualStock <= 0 || Number(c.qty) > actualStock) {
+      showStockLimitToast_(actualStock, c.name);
+      if (typeof update === "function") update();
+      return false;
+    }
+  }
+  return true;
+}
+
+function handleCartQtyInput(idx, itemId, inputEl) {
+  const item =
+    cart[idx] && String(cart[idx].id) === String(itemId)
+      ? cart[idx]
+      : cart.find((x) => String(x.id) === String(itemId));
+  if (!item || !inputEl) return;
+
+  let parsedQty =
+    parseInt(String(inputEl.value || "").replace(/\s/g, ""), 10) || 0;
+
+  if (mode !== "return") {
+    const maxStock = getActualItemStock_(item.id, item.stock);
+    item.stock = maxStock;
+    if (maxStock <= 0) {
+      showStockLimitToast_(0, item.name);
+      rm(item.id);
+      return;
+    }
+    if (parsedQty > maxStock) {
+      parsedQty = maxStock;
+      inputEl.value = String(maxStock);
+      showStockLimitToast_(maxStock, item.name);
+    }
+  }
+
+  item.qty = parsedQty;
+  total();
+  updateCartRowWarning(item.id);
+}
+
+function handleCartQtyBlur(idx, itemId, inputEl) {
+  const item =
+    cart[idx] && String(cart[idx].id) === String(itemId)
+      ? cart[idx]
+      : cart.find((x) => String(x.id) === String(itemId));
+  if (!item) return;
+
+  if (mode !== "return") {
+    const maxStock = getActualItemStock_(item.id, item.stock);
+    item.stock = maxStock;
+    if (maxStock <= 0) {
+      showStockLimitToast_(0, item.name);
+      rm(item.id);
+      return;
+    }
+    if (item.qty > maxStock) {
+      item.qty = maxStock;
+      showStockLimitToast_(maxStock, item.name);
+    }
+  }
+
+  if (item.qty <= 0) {
+    rm(item.id);
+  } else if (inputEl) {
+    inputEl.value = item.qty.toLocaleString("ru-RU");
+  }
+}
+
 function add(id) {
   const itemKey = String(id ?? "");
   const p = db.find((x) => String(x.id) === itemKey);
@@ -5294,7 +5401,23 @@ function add(id) {
   const currentStock = parseFloat(p.stock) || 0;
   const minStock = parseFloat(p.min_stock) || 1;
 
+  // Жёсткий контроль фактического остатка строго в режиме ПРОДАЖА (ВОЗВРАТ не ограничиваем)
+  if (mode !== "return") {
+    if (currentStock <= 0) {
+      showStockLimitToast_(0, p.name);
+      return;
+    }
+    if (inC) {
+      inC.stock = currentStock;
+      if (inC.qty >= currentStock) {
+        showStockLimitToast_(currentStock, p.name);
+        return;
+      }
+    }
+  }
+
   if (inC) {
+    inC.stock = currentStock;
     inC.qty++;
   } else {
     cart.push({
@@ -5485,8 +5608,8 @@ function update() {
                             <button class="q-btn" data-item-id="${safeId}" onclick="qty(this.dataset.itemId,-1)">-</button>
                             <input type="text" inputmode="numeric" class="q-val" data-item-id="${safeId}" value="${item.qty.toLocaleString("ru-RU")}" 
                                 onfocus="handleFocus(this, 'r-' + this.dataset.itemId)" 
-                                oninput="cart[${idx}].qty=parseInt(this.value.replace(/\\s/g, ''))||0; total(); updateCartRowWarning(this.dataset.itemId);" 
-                                onblur="if(cart[${idx}].qty <= 0) { rm(this.dataset.itemId); } else { this.value = cart[${idx}].qty.toLocaleString('ru-RU'); }">
+                                oninput="handleCartQtyInput(${idx}, this.dataset.itemId, this)" 
+                                onblur="handleCartQtyBlur(${idx}, this.dataset.itemId, this)">
                             <button class="q-btn" data-item-id="${safeId}" onclick="qty(this.dataset.itemId,1)">+</button>
                         </div>
                                                 
@@ -5766,6 +5889,19 @@ async function checkKaspiFromCart(itemId, btnElem) {
 function qty(id, d) {
   const i = cart.find((x) => String(x.id) === String(id));
   if (i) {
+    if (mode !== "return" && d > 0) {
+      const maxStock = getActualItemStock_(i.id, i.stock);
+      i.stock = maxStock;
+      if (maxStock <= 0) {
+        showStockLimitToast_(0, i.name);
+        rm(i.id);
+        return;
+      }
+      if (i.qty + d > maxStock) {
+        showStockLimitToast_(maxStock, i.name);
+        return;
+      }
+    }
     i.qty += d;
     if (i.qty <= 0) {
       rm(id);
@@ -5804,6 +5940,7 @@ function total() {
 
 function initPay(methodCode, methodName) {
   if (!cart.length) return;
+  if (!validateCartStockForSale_()) return;
   pendingMethod = methodCode;
   const colors = {
     cash: "var(--accent-green)",
@@ -5843,6 +5980,11 @@ function cancelTx() {
 }
 
 async function confirmTx() {
+  if (!cart.length) return;
+  if (!validateCartStockForSale_()) {
+    document.getElementById("receipt-modal").style.display = "none";
+    return;
+  }
   const btn = document.getElementById("btn-confirm");
   btn.disabled = true;
 
@@ -12296,6 +12438,9 @@ if (window.visualViewport) {
 // 1. ОТКРЫТИЕ ОКНА ПОСТАВЩИКОВ
 // ==========================================
 window.openFullscreenSupplier = function () {
+  if (typeof window.closeNtCategoryDropdown === "function") {
+    window.closeNtCategoryDropdown();
+  }
   document.documentElement.classList.add("lock");
   document.body.classList.add("lock");
 
@@ -12482,6 +12627,9 @@ document.addEventListener("keydown", function (e) {
 });
 
 window.switchIncomeTab = function (tabName) {
+  if (typeof window.closeNtCategoryDropdown === "function") {
+    window.closeNtCategoryDropdown();
+  }
   const btnImport = document.getElementById("tab-btn-import");
   const btnNew = document.getElementById("tab-btn-new");
   const tabImport = document.getElementById("tab-import");
@@ -12506,7 +12654,56 @@ window.switchIncomeTab = function (tabName) {
   }
 };
 
-// Функция открытия/закрытия списка (с вращением стрелки)
+window.closeNtCategoryDropdown = function () {
+  const dropdown = document.getElementById("nt-category-dropdown");
+  const arrow = document.getElementById("nt-category-arrow");
+  if (dropdown) dropdown.style.display = "none";
+  if (arrow) arrow.style.transform = "translateY(-50%) rotate(0deg)";
+};
+
+function positionNtCategoryDropdown_() {
+  const dropdown = document.getElementById("nt-category-dropdown");
+  const input = document.getElementById("nt-category-input");
+  if (!dropdown || !input) return;
+
+  if (dropdown.parentElement !== document.body) {
+    document.body.appendChild(dropdown);
+  }
+
+  const rect = input.getBoundingClientRect();
+  if (!rect || (rect.width === 0 && rect.height === 0)) return;
+
+  const vv = window.visualViewport;
+  const vw = vv ? vv.width : window.innerWidth;
+  const vh = vv ? vv.height : window.innerHeight;
+  const vTop = vv ? vv.offsetTop : 0;
+  const vLeft = vv ? vv.offsetLeft : 0;
+
+  const dropWidth = Math.min(Math.max(rect.width, 160), vw - 16);
+  const clampedLeft = Math.max(
+    vLeft + 8,
+    Math.min(rect.left, vLeft + vw - dropWidth - 8),
+  );
+
+  const spaceBelow = Math.floor(vTop + vh - rect.bottom - 12);
+  const spaceAbove = Math.floor(rect.top - vTop - 12);
+
+  dropdown.style.left = clampedLeft + "px";
+  dropdown.style.width = dropWidth + "px";
+
+  if (spaceBelow >= 170 || spaceBelow >= spaceAbove) {
+    dropdown.style.top = rect.bottom + 4 + "px";
+    dropdown.style.bottom = "auto";
+    dropdown.style.maxHeight = Math.max(110, Math.min(260, spaceBelow)) + "px";
+  } else {
+    dropdown.style.top = "auto";
+    dropdown.style.bottom =
+      Math.max(8, Math.round(window.innerHeight - rect.top + 4)) + "px";
+    dropdown.style.maxHeight = Math.max(110, Math.min(260, spaceAbove)) + "px";
+  }
+}
+
+// Функция открытия/закрытия списка (с вращением стрелки и фиксированным позиционированием поверх модалки)
 window.toggleNtCategoryDropdown = function (event) {
   if (event) event.stopPropagation();
 
@@ -12515,26 +12712,55 @@ window.toggleNtCategoryDropdown = function (event) {
   if (!dropdown) return;
 
   if (dropdown.style.display === "block") {
-    dropdown.style.display = "none";
-    if (arrow) arrow.style.transform = "translateY(-50%) rotate(0deg)";
+    window.closeNtCategoryDropdown();
   } else {
+    window.renderNtCategories();
+    positionNtCategoryDropdown_();
     dropdown.style.display = "block";
     if (arrow) arrow.style.transform = "translateY(-50%) rotate(180deg)";
-    window.renderNtCategories();
   }
 };
 
-// Сброс списка и стрелки при тапе в любую пустую область экрана
+// Сброс списка и стрелки при тапе вне списка, ресайзе или прокрутке страницы/формы (кроме прокрутки внутри самого списка!)
 document.addEventListener("click", function (e) {
   const dropdown = document.getElementById("nt-category-dropdown");
   const input = document.getElementById("nt-category-input");
   const arrow = document.getElementById("nt-category-arrow");
 
   if (dropdown && dropdown.style.display === "block") {
-    if (e.target !== dropdown && e.target !== input && e.target !== arrow) {
-      dropdown.style.display = "none";
-      if (arrow) arrow.style.transform = "translateY(-50%) rotate(0deg)";
+    if (
+      e.target !== dropdown &&
+      !dropdown.contains(e.target) &&
+      e.target !== input &&
+      e.target !== arrow
+    ) {
+      window.closeNtCategoryDropdown();
     }
+  }
+});
+
+window.addEventListener(
+  "scroll",
+  function (e) {
+    const dropdown = document.getElementById("nt-category-dropdown");
+    if (!dropdown || dropdown.style.display !== "block") return;
+    if (
+      e &&
+      e.target &&
+      (e.target === dropdown ||
+        (e.target.nodeType === 1 && dropdown.contains(e.target)))
+    ) {
+      return;
+    }
+    window.closeNtCategoryDropdown();
+  },
+  true,
+);
+
+window.addEventListener("resize", function () {
+  const dropdown = document.getElementById("nt-category-dropdown");
+  if (dropdown && dropdown.style.display === "block") {
+    window.closeNtCategoryDropdown();
   }
 });
 
@@ -12566,11 +12792,8 @@ window.renderNtCategories = function () {
       ? t("qe_new_category") || "+ Новая категория"
       : "+ Новая категория";
   html += `
-        <div onclick="window.selectNtNewCategory(event)" 
-             style="padding: 14px 15px; font-size: 15px; cursor: pointer; border-bottom: 1px solid var(--accent-green); color: var(--accent-green); font-weight: bold; transition: background 0.2s;" 
-             onmouseover="this.style.background='var(--bg-overlay)'" 
-             onmouseout="this.style.background='transparent'">
-            ${newCatText}
+        <div class="nt-cat-option nt-cat-option--new" onclick="window.selectNtNewCategory(event)">
+            ${window.escapeHtml(newCatText)}
         </div>
     `;
 
@@ -12582,10 +12805,7 @@ window.renderNtCategories = function () {
       .map((cat) => {
         const safeCat = window.escapeHtml(cat);
         return `
-                <div data-val="${safeCat}" onclick="window.selectNtCategory(event, this.dataset.val)" 
-                     style="padding: 14px 15px; font-size: 15px; cursor: pointer; border-bottom: 1px solid var(--border-light); color: var(--text-main); transition: background 0.2s;" 
-                     onmouseover="this.style.background='var(--bg-overlay)'" 
-                     onmouseout="this.style.background='transparent'">
+                <div class="nt-cat-option" data-val="${safeCat}" onclick="window.selectNtCategory(event, this.dataset.val)">
                     ${safeCat}
                 </div>
             `;
@@ -12601,7 +12821,6 @@ window.selectNtNewCategory = function (event) {
   if (event) event.stopPropagation(); // Блокируем всплытие клика
 
   const input = document.getElementById("nt-category-input");
-  const arrow = document.getElementById("nt-category-arrow");
 
   if (input) {
     input.readOnly = false;
@@ -12610,11 +12829,7 @@ window.selectNtNewCategory = function (event) {
     input.focus();
   }
 
-  const dropdown = document.getElementById("nt-category-dropdown");
-  if (dropdown) dropdown.style.display = "none";
-
-  // Возвращаем стрелку на место
-  if (arrow) arrow.style.transform = "translateY(-50%) rotate(0deg)";
+  window.closeNtCategoryDropdown();
 };
 
 // Обновленная функция выбора существующей категории
@@ -12622,7 +12837,6 @@ window.selectNtCategory = function (event, catName) {
   if (event) event.stopPropagation(); // Блокируем всплытие клика
 
   const input = document.getElementById("nt-category-input");
-  const arrow = document.getElementById("nt-category-arrow");
 
   if (input) {
     input.readOnly = true;
@@ -12631,11 +12845,7 @@ window.selectNtCategory = function (event, catName) {
     input.dispatchEvent(new Event("change"));
   }
 
-  const dropdown = document.getElementById("nt-category-dropdown");
-  if (dropdown) dropdown.style.display = "none";
-
-  // Возвращаем стрелку на место
-  if (arrow) arrow.style.transform = "translateY(-50%) rotate(0deg)";
+  window.closeNtCategoryDropdown();
 };
 
 // Перехватываем оригинальную функцию поставщика
@@ -12679,6 +12889,9 @@ window.selectFullscreenSupplier = function (val, isAddingNew) {
 // 1. Вызов встроенной клавиатуры
 window.setNtActive = function (el, event) {
   if (event) event.stopPropagation();
+  if (typeof window.closeNtCategoryDropdown === "function") {
+    window.closeNtCategoryDropdown();
+  }
 
   // Снимаем подсветку со всех полей и ставим на текущее
   document
