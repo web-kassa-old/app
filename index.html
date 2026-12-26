@@ -11,26 +11,81 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.64"
+      href="/icon-512.png?v=6.0.65"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.64" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.64" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.65" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.65" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
 
     <style>
+      html {
+        background: #0a0a0a;
+      }
+      html.light-theme {
+        background: #f2f2f7;
+      }
+      html.pos-auth-locked body {
+        background: #0a0a0a;
+      }
+      html.light-theme.pos-auth-locked body {
+        background: #f2f2f7;
+      }
       html.has-saved-store #google-screen {
+        display: none !important;
+      }
+      html.pos-auth-locked .header-area,
+      html.pos-auth-locked #categoryBar,
+      html.pos-auth-locked #catalog,
+      html.pos-auth-locked #cs {
         display: none !important;
       }
     </style>
 
-    <script src="config.js?v=6.0.64"></script>
+    <script src="config.js?v=6.0.65"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
         try {
+          // 0. Синхронная блокировка основного интерфейса кассы и подхват темы с самого первого кадра (до парсинга <body>)
+          if (document.documentElement) {
+            document.documentElement.classList.add("pos-auth-locked");
+          }
+          var earlyParams = new URLSearchParams(window.location.search);
+          var earlyThemeParam = (earlyParams.get("theme") || "")
+            .trim()
+            .toLowerCase();
+          var earlyTheme = "";
+          if (earlyThemeParam === "light" || earlyThemeParam === "dark") {
+            earlyTheme = earlyThemeParam;
+          } else {
+            try {
+              var savedEarlyTheme = String(
+                localStorage.getItem("pos_theme") || "",
+              )
+                .trim()
+                .toLowerCase();
+              if (savedEarlyTheme === "light" || savedEarlyTheme === "dark") {
+                earlyTheme = savedEarlyTheme;
+              }
+            } catch (earlyThemeErr) {}
+            if (!earlyTheme) {
+              earlyTheme =
+                window.matchMedia &&
+                window.matchMedia("(prefers-color-scheme: light)").matches
+                  ? "light"
+                  : "dark";
+            }
+          }
+          if (document.documentElement) {
+            document.documentElement.classList.toggle(
+              "light-theme",
+              earlyTheme === "light",
+            );
+          }
+
           window._deferredInstallPrompt = null;
           window.addEventListener("beforeinstallprompt", function (ev) {
             ev.preventDefault();
@@ -151,7 +206,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.64" />
+    <link rel="stylesheet" href="style.css?v=6.0.65" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -261,6 +316,12 @@
                   ? "light"
                   : "dark";
             }
+          }
+          if (document.documentElement) {
+            document.documentElement.classList.toggle(
+              "light-theme",
+              resolvedInitTheme === "light",
+            );
           }
           if (document.body) {
             document.body.classList.toggle(
@@ -4411,7 +4472,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.64";
+        const buildVersion = "6.0.65";
         const version = buildVersion;
 
         const localScripts = [

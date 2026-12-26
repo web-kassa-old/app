@@ -812,7 +812,162 @@ window.getStaffJoinKey = function () {
   }
 };
 
+function setPosAuthLocked_(locked) {
+  if (document.documentElement) {
+    document.documentElement.classList.toggle(
+      "pos-auth-locked",
+      Boolean(locked),
+    );
+  }
+}
+
+function clearPosCartDraftStorage_() {
+  const draftKeys = ["pos_cart_draft", "cart_draft", "pos_cart", "cart"];
+  draftKeys.forEach((k) => {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {}
+    try {
+      sessionStorage.removeItem(k);
+    } catch (e) {}
+  });
+}
+
+function closeAllPosModalsForSessionReset_() {
+  if (typeof window.stopSharedQuaggaScanner === "function") {
+    try {
+      window.stopSharedQuaggaScanner();
+    } catch (e) {}
+  }
+  if (typeof cancelTx === "function") {
+    try {
+      cancelTx();
+    } catch (e) {}
+  }
+  if (typeof closeContextHelpViewer === "function") {
+    try {
+      closeContextHelpViewer();
+    } catch (e) {}
+  }
+  if (typeof closeSheet === "function") {
+    try {
+      closeSheet();
+    } catch (e) {}
+  }
+
+  const staticModalIds = [
+    "receipt-modal",
+    "report-modal",
+    "settings-modal",
+    "item-menu-modal",
+    "fullscreen-photo",
+    "income-modal",
+    "export-modal",
+    "kaspi-modal",
+    "kaspi-price-import-modal",
+    "kpiItemPickerOverlay",
+    "drive-base-modal",
+    "deep-restore-modal",
+    "folder-recover-modal",
+    "pos-scanner-modal",
+    "smartMapperContainer",
+    "sheet-overlay",
+    "category-action-menu-modal",
+    "category-markup-modal",
+    "category-rename-modal",
+    "custom-prompt-modal",
+    "supplier-fullscreen-modal",
+    "modal-quick-edit",
+    "newTemplateModal",
+    "tokenizer-overlay",
+  ];
+  staticModalIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+
+  const dynamicModalIds = [
+    "quickEditModal",
+    "context-help-modal",
+    "context-help-viewer",
+    "custom-help-modal",
+    "kaspiDictModal",
+    "kaspiManualConstModal",
+    "complexColsOverlay",
+    "sheet-selector-overlay",
+    "header-row-picker-overlay",
+    "kaspi-export-warn-overlay",
+    "kaspi-notice-overlay",
+    "editorMainModal",
+    "editorFieldModal",
+  ];
+  dynamicModalIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
+
+  if (document.documentElement) {
+    document.documentElement.classList.remove("lock");
+  }
+  if (document.body) {
+    document.body.classList.remove("lock");
+  }
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.close === "function") {
+    try {
+      Swal.close();
+    } catch (e) {}
+  }
+}
+
+function resetPosSessionWorkspace_() {
+  if (typeof cart !== "undefined") {
+    cart = [];
+  }
+  if (typeof pendingMethod !== "undefined") {
+    pendingMethod = null;
+  }
+  if (typeof currentCategory !== "undefined") {
+    currentCategory = "all";
+  }
+  clearPosCartDraftStorage_();
+  closeAllPosModalsForSessionReset_();
+
+  const sb = document.getElementById("sb");
+  if (sb) {
+    sb.value = "";
+    sb.classList.remove("has-value");
+    try {
+      sb.blur();
+    } catch (e) {}
+  }
+  const clearBtn = document.getElementById("clear-search");
+  if (clearBtn) clearBtn.style.display = "none";
+  const scanBtn = document.getElementById("btn-pos-scan");
+  if (scanBtn) scanBtn.style.display = "flex";
+
+  if (typeof sm === "function") {
+    try {
+      sm("sale", { skipCartUpdate: true });
+    } catch (e) {}
+  } else if (typeof mode !== "undefined") {
+    mode = "sale";
+  }
+
+  if (typeof update === "function") {
+    try {
+      update();
+    } catch (e) {}
+  } else {
+    const cartListEl = document.getElementById("cart-list");
+    if (cartListEl) cartListEl.innerHTML = "";
+    const taEl = document.getElementById("ta");
+    if (taEl) taEl.innerText = "0 ₸";
+  }
+}
+
 window.clearAllStoreBindingData = function () {
+  setPosAuthLocked_(true);
+  resetPosSessionWorkspace_();
   if (typeof window.stopSharedQuaggaScanner === "function") {
     window.stopSharedQuaggaScanner();
   }
@@ -1171,7 +1326,9 @@ window.handleAuthExpired = function (serverMessage) {
   if (window._handlingAuthExpired) return;
   window._handlingAuthExpired = true;
   try {
+    setPosAuthLocked_(true);
     currentUser = null;
+    resetPosSessionWorkspace_();
     window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
     window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
     window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
@@ -2014,6 +2171,12 @@ function resolveInitialPosTheme_() {
 }
 
 let currentTheme = resolveInitialPosTheme_();
+if (document.documentElement) {
+  document.documentElement.classList.toggle(
+    "light-theme",
+    currentTheme === "light",
+  );
+}
 if (document.body) {
   document.body.classList.toggle("light-theme", currentTheme === "light");
 }
@@ -2156,6 +2319,9 @@ window.toggleHelpViewerTheme = function () {
 
 function toggleTheme() {
   const isLight = document.body.classList.toggle("light-theme");
+  if (document.documentElement) {
+    document.documentElement.classList.toggle("light-theme", isLight);
+  }
   currentTheme = isLight ? "light" : "dark";
   window.safeLocalStorageSet("pos_theme", currentTheme);
   let hasOwnHelpTheme = false;
@@ -4186,6 +4352,7 @@ async function handleAutoLogin(val) {
 }
 async function login(user) {
   // Новая эпоха сессии: отменяем все устаревшие сетевые ответы предыдущего сотрудника
+  // и гарантированно очищаем незавершённую корзину, режим, черновики и открытые модалки
   window._userSessionEpoch = (window._userSessionEpoch || 0) + 1;
   window._reportRenderSeq = (window._reportRenderSeq || 0) + 1;
   const loginEpoch = window._userSessionEpoch;
@@ -4201,6 +4368,7 @@ async function login(user) {
   window._activeShiftTotalsRam = null;
   window._lastTodayReportPreloadAt = 0;
   window._lastTodayReportPreloadScope = "";
+  resetPosSessionWorkspace_();
 
   currentUser = user;
   window.safeLocalStorageSet("user_role", user.role, { critical: true });
@@ -4210,7 +4378,6 @@ async function login(user) {
     localStorage.removeItem("pos_show_default_pin_hint");
   } catch (e) {}
   syncPinDefaultHint_();
-  document.getElementById("pin-screen").style.display = "none";
   const badge = document.getElementById("cashier-info");
   badge.innerText = `👤 ${user.name.toUpperCase()} (${user.uid})`;
   badge.style.display = "inline-block";
@@ -4227,6 +4394,10 @@ async function login(user) {
   } else if (typeof window.recomputeAndRenderBottomTotals === "function") {
     window.recomputeAndRenderBottomTotals();
   }
+
+  // Снимаем блокировку и показываем основной интерфейс только после полной инициализации входа
+  document.getElementById("pin-screen").style.display = "none";
+  setPosAuthLocked_(false);
 
   // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
   // Мгновенно открываем кассу на локальном кэше и запускаем лёгкий ping -> delta/full
@@ -4297,6 +4468,7 @@ async function login(user) {
 }
 
 function logout() {
+  setPosAuthLocked_(true);
   if (typeof window.stopSharedQuaggaScanner === "function") {
     window.stopSharedQuaggaScanner();
   }
@@ -4318,6 +4490,7 @@ function logout() {
   currentUser = null;
   window._activeSessionSecuredPin = "";
   window._silentReauthPromise = null;
+  resetPosSessionWorkspace_();
   db = [];
   const catalogEl = document.getElementById("catalog");
   if (catalogEl) catalogEl.innerHTML = "";
@@ -6651,7 +6824,11 @@ function initPay(methodCode, methodName) {
 }
 
 function cancelTx() {
-  document.getElementById("receipt-modal").style.display = "none";
+  pendingMethod = null;
+  const receiptModal = document.getElementById("receipt-modal");
+  if (receiptModal) receiptModal.style.display = "none";
+  const rItems = document.getElementById("r-items-list");
+  if (rItems) rItems.innerHTML = "";
   const warnEl = document.getElementById("r-kaspi-warning");
   if (warnEl) {
     warnEl.innerHTML = "";
@@ -10102,6 +10279,7 @@ function showJoinErrorState(titleKey, descKey, options = {}) {
 }
 
 function clearStaleCachesOnTenantSwitch() {
+  resetPosSessionWorkspace_();
   const staleKeys = [
     "session_token",
     "DRIVE_DATA",
@@ -10831,8 +11009,14 @@ function runAppStartup_() {
   if (document.documentElement) {
     document.documentElement.classList.remove("has-saved-store");
   }
+  if (!currentUser) {
+    setPosAuthLocked_(true);
+    clearPosCartDraftStorage_();
+  }
   setTimeout(displayAppVersion, 500);
-  load();
+  if (currentUser) {
+    load();
+  }
 
   // === НАЧАЛО: ФИКС ДЛЯ КЛАВИАТУРЫ iOS SAFARI / CHROME / ЯНДЕКС (УМНЫЙ ФОКУС) ===
   if (window.visualViewport) {
@@ -10891,11 +11075,18 @@ function runAppStartup_() {
   // === КОНЕЦ ФИКСА ===
 }
 
-if (document.readyState === "complete") {
-  setTimeout(runAppStartup_, 0);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", runAppStartup_, { once: true });
 } else {
-  window.addEventListener("load", runAppStartup_, { once: true });
+  setTimeout(runAppStartup_, 0);
 }
+
+window.addEventListener("pageshow", (ev) => {
+  if (ev && ev.persisted && !currentUser) {
+    setPosAuthLocked_(true);
+    resetPosSessionWorkspace_();
+  }
+});
 
 let selectedItemId = null,
   tempBase64 = null;
