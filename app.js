@@ -924,6 +924,7 @@ window.clearAllStoreBindingData = function () {
 
   if (document.documentElement) {
     document.documentElement.classList.remove("is-joining");
+    document.documentElement.classList.remove("has-saved-store");
   }
   if (window._staffInstallState) {
     window._staffInstallState.active = false;
@@ -1134,6 +1135,9 @@ window.handleInvalidStoreBinding = function (
       }
     } catch (e) {}
 
+    if (document.documentElement) {
+      document.documentElement.classList.remove("has-saved-store");
+    }
     const googleScreen = document.getElementById("google-screen");
     const loginBtn = document.getElementById("login-btn");
     if (googleScreen && loginBtn) {
@@ -3991,6 +3995,9 @@ async function handleAutoLogin(val) {
       localStorage.removeItem("pos_fails");
       localStorage.removeItem("pos_block");
       localStorage.removeItem("pos_block_source");
+      try {
+        localStorage.removeItem("pos_show_default_pin_hint");
+      } catch (e) {}
 
       // Записываем session_token в localStorage ДО вызова login() / load()!
       if (res.session_token) {
@@ -8228,6 +8235,9 @@ function dismissIosInstallScreen() {
     if (typeof syncPinDefaultHint_ === "function") syncPinDefaultHint_();
     if (typeof checkBlockTimer === "function") checkBlockTimer();
   } else {
+    if (document.documentElement) {
+      document.documentElement.classList.remove("has-saved-store");
+    }
     if (pinScreen) pinScreen.style.display = "none";
     if (googleScreen) googleScreen.style.display = "flex";
     if (typeof syncGoogleScreenControls_ === "function") {
@@ -9377,6 +9387,7 @@ async function handleStoreKeyOnStartup(storeKey) {
       } catch (e) {}
       if (document.documentElement) {
         document.documentElement.classList.remove("is-joining");
+        document.documentElement.classList.remove("has-saved-store");
       }
       const joinScreen = document.getElementById("join-screen");
       const googleScreen = document.getElementById("google-screen");
@@ -9597,6 +9608,15 @@ async function validateBoundClientApiKeyOnStartup() {
     const data = JSON.parse(text);
     if (isInvalidStoreBindingError_(data)) {
       window.handleInvalidStoreBinding("auth_notice_invalid_binding");
+    } else if (
+      data &&
+      (data.status === "success" || data.success === true) &&
+      data.has_default_pin !== true
+    ) {
+      try {
+        localStorage.removeItem("pos_show_default_pin_hint");
+      } catch (e) {}
+      if (typeof syncPinDefaultHint_ === "function") syncPinDefaultHint_();
     }
   } catch (e) {
     clearTimeout(timeoutId);
@@ -9652,6 +9672,9 @@ function runAppStartup_() {
     if (joinScreen) joinScreen.style.display = "none";
     if (pinScreen) pinScreen.style.display = "none";
     if (googleScreen) googleScreen.style.display = "flex";
+    if (document.documentElement) {
+      document.documentElement.classList.remove("has-saved-store");
+    }
     window.setGoogleScreenNotice_(
       "auth_notice_switch_account",
       { email: switchAccEmail },
@@ -9703,6 +9726,9 @@ function runAppStartup_() {
     document.getElementById("google-screen").style.display = "flex";
     document.getElementById("pin-screen").style.display = "none";
     renderGoogleScreenNotice_();
+  }
+  if (document.documentElement) {
+    document.documentElement.classList.remove("has-saved-store");
   }
   setTimeout(displayAppVersion, 500);
   load();
@@ -10922,6 +10948,9 @@ function startResetHold(btn, e) {
             </div>
         `;
 
+    if (document.documentElement) {
+      document.documentElement.classList.remove("has-saved-store");
+    }
     if (typeof window.clearAllStoreBindingData === "function") {
       try {
         window.clearAllStoreBindingData();

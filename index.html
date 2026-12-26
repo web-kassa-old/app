@@ -11,16 +11,22 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.56"
+      href="/icon-512.png?v=6.0.57"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.56" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.56" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.57" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.57" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
 
-    <script src="config.js?v=6.0.56"></script>
+    <style>
+      html.has-saved-store #google-screen {
+        display: none !important;
+      }
+    </style>
+
+    <script src="config.js?v=6.0.57"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -57,7 +63,24 @@
           var params = new URLSearchParams(window.location.search);
           var rawJoinKey = (params.get("k") || "").trim();
           var rawStoreKey = (params.get("s") || "").trim();
+          var rawSwitchAcc = (params.get("switch_account") || "").trim();
           var hasLinkKey = Boolean(rawJoinKey || rawStoreKey);
+
+          var savedApiKeyEarly = "";
+          try {
+            savedApiKeyEarly = String(
+              localStorage.getItem("CLIENT_API_KEY") || "",
+            ).trim();
+          } catch (savedKeyErr) {}
+          if (
+            savedApiKeyEarly &&
+            !rawSwitchAcc &&
+            ((!rawJoinKey && !rawStoreKey) || isStandalone) &&
+            document.documentElement &&
+            !document.documentElement.classList.contains("is-joining")
+          ) {
+            document.documentElement.classList.add("has-saved-store");
+          }
 
           var appendManifestLink = function (href) {
             if (!href || !document.head) return;
@@ -128,7 +151,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.56" />
+    <link rel="stylesheet" href="style.css?v=6.0.57" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -4575,7 +4598,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.56";
+        const buildVersion = "6.0.57";
         const version = buildVersion;
 
         const localScripts = [
