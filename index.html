@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.57"
+      href="/icon-512.png?v=6.0.58"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.57" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.57" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.58" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.58" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -26,7 +26,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.57"></script>
+    <script src="config.js?v=6.0.58"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -151,7 +151,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.57" />
+    <link rel="stylesheet" href="style.css?v=6.0.58" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -1244,12 +1244,22 @@
 
     <div id="settings-modal" class="modal-overlay">
       <div class="settings-box">
-        <div
-          class="r-title"
-          style="margin-bottom: 20px"
-          data-i18n="settings_title"
-        >
-          НАСТРОЙКИ
+        <div class="settings-modal-header">
+          <span class="settings-modal-header-spacer" aria-hidden="true"></span>
+          <div
+            class="r-title settings-modal-title"
+            data-i18n="settings_title"
+          >
+            НАСТРОЙКИ
+          </div>
+          <button
+            type="button"
+            class="settings-modal-close-btn"
+            onclick="closeSettings()"
+            aria-label="Закрыть"
+          >
+            ×
+          </button>
         </div>
 
         <div class="s-group">
@@ -1427,15 +1437,6 @@
             ><span>❓</span>
           </button>
         </div>
-
-        <button
-          class="cancel-btn"
-          style="width: 100%; margin-top: 10px"
-          onclick="closeSettings()"
-          data-i18n="btn_close"
-        >
-          ЗАКРЫТЬ
-        </button>
       </div>
     </div>
 
@@ -4598,7 +4599,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.57";
+        const buildVersion = "6.0.58";
         const version = buildVersion;
 
         const localScripts = [
