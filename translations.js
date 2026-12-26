@@ -137,8 +137,41 @@ const translations = {
     kaspi_err_timeout: "Превышено время ожидания сервера",
     stock_out_of_stock: "Товара нет в наличии",
     stock_limit_reached: "На складе только {stock} шт.",
-    kaspi_min_stock_danger: "СТРАХОВОЙ МИН. ОСТАТОК:",
+    kaspi_min_stock_danger: "РЕЗЕРВ ДЛЯ KASPI:",
     kaspi_fresh_label: "нов.",
+    kaspi_reserve_help_link: "ℹ️ Как работает резерв Kaspi?",
+    kaspi_reserve_blocked_all:
+      "Весь остаток ({reserve} шт.) в резерве для Kaspi — продажа с кассы заблокирована",
+    kaspi_reserve_limit_reached:
+      "Доступно для кассы: {avail} шт. ({reserve} шт. в резерве для Kaspi)",
+    kaspi_cart_mgr_override_warn:
+      "⚠️ Из резерва Kaspi: в чеке {qty} шт. (без резерва: {safe} шт., резерв: {reserve} шт.)",
+    kaspi_cart_active_reserve_note:
+      "ℹ️ В резерве заказов Kaspi: {res} шт. (свободно: {stock} шт.)",
+    kaspi_check_conflict: "⚠️ В резерве Kaspi: свободно {free} шт.",
+    kaspi_check_reserve_ok:
+      "ℹ️ Резерв Kaspi: {res} шт., сверх резерва свободно {free} шт.",
+    receipt_kaspi_conflict_item:
+      "{name}: в чеке {qty} шт., свободно {free} шт. (в резерве Kaspi: {res} шт.)",
+    receipt_kaspi_conflict_seller_title:
+      "🚫 Продажа заблокирована: конфликт с резервом Kaspi",
+    receipt_kaspi_conflict_seller_desc:
+      "На этот товар уже оформлен заказ в Kaspi. Уменьшите количество или обратитесь к менеджеру.",
+    receipt_kaspi_conflict_mgr_title:
+      "⚠️ Конфликт со свежим резервом Kaspi",
+    receipt_kaspi_conflict_mgr_ack:
+      "Подтверждаю продажу несмотря на резерв Kaspi",
+    receipt_kaspi_reserve_mgr_title: "⚠️ Продажа из резерва для Kaspi",
+    receipt_kaspi_reserve_mgr_item:
+      "{name}: в чеке {qty} шт., резерв {reserve} шт., останется {after} шт.",
+    receipt_kaspi_reserve_mgr_ack:
+      "Подтверждаю продажу из резерва Kaspi (при остатке 0 сниму товар с продажи в Kaspi Pay вручную)",
+    receipt_kaspi_active_res_title: "ℹ️ Есть активный резерв заказов Kaspi",
+    receipt_kaspi_active_res_item:
+      "{name}: в резерве Kaspi {res} шт. (сверх резерва свободно {stock} шт.)",
+    help_kaspi_reserve_title: "Шпаргалка: Резерв для Kaspi",
+    help_kaspi_reserve_body:
+      '<ul><li><b>Зачем нужен резерв:</b> Kaspi обновляет остатки по XML примерно <b>раз в час</b>. Если продать в зале последний экземпляр, покупатель на Kaspi может успеть оформить заказ до обновления прайса — придётся отменять заказ со штрафом.</li><li><b>Как настроить:</b> <code>0</code> — продавать в зале до нуля без ограничений; <code>1, 2…</code> — столько штук касса оставит неснижаемым запасом для Kaspi.</li><li><b>Права ролей:</b> <b>Продавец</b> не сможет пробить товар из резерва (жёсткий стоп); <b>Менеджер</b> может провести критическую продажу, поставив галочку подтверждения в окне оплаты (и при остатке <code>0</code> снять товар в Kaspi Pay вручную).</li><li><b>Пример:</b> на складе <code>5 шт.</code>, резерв = <code>2</code> → продавец продаст в зале максимум <code>3 шт.</code>, а <code>2 шт.</code> спокойно уйдут на Kaspi.</li></ul>',
     btn_delete_photo: "УДАЛИТЬ ФОТО",
     msg_photo_deleting: "УДАЛЕНИЕ...",
     confirm_delete_photo: "Удалить фотографию этого товара?",
@@ -193,7 +226,8 @@ const translations = {
     qe_barcode_placeholder: "Отсканируйте...",
     qe_price: "Цена (₸)",
     qe_current: "Тек",
-    qe_min_stock: "Мин. остаток",
+    qe_min_stock: "Резерв для Kaspi (не продавать с кассы)",
+    qe_min_stock_hint: "0 = продавать до нуля",
     qe_fact: "Факт",
     qe_save: "СОХРАНИТЬ",
     qe_close: "Закрыть ✖",
@@ -1153,8 +1187,41 @@ const translations = {
     kaspi_err_timeout: "Серверден жауап күту уақыты аяқталды",
     stock_out_of_stock: "Тауар қоймада жоқ",
     stock_limit_reached: "Қоймада тек {stock} дана бар",
-    kaspi_min_stock_danger: "САҚТАНДЫРУ МИН. ҚАЛДЫҚ:",
+    kaspi_min_stock_danger: "KASPI ҮШІН РЕЗЕРВ:",
     kaspi_fresh_label: "жаңа",
+    kaspi_reserve_help_link: "ℹ️ Kaspi резерві қалай жұмыс істейді?",
+    kaspi_reserve_blocked_all:
+      "Барлық қалдық ({reserve} дана) Kaspi резервінде — кассадан сату бұғатталған",
+    kaspi_reserve_limit_reached:
+      "Кассаға қолжетімді: {avail} дана ({reserve} дана Kaspi резервінде)",
+    kaspi_cart_mgr_override_warn:
+      "⚠️ Kaspi резервінен сату: чекте {qty} дана (резервсіз шек: {safe} дана, резерв: {reserve} дана)",
+    kaspi_cart_active_reserve_note:
+      "ℹ️ Kaspi тапсырыстарының резервінде: {res} дана (бос қалдық: {stock} дана)",
+    kaspi_check_conflict: "⚠️ Kaspi резервінде: бос қалдық {free} дана",
+    kaspi_check_reserve_ok:
+      "ℹ️ Kaspi резерві: {res} дана, резервтен тыс бос қалдық {free} дана",
+    receipt_kaspi_conflict_item:
+      "{name}: чекте {qty} дана, бос {free} дана (Kaspi резервінде: {res} дана)",
+    receipt_kaspi_conflict_seller_title:
+      "🚫 Сату бұғатталды: Kaspi резервімен қайшылық",
+    receipt_kaspi_conflict_seller_desc:
+      "Бұл тауарға Kaspi-де тапсырыс рәсімделіп қойған. Санын азайтыңыз немесе менеджерге хабарласыңыз.",
+    receipt_kaspi_conflict_mgr_title:
+      "⚠️ Жаңа Kaspi резервімен қайшылық",
+    receipt_kaspi_conflict_mgr_ack:
+      "Kaspi резервіне қарамастан сатуды растаймын",
+    receipt_kaspi_reserve_mgr_title: "⚠️ Kaspi резервінен сату",
+    receipt_kaspi_reserve_mgr_item:
+      "{name}: чекте {qty} дана, резерв {reserve} дана, қалдық {after} дана болады",
+    receipt_kaspi_reserve_mgr_ack:
+      "Kaspi резервінен сатуды растаймын (қалдық 0 болса, Kaspi Pay-де сатылымнан қолмен аламын)",
+    receipt_kaspi_active_res_title: "ℹ️ Kaspi тапсырыстарының белсенді резерві бар",
+    receipt_kaspi_active_res_item:
+      "{name}: Kaspi резервінде {res} дана (резервтен тыс бос {stock} дана)",
+    help_kaspi_reserve_title: "Жадынама: Kaspi резерві",
+    help_kaspi_reserve_body:
+      '<ul><li><b>Резерв не үшін керек:</b> Kaspi XML прайсынан қалдықты шамамен <b>сағатына 1 рет</b> жаңартады. Залда соңғы дананы сатып жіберсеңіз, прайс жаңарғанша Kaspi-де тапсырыс түсіп қалуы мүмкін — оны айыппұлмен бас тартуға тура келеді.</li><li><b>Қалай баптау керек:</b> <code>0</code> — залда нөлге дейін шектеусіз сату; <code>1, 2…</code> — сонша дананы касса Kaspi үшін тимей сақтайды.</li><li><b>Рөлдер айырмашылығы:</b> <b>Сатушы</b> резервтегі тауарды өткізе алмайды (қатаң тыйым); <b>Менеджер</b> шұғыл жағдайда төлем терезесінде құсбелгі қойып өткізе алады (қалдық <code>0</code> болса, Kaspi Pay-де қолмен сатылымнан алып тастау керек).</li><li><b>Мысал:</b> қоймада <code>5 дана</code>, резерв = <code>2</code> → сатушы залда ең көбі <code>3 дана</code> сатады, ал <code>2 дана</code> Kaspi тапсырыстарына қауіпсіз қалады.</li></ul>',
     btn_delete_photo: "СУРЕТТІ ЖОЮ",
     msg_photo_deleting: "ЖОЮ...",
     confirm_delete_photo: "Бұл тауардың суретін жою керек пе?",
@@ -1209,7 +1276,8 @@ const translations = {
     qe_barcode_placeholder: "Сканерлеңіз...",
     qe_price: "Бағасы (₸)",
     qe_current: "Ағымд",
-    qe_min_stock: "Мин. қалдық",
+    qe_min_stock: "Kaspi резерві (кассадан сатпау)",
+    qe_min_stock_hint: "0 = нөлге дейін сату",
     qe_fact: "Нақты",
     qe_save: "САҚТАУ",
     qe_close: "Жабу ✖",

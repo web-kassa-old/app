@@ -2459,7 +2459,7 @@ window.openQuickEditModal = function (id) {
 
   customDropdownHtml += `<div data-val="new" data-text="${escapeHtml(t("qe_new_category"))}" onclick="window.handleQeCatClick(this)" style="padding: 10px; cursor: pointer; color: #4caf50; font-weight: bold;">${escapeHtml(t("qe_new_category"))}</div>`;
 
-  const minStockVal = item.min_stock !== undefined ? item.min_stock : 1;
+  const minStockVal = parseMinStockValue_(item.min_stock);
   const currentStock = Number(item.stock) || 0;
   const formattedPrice = Number(item.price || 0).toLocaleString("ru-RU");
 
@@ -2545,22 +2545,27 @@ window.openQuickEditModal = function (id) {
                         </div>
                     </div>
 
-                    <div style="display: flex; gap: 12px; margin-bottom: 15px;">
-                        <div style="flex: 1;">
-                            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2px;">
-                                <label data-i18n="qe_price" style="margin-bottom: 0;">${t("qe_price")}</label>
-                                <span style="font-size: 10px; color: #2e7d32; font-weight: bold;"><span data-i18n="qe_current">${t("qe_current")}</span>: ${formattedPrice}</span>
+                    <div style="margin-bottom: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2px;">
+                            <label data-i18n="qe_price" style="margin-bottom: 0;">${t("qe_price")}</label>
+                            <span style="font-size: 10px; color: #2e7d32; font-weight: bold;"><span data-i18n="qe_current">${t("qe_current")}</span>: ${formattedPrice}</span>
                         </div>
-                            <!-- Добавили formatNumberSpaces сюда -->
-                            <input type="text" class="no-spinners" id="qe-price" value="${formattedPrice}" inputmode="none" onclick="window.setQeActive(this, event)" style="width: 100%;">
-                        </div>
-                        <div style="flex: 1;">
-                            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2px;">
-                                <label data-i18n="qe_min_stock" style="margin-bottom: 0;">${t("qe_min_stock")}</label>
-                                <span style="font-size: 10px; color: #2e7d32; font-weight: bold;"><span data-i18n="qe_fact">${t("qe_fact")}</span>: ${currentStock}</span>
+                        <!-- Добавили formatNumberSpaces сюда -->
+                        <input type="text" class="no-spinners" id="qe-price" value="${formattedPrice}" inputmode="none" onclick="window.setQeActive(this, event)" style="width: 100%;">
+                    </div>
+
+                    <div style="margin-bottom: 15px;">
+                        <div class="qe-reserve-label-row">
+                            <div class="qe-reserve-label-left">
+                                <label data-i18n="qe_min_stock" style="margin-bottom: 0;">${escapeHtml(t("qe_min_stock"))}</label>
+                                <button type="button" class="qe-reserve-help-ico" onclick="event.stopPropagation(); window.openContextHelp('kaspi_reserve');" aria-label="?" title="?">?</button>
                             </div>
-                            <!-- И добавили formatNumberSpaces сюда -->
-                            <input type="text" class="no-spinners" id="qe-minstock" value="${formatNumberSpaces(minStockVal)}" inputmode="none" onclick="window.setQeActive(this, event)" style="width: 100%;">
+                            <span style="font-size: 10px; color: #2e7d32; font-weight: bold; flex-shrink: 0;"><span data-i18n="qe_fact">${t("qe_fact")}</span>: ${currentStock}</span>
+                        </div>
+                        <input type="text" class="no-spinners" id="qe-minstock" value="${formatNumberSpaces(minStockVal)}" inputmode="none" onclick="window.setQeActive(this, event)" style="width: 100%;">
+                        <div class="qe-reserve-hint-row">
+                            <span data-i18n="qe_min_stock_hint">${escapeHtml(t("qe_min_stock_hint"))}</span>
+                            <button type="button" class="kaspi-reserve-help-link kaspi-reserve-help-link--inline" data-i18n="kaspi_reserve_help_link" onclick="event.stopPropagation(); window.openContextHelp('kaspi_reserve');">${escapeHtml(t("kaspi_reserve_help_link"))}</button>
                         </div>
                     </div>
                 </div>
@@ -3493,6 +3498,9 @@ window.saveNewProduct = function () {
             price: priceOut,
             cost: priceIn,
             stock: qty,
+            min_stock: 0,
+            kaspi_sku: "",
+            reserved_qty: 0,
           });
           // === ДОБАВЛЯЕМ ЭТУ СТРОКУ, ЧТОБЫ ТОВАР НЕ СТИРАЛСЯ ДО СИНХРОНИЗАЦИИ ===
           window.safeLocalStorageSet("db_cache", JSON.stringify(db));
@@ -5281,6 +5289,117 @@ function clearSearch(event) {
 }
 window.clearSearch = clearSearch;
 
+function parseMinStockValue_(rawVal) {
+  if (rawVal === "" || rawVal === null || rawVal === undefined) return 0;
+  const cleaned = String(rawVal).replace(/\s/g, "").replace(",", ".");
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) && num >= 0 ? num : 0;
+}
+
+function parseReservedQtyValue_(rawVal) {
+  if (rawVal === "" || rawVal === null || rawVal === undefined) return 0;
+  const cleaned = String(rawVal).replace(/\s/g, "").replace(",", ".");
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+function isItemLinkedToKaspi_(item) {
+  if (!item) return false;
+  const hasAnyKaspiSkuInDb =
+    typeof db !== "undefined" &&
+    Array.isArray(db) &&
+    db.some((x) => x && String(x.kaspi_sku || "").trim() !== "");
+  if (!hasAnyKaspiSkuInDb) return true;
+  if (String(item.kaspi_sku || "").trim() !== "") return true;
+  const key = String(item.id ?? "");
+  if (key && typeof db !== "undefined" && Array.isArray(db)) {
+    const dbItem = db.find((x) => x && String(x.id) === key);
+    if (dbItem && String(dbItem.kaspi_sku || "").trim() !== "") return true;
+  }
+  return false;
+}
+
+function getPendingOfflineSaleQty_(itemId) {
+  const targetId = String(itemId ?? "").trim();
+  if (!targetId) return 0;
+  let queue = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem("offlineQueue") || "[]");
+    if (Array.isArray(parsed)) queue = parsed;
+  } catch (e) {
+    return 0;
+  }
+  let totalQty = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const task = queue[i];
+    if (!task || !Array.isArray(task.cart)) continue;
+    const act = String(task.action || "").trim().toLowerCase();
+    const txType = String(task.tx_type || act || "sale").trim().toLowerCase();
+    if (act && act !== "sale") continue;
+    if (txType !== "sale") continue;
+    for (let j = 0; j < task.cart.length; j++) {
+      const line = task.cart[j];
+      if (!line) continue;
+      const lineId = String(line.item_id ?? line.id ?? "").trim();
+      if (lineId === targetId) {
+        const q = parseFloat(line.qty);
+        if (Number.isFinite(q) && q > 0) totalQty += q;
+      }
+    }
+  }
+  return totalQty;
+}
+
+function getKaspiReserveLimitInfo_(itemId, fallbackItem) {
+  const key = String(itemId ?? (fallbackItem && fallbackItem.id) ?? "");
+  const dbItem =
+    typeof db !== "undefined" && Array.isArray(db)
+      ? db.find((x) => x && String(x.id) === key)
+      : null;
+  const src = dbItem || fallbackItem || {};
+  const rawStock = parseFloat(src.stock);
+  const stock = Number.isFinite(rawStock) ? rawStock : 0;
+  const minStock = parseMinStockValue_(
+    dbItem && dbItem.min_stock !== undefined
+      ? dbItem.min_stock
+      : fallbackItem && fallbackItem.min_stock,
+  );
+  const reservedQty = parseReservedQtyValue_(
+    dbItem && dbItem.reserved_qty !== undefined
+      ? dbItem.reserved_qty
+      : fallbackItem && fallbackItem.reserved_qty,
+  );
+  const kaspiSku = String(
+    (dbItem && dbItem.kaspi_sku) ||
+      (fallbackItem && fallbackItem.kaspi_sku) ||
+      "",
+  ).trim();
+  const isManager =
+    typeof isCurrentUserManager === "function"
+      ? isCurrentUserManager()
+      : false;
+  const isKaspiActive =
+    mode !== "return" &&
+    isKaspiIntegrationEnabled_() &&
+    isItemLinkedToKaspi_({ id: key, kaspi_sku: kaspiSku });
+  const hasReserveRule = isKaspiActive && minStock > 0;
+  const safeLimit = hasReserveRule
+    ? Math.max(0, stock - minStock)
+    : Math.max(0, stock);
+  const maxAllowedForRole = isManager ? Math.max(0, stock) : safeLimit;
+  return {
+    stock,
+    minStock,
+    reservedQty,
+    kaspiSku,
+    isManager,
+    isKaspiActive,
+    hasReserveRule,
+    safeLimit,
+    maxAllowedForRole,
+  };
+}
+
 function getActualItemStock_(itemId, fallbackStock) {
   const key = String(itemId ?? "");
   const dbItem =
@@ -5314,15 +5433,59 @@ function showStockLimitToast_(availableStock, itemName) {
   }
 }
 
+function showKaspiReserveLimitToast_(info, itemName) {
+  const tr =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const safeLimit = Math.max(0, Number(info && info.safeLimit) || 0);
+  const reserveVal = Math.max(0, Number(info && info.minStock) || 0);
+  const stockVal = Math.max(0, Number(info && info.stock) || 0);
+  const heldQty = stockVal > 0 ? Math.min(stockVal, reserveVal) : reserveVal;
+  let msg =
+    safeLimit <= 0
+      ? String(
+          tr.kaspi_reserve_blocked_all ||
+            "Весь остаток ({reserve} шт.) в резерве для Kaspi — продажа с кассы заблокирована",
+        ).replace("{reserve}", String(heldQty))
+      : String(
+          tr.kaspi_reserve_limit_reached ||
+            "Доступно для кассы: {avail} шт. ({reserve} шт. в резерве для Kaspi)",
+        )
+          .replace("{avail}", String(safeLimit))
+          .replace("{reserve}", String(reserveVal));
+  if (itemName) {
+    msg = `${itemName}: ${msg}`;
+  }
+  showKaspiCheckToast_("warning", msg);
+  if (navigator.vibrate) {
+    try {
+      navigator.vibrate([40, 30, 40]);
+    } catch (e) {}
+  }
+}
+
 function validateCartStockForSale_() {
   if (mode === "return") return true;
   for (let idx = 0; idx < cart.length; idx++) {
     const c = cart[idx];
     if (!c) continue;
-    const actualStock = getActualItemStock_(c.id, c.stock);
-    c.stock = actualStock;
-    if (actualStock <= 0 || Number(c.qty) > actualStock) {
-      showStockLimitToast_(actualStock, c.name);
+    const info = getKaspiReserveLimitInfo_(c.id, c);
+    c.stock = info.stock;
+    c.min_stock = info.minStock;
+    c.kaspi_sku = info.kaspiSku;
+    c.reserved_qty = info.reservedQty;
+    if (info.stock <= 0 || Number(c.qty) > info.stock) {
+      showStockLimitToast_(info.stock, c.name);
+      if (typeof update === "function") update();
+      return false;
+    }
+    if (
+      !info.isManager &&
+      info.hasReserveRule &&
+      (info.safeLimit <= 0 || Number(c.qty) > info.safeLimit)
+    ) {
+      showKaspiReserveLimitToast_(info, c.name);
       if (typeof update === "function") update();
       return false;
     }
@@ -5341,17 +5504,32 @@ function handleCartQtyInput(idx, itemId, inputEl) {
     parseInt(String(inputEl.value || "").replace(/\s/g, ""), 10) || 0;
 
   if (mode !== "return") {
-    const maxStock = getActualItemStock_(item.id, item.stock);
-    item.stock = maxStock;
-    if (maxStock <= 0) {
+    const info = getKaspiReserveLimitInfo_(item.id, item);
+    item.stock = info.stock;
+    item.min_stock = info.minStock;
+    item.kaspi_sku = info.kaspiSku;
+    item.reserved_qty = info.reservedQty;
+    if (info.stock <= 0) {
       showStockLimitToast_(0, item.name);
       rm(item.id);
       return;
     }
-    if (parsedQty > maxStock) {
-      parsedQty = maxStock;
-      inputEl.value = String(maxStock);
-      showStockLimitToast_(maxStock, item.name);
+    if (!info.isManager && info.hasReserveRule) {
+      if (info.safeLimit <= 0) {
+        showKaspiReserveLimitToast_(info, item.name);
+        rm(item.id);
+        return;
+      }
+      if (parsedQty > info.safeLimit) {
+        parsedQty = info.safeLimit;
+        inputEl.value = String(info.safeLimit);
+        showKaspiReserveLimitToast_(info, item.name);
+      }
+    }
+    if (parsedQty > info.stock) {
+      parsedQty = info.stock;
+      inputEl.value = String(info.stock);
+      showStockLimitToast_(info.stock, item.name);
     }
   }
 
@@ -5368,16 +5546,30 @@ function handleCartQtyBlur(idx, itemId, inputEl) {
   if (!item) return;
 
   if (mode !== "return") {
-    const maxStock = getActualItemStock_(item.id, item.stock);
-    item.stock = maxStock;
-    if (maxStock <= 0) {
+    const info = getKaspiReserveLimitInfo_(item.id, item);
+    item.stock = info.stock;
+    item.min_stock = info.minStock;
+    item.kaspi_sku = info.kaspiSku;
+    item.reserved_qty = info.reservedQty;
+    if (info.stock <= 0) {
       showStockLimitToast_(0, item.name);
       rm(item.id);
       return;
     }
-    if (item.qty > maxStock) {
-      item.qty = maxStock;
-      showStockLimitToast_(maxStock, item.name);
+    if (!info.isManager && info.hasReserveRule) {
+      if (info.safeLimit <= 0) {
+        showKaspiReserveLimitToast_(info, item.name);
+        rm(item.id);
+        return;
+      }
+      if (item.qty > info.safeLimit) {
+        item.qty = info.safeLimit;
+        showKaspiReserveLimitToast_(info, item.name);
+      }
+    }
+    if (item.qty > info.stock) {
+      item.qty = info.stock;
+      showStockLimitToast_(info.stock, item.name);
     }
   }
 
@@ -5398,17 +5590,37 @@ function add(id) {
   const roundedPrice = Math.round(Number(p.price) || 0);
   const roundedCost = Math.round(Number(p.cost) || 0);
 
-  const currentStock = parseFloat(p.stock) || 0;
-  const minStock = parseFloat(p.min_stock) || 1;
+  const info = getKaspiReserveLimitInfo_(p.id, p);
+  const currentStock = info.stock;
+  const minStock = info.minStock;
+  const kaspiSku = info.kaspiSku;
+  const reservedQty = info.reservedQty;
 
-  // Жёсткий контроль фактического остатка строго в режиме ПРОДАЖА (ВОЗВРАТ не ограничиваем)
+  // Жёсткий контроль остатка и резерва для Kaspi строго в режиме ПРОДАЖА (ВОЗВРАТ не ограничиваем)
   if (mode !== "return") {
     if (currentStock <= 0) {
       showStockLimitToast_(0, p.name);
       return;
     }
+    if (!info.isManager && info.hasReserveRule) {
+      if (info.safeLimit <= 0) {
+        showKaspiReserveLimitToast_(info, p.name);
+        return;
+      }
+      if (inC && inC.qty >= info.safeLimit) {
+        inC.stock = currentStock;
+        inC.min_stock = minStock;
+        inC.kaspi_sku = kaspiSku;
+        inC.reserved_qty = reservedQty;
+        showKaspiReserveLimitToast_(info, p.name);
+        return;
+      }
+    }
     if (inC) {
       inC.stock = currentStock;
+      inC.min_stock = minStock;
+      inC.kaspi_sku = kaspiSku;
+      inC.reserved_qty = reservedQty;
       if (inC.qty >= currentStock) {
         showStockLimitToast_(currentStock, p.name);
         return;
@@ -5418,6 +5630,9 @@ function add(id) {
 
   if (inC) {
     inC.stock = currentStock;
+    inC.min_stock = minStock;
+    inC.kaspi_sku = kaspiSku;
+    inC.reserved_qty = reservedQty;
     inC.qty++;
   } else {
     cart.push({
@@ -5429,6 +5644,8 @@ function add(id) {
       cost: roundedCost,
       stock: currentStock,
       min_stock: minStock,
+      kaspi_sku: kaspiSku,
+      reserved_qty: reservedQty,
     });
   }
 
@@ -5509,11 +5726,10 @@ function setKaspiIntegrationEnabled_(val, opts) {
 function shouldShowKaspiCartWarning_(item) {
   if (!item || mode === "return") return false;
   if (!isKaspiIntegrationEnabled_()) return false;
-  const remainingStock =
-    (parseFloat(item.stock) || 0) - (parseFloat(item.qty) || 0);
-  const minStockLevel =
-    item.min_stock !== undefined ? Number(item.min_stock) : 1;
-  return remainingStock <= minStockLevel;
+  const info = getKaspiReserveLimitInfo_(item.id, item);
+  if (!info.isKaspiActive) return false;
+  const remainingStock = info.stock - (parseFloat(item.qty) || 0);
+  return remainingStock <= info.minStock;
 }
 
 function showKaspiCheckToast_(icon, text) {
@@ -5540,19 +5756,65 @@ function showKaspiCheckToast_(icon, text) {
   }
 }
 
-function buildKaspiCheckBtnHtml(itemId) {
-  if (!isKaspiIntegrationEnabled_()) return "";
-  const safeId = window.escapeHtml(itemId);
-  const btnText =
-    (translations[currentLang] && translations[currentLang].kaspi_check_btn) ||
-    "🔍 ПРОВЕРИТЬ РЕЗЕРВ KASPI";
+function buildKaspiCheckBtnHtml(itemIdOrObj) {
+  if (!isKaspiIntegrationEnabled_() || mode === "return") return "";
+  const item =
+    itemIdOrObj && typeof itemIdOrObj === "object"
+      ? itemIdOrObj
+      : cart.find((x) => String(x.id) === String(itemIdOrObj));
+  if (!item) return "";
+  const info = getKaspiReserveLimitInfo_(item.id, item);
+  if (!info.isKaspiActive) return "";
+
+  const tr =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const safeId = window.escapeHtml(item.id);
+  const btnText = tr.kaspi_check_btn || "🔍 ПРОВЕРИТЬ РЕЗЕРВ KASPI";
+  const helpLinkText =
+    tr.kaspi_reserve_help_link || "ℹ️ Как работает резерв Kaspi?";
+
+  let managerOverrideHtml = "";
+  if (info.isManager && info.hasReserveRule && Number(item.qty) > info.safeLimit) {
+    const warnText = String(
+      tr.kaspi_cart_mgr_override_warn ||
+        "⚠️ Из резерва Kaspi: в чеке {qty} шт. (без резерва: {safe} шт., резерв: {reserve} шт.)",
+    )
+      .replace("{qty}", String(item.qty))
+      .replace("{safe}", String(info.safeLimit))
+      .replace("{reserve}", String(info.minStock));
+    managerOverrideHtml = `<div class="kaspi-cart-reserve-note kaspi-cart-reserve-note--override">${window.escapeHtml(warnText)}</div>`;
+  }
+
   return `
     <div style="width: 100%; margin-top: 8px;">
+        ${managerOverrideHtml}
         <button type="button" class="kaspi-check-btn" data-item-id="${safeId}" data-i18n="kaspi_check_btn" onclick="checkKaspiFromCart(this.dataset.itemId, this)" style="width: 100%; background: var(--bg-card); color: var(--accent-red); border: 2px dashed var(--accent-red); padding: 10px; border-radius: 4px; font-size: 12px; font-weight: 900; cursor: pointer; text-transform: uppercase; transition: 0.2s;">
             ${window.escapeHtml(btnText)}
         </button>
+        <button type="button" class="kaspi-reserve-help-link kaspi-reserve-help-link--full" data-i18n="kaspi_reserve_help_link" onclick="event.stopPropagation(); window.openContextHelp('kaspi_reserve');">
+            ${window.escapeHtml(helpLinkText)}
+        </button>
     </div>
   `;
+}
+
+function buildKaspiCartPassiveReserveNoteHtml_(item) {
+  if (!item || mode === "return" || !isKaspiIntegrationEnabled_()) return "";
+  const info = getKaspiReserveLimitInfo_(item.id, item);
+  if (!info.isKaspiActive || info.reservedQty <= 0) return "";
+  const tr =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const noteText = String(
+    tr.kaspi_cart_active_reserve_note ||
+      "ℹ️ В резерве заказов Kaspi: {res} шт. (свободно: {stock} шт.)",
+  )
+    .replace("{res}", String(info.reservedQty))
+    .replace("{stock}", String(Math.max(0, info.stock)));
+  return `<div class="kaspi-cart-reserve-note kaspi-cart-reserve-note--info">${window.escapeHtml(noteText)}</div>`;
 }
 
 function updateCartRowWarning(itemId) {
@@ -5568,7 +5830,9 @@ function updateCartRowWarning(itemId) {
     ? "2px solid var(--accent-red)"
     : "1px solid var(--border-main)";
   // Всегда сбрасываем предыдущий проверенный статус/disabled кнопки при изменении количества
-  wrap.innerHTML = shouldWarn ? buildKaspiCheckBtnHtml(item.id) : "";
+  wrap.innerHTML = shouldWarn
+    ? buildKaspiCheckBtnHtml(item)
+    : buildKaspiCartPassiveReserveNoteHtml_(item);
 }
 
 function update() {
@@ -5584,7 +5848,9 @@ function update() {
       if (shouldShowKaspiCartWarning_(item)) {
         rowBgColor = "var(--bg-danger-dim)";
         rowBorder = "2px solid var(--accent-red)";
-        kaspiBtnHtml = buildKaspiCheckBtnHtml(item.id);
+        kaspiBtnHtml = buildKaspiCheckBtnHtml(item);
+      } else {
+        kaspiBtnHtml = buildKaspiCartPassiveReserveNoteHtml_(item);
       }
       // ===============================================
 
@@ -5786,16 +6052,61 @@ async function checkKaspiFromCart(itemId, btnElem) {
       return;
     }
 
-    const availNum = res.available !== undefined ? Number(res.available) : 0;
-    const reservedQty = Number(res.reserved_qty) || 0;
-    const freshReserve = Number(res.fresh_kaspi_reserve) || 0;
+    const serverCurrentQty =
+      res.current_qty !== undefined ? Number(res.current_qty) || 0 : 0;
+    const pendingOfflineSaleQty = getPendingOfflineSaleQty_(itemId);
+    const liveStock = Math.max(0, serverCurrentQty - pendingOfflineSaleQty);
+    const reservedQty = parseReservedQtyValue_(res.reserved_qty);
+    const freshReserve = parseReservedQtyValue_(res.fresh_kaspi_reserve);
     const totalRes = reservedQty + freshReserve;
-    const minStockVal =
-      res.min_stock !== undefined ? Number(res.min_stock) : 1;
+    const minStockVal = parseMinStockValue_(res.min_stock);
+    const realFree = Math.max(0, liveStock - freshReserve);
+    const availNum = Math.max(0, realFree - minStockVal);
     const pcsShort = tr.kaspi_pcs_short || "шт.";
     const availLabel = tr.kaspi_avail_short || "Доступно:";
     const isKaspiNotConfigured =
       res.kaspi_checked === false && !res.kaspi_error;
+
+    // Актуализируем живой остаток и резерв в db, DOM каталога и объекте корзины
+    const dbItem =
+      typeof db !== "undefined" && Array.isArray(db)
+        ? db.find((x) => x && String(x.id) === String(itemId))
+        : null;
+    if (dbItem) {
+      dbItem.stock = liveStock;
+      dbItem.reserved_qty = reservedQty;
+      dbItem.min_stock = minStockVal;
+      window.safeLocalStorageSet("db_cache", JSON.stringify(db));
+      const catRows = document.querySelectorAll("#catalog .c-item");
+      for (let rIdx = 0; rIdx < catRows.length; rIdx++) {
+        if (String(catRows[rIdx].getAttribute("data-item-id")) === String(itemId)) {
+          const stockEl = catRows[rIdx].querySelector(".i-stock");
+          if (stockEl) stockEl.textContent = String(liveStock);
+          break;
+        }
+      }
+    }
+
+    const liveCartItem = cart.find((x) => String(x.id) === String(itemId));
+    if (liveCartItem) {
+      liveCartItem.stock = liveStock;
+      liveCartItem.reserved_qty = reservedQty;
+      liveCartItem.min_stock = minStockVal;
+      liveCartItem._kaspiCheck = {
+        current_qty: serverCurrentQty,
+        live_stock: liveStock,
+        pending_offline_sale_qty: pendingOfflineSaleQty,
+        reserved_qty: reservedQty,
+        fresh_kaspi_reserve: freshReserve,
+        min_stock: minStockVal,
+        realFree: realFree,
+        available: availNum,
+        safe: Boolean(res.safe),
+        kaspi_checked: Boolean(res.kaspi_checked),
+        kaspi_error: Boolean(res.kaspi_error),
+        checkedAt: Date.now(),
+      };
+    }
 
     if (isKaspiNotConfigured) {
       setKaspiIntegrationEnabled_(false, { skipCartUpdate: true });
@@ -5810,70 +6121,90 @@ async function checkKaspiFromCart(itemId, btnElem) {
       ? `<div style="font-size: 10px; font-weight: 600; opacity: 0.9; margin-top: 3px; text-transform: none;">${window.escapeHtml(statusNoteText)}</div>`
       : "";
 
-    // 2. Обнаружен резерв Kaspi (из БД и/или свежих заказов API)
-    if (totalRes > 0) {
+    liveBtn.classList.remove("kaspi-check-btn--warn");
+
+    // 2. Прямой конфликт: в чеке больше, чем реальный свободный остаток с учётом свежих заказов Kaspi
+    if (requestedQty > realFree) {
       liveBtn.style.background = "var(--accent-red)";
       liveBtn.style.color = "#ffffff";
       liveBtn.style.border = "2px solid var(--accent-red)";
+      const conflictText = String(
+        tr.kaspi_check_conflict || "⚠️ В резерве Kaspi: свободно {free} шт.",
+      ).replace("{free}", String(realFree));
       const freshPart =
         freshReserve > 0 && reservedQty > 0
           ? ` (+${freshReserve} ${tr.kaspi_fresh_label || "нов."})`
           : "";
+      const resSubHtml =
+        totalRes > 0
+          ? `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(tr.kaspi_danger || "ТОВАР В РЕЗЕРВЕ KASPI:")} ${totalRes}${window.escapeHtml(freshPart)} ${window.escapeHtml(pcsShort)}</div>`
+          : "";
       liveBtn.innerHTML =
-        `⚠️ ${window.escapeHtml(tr.kaspi_danger || "ТОВАР В РЕЗЕРВЕ KASPI:")} <span style="color: #ffd700; font-size: 1.1em; font-weight: 900; margin-left: 4px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);">${totalRes}${window.escapeHtml(freshPart)} ${window.escapeHtml(tr.kaspi_pcs || "шт. НЕ ПРОДАВАТЬ!")}</span>` +
-        `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)}</div>` +
+        `<span>${window.escapeHtml(conflictText)}</span>` +
+        resSubHtml +
         statusNoteHtml;
       if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
       return;
     }
 
-    // 3. Резервов Kaspi нет (0) и остаток безопасен
-    if (res.safe === true) {
-      liveBtn.style.background = "var(--bg-success-dim)";
-      liveBtn.style.color = "var(--accent-green)";
-      liveBtn.style.border = "2px solid var(--accent-green)";
+    // 3. Активный резерв Kaspi есть, но свободного остатка для продажи в зале хватает (жёлтый инфо-статус)
+    if (totalRes > 0) {
+      liveBtn.classList.add("kaspi-check-btn--warn");
+      liveBtn.style.background = "";
+      liveBtn.style.color = "";
+      liveBtn.style.border = "";
+      const infoText = String(
+        tr.kaspi_check_reserve_ok ||
+          "ℹ️ Резерв Kaspi: {res} шт., сверх резерва свободно {free} шт.",
+      )
+        .replace("{res}", String(totalRes))
+        .replace("{free}", String(realFree));
+      const reserveLimitSub =
+        minStockVal > 0 && liveStock - requestedQty < minStockVal
+          ? `<div style="font-size: 10.5px; font-weight: 700; margin-top: 3px; text-transform: none;">${window.escapeHtml(tr.kaspi_min_stock_danger || "РЕЗЕРВ ДЛЯ KASPI:")} ${minStockVal} ${window.escapeHtml(pcsShort)}</div>`
+          : "";
       liveBtn.innerHTML =
-        `✅ ${window.escapeHtml(tr.kaspi_safe || "В РЕЗЕРВЕ ЧИСТО. МОЖНО ПРОДАВАТЬ")} <span style="margin-left: 4px; font-weight: 900;">(${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)})</span>` +
+        `<span>${window.escapeHtml(infoText)}</span>` +
+        reserveLimitSub +
         statusNoteHtml;
       return;
     }
 
-    // 4. Резервов Kaspi нет (0), но сработал страховой мин. остаток (или токен удалили прямо во время смены)
-    if (res.safe === false) {
-      if (isKaspiNotConfigured) {
-        liveBtn.style.background = "var(--bg-hover)";
-        liveBtn.style.color = "var(--text-main)";
-        liveBtn.style.border = "2px solid var(--border-focus)";
-        liveBtn.innerHTML =
-          `⚙️ ${window.escapeHtml(tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН")}` +
-          `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(tr.kaspi_min_stock_danger || "СТРАХОВОЙ МИН. ОСТАТОК:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)}</div>` +
-          statusNoteHtml;
-        showKaspiCheckToast_(
-          "info",
-          tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН",
-        );
-      } else {
-        liveBtn.style.background = "var(--bg-success-dim)";
-        liveBtn.style.color = "var(--accent-green)";
-        liveBtn.style.border = "2px solid var(--accent-green)";
-        liveBtn.innerHTML =
-          `✅ ${window.escapeHtml(tr.kaspi_reserve_zero || "Резерв Kaspi: 0")} ${window.escapeHtml(pcsShort)}` +
-          `<div style="font-size: 11px; font-weight: 700; color: var(--accent-yellow); margin-top: 3px;">⚠️ ${window.escapeHtml(tr.kaspi_min_stock_danger || "СТРАХОВОЙ МИН. ОСТАТОК:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${availNum} ${window.escapeHtml(pcsShort)}</div>` +
-          statusNoteHtml;
-      }
+    // 4. Резервов заказов Kaspi нет (0) и лимит min_stock не задет
+    if (res.safe === true && liveStock - requestedQty >= minStockVal) {
+      liveBtn.style.background = "var(--bg-success-dim)";
+      liveBtn.style.color = "var(--accent-green)";
+      liveBtn.style.border = "2px solid var(--accent-green)";
+      liveBtn.innerHTML =
+        `✅ ${window.escapeHtml(tr.kaspi_safe || "В РЕЗЕРВЕ ЧИСТО. МОЖНО ПРОДАВАТЬ")} <span style="margin-left: 4px; font-weight: 900;">(${window.escapeHtml(availLabel)} ${realFree} ${window.escapeHtml(pcsShort)})</span>` +
+        statusNoteHtml;
       return;
     }
 
-    if (res.warning) {
+    // 5. Резервов заказов Kaspi нет (0), но задет настроенный резерв min_stock (или токен удалили)
+    if (isKaspiNotConfigured) {
       liveBtn.style.background = "var(--bg-hover)";
       liveBtn.style.color = "var(--text-main)";
-      liveBtn.style.border = "1px solid var(--border-focus)";
-      liveBtn.innerHTML = `⚙️ ${window.escapeHtml(tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН")}`;
-    } else {
-      const apiErr = tr.kaspi_err_api || "ОШИБКА СЕРВЕРА KASPI";
-      setBtnErrorState(liveBtn, apiErr);
-      showKaspiCheckToast_("error", apiErr);
+      liveBtn.style.border = "2px solid var(--border-focus)";
+      liveBtn.innerHTML =
+        `⚙️ ${window.escapeHtml(tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН")}` +
+        `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(tr.kaspi_min_stock_danger || "РЕЗЕРВ ДЛЯ KASPI:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${realFree} ${window.escapeHtml(pcsShort)}</div>` +
+        statusNoteHtml;
+      showKaspiCheckToast_(
+        "info",
+        tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН",
+      );
+      return;
     }
+
+    liveBtn.style.background = "var(--bg-success-dim)";
+    liveBtn.style.color = "var(--accent-green)";
+    liveBtn.style.border = "2px solid var(--accent-green)";
+    liveBtn.innerHTML =
+      `✅ ${window.escapeHtml(tr.kaspi_reserve_zero || "Резерв Kaspi: 0")} ${window.escapeHtml(pcsShort)}` +
+      `<div style="font-size: 11px; font-weight: 700; color: var(--accent-yellow); margin-top: 3px;">🛡️ ${window.escapeHtml(tr.kaspi_min_stock_danger || "РЕЗЕРВ ДЛЯ KASPI:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${realFree} ${window.escapeHtml(pcsShort)}</div>` +
+      statusNoteHtml;
+    return;
   } catch (e) {
     const liveBtn = getLiveBtn();
     const isTimeout = e && e.name === "AbortError";
@@ -5890,15 +6221,29 @@ function qty(id, d) {
   const i = cart.find((x) => String(x.id) === String(id));
   if (i) {
     if (mode !== "return" && d > 0) {
-      const maxStock = getActualItemStock_(i.id, i.stock);
-      i.stock = maxStock;
-      if (maxStock <= 0) {
+      const info = getKaspiReserveLimitInfo_(i.id, i);
+      i.stock = info.stock;
+      i.min_stock = info.minStock;
+      i.kaspi_sku = info.kaspiSku;
+      i.reserved_qty = info.reservedQty;
+      if (info.stock <= 0) {
         showStockLimitToast_(0, i.name);
         rm(i.id);
         return;
       }
-      if (i.qty + d > maxStock) {
-        showStockLimitToast_(maxStock, i.name);
+      if (!info.isManager && info.hasReserveRule) {
+        if (info.safeLimit <= 0) {
+          showKaspiReserveLimitToast_(info, i.name);
+          rm(i.id);
+          return;
+        }
+        if (i.qty + d > info.safeLimit) {
+          showKaspiReserveLimitToast_(info, i.name);
+          return;
+        }
+      }
+      if (i.qty + d > info.stock) {
+        showStockLimitToast_(info.stock, i.name);
         return;
       }
     }
@@ -5938,6 +6283,242 @@ function total() {
     cart.reduce((a, b) => a + b.price * b.qty, 0).toLocaleString() + " ₸";
 }
 
+window._receiptKaspiGuard = {
+  sellerBlocked: false,
+  needsFreshConfirm: false,
+  needsReserveConfirm: false,
+};
+
+function updateReceiptConfirmLock_() {
+  const btnConfirm = document.getElementById("btn-confirm");
+  if (!btnConfirm) return;
+  const g = window._receiptKaspiGuard || {};
+  const freshCb = document.getElementById("r-kaspi-fresh-ack");
+  const reserveCb = document.getElementById("r-kaspi-reserve-ack");
+  const isLocked =
+    Boolean(g.sellerBlocked) ||
+    (Boolean(g.needsFreshConfirm) && (!freshCb || !freshCb.checked)) ||
+    (Boolean(g.needsReserveConfirm) && (!reserveCb || !reserveCb.checked));
+  btnConfirm.disabled = isLocked;
+  btnConfirm.classList.toggle("is-locked", isLocked);
+}
+window.updateReceiptConfirmLock_ = updateReceiptConfirmLock_;
+
+function renderReceiptKaspiWarning_() {
+  const warnEl = document.getElementById("r-kaspi-warning");
+  const btnConfirm = document.getElementById("btn-confirm");
+  window._receiptKaspiGuard = {
+    sellerBlocked: false,
+    needsFreshConfirm: false,
+    needsReserveConfirm: false,
+  };
+  if (warnEl) {
+    warnEl.innerHTML = "";
+    warnEl.style.display = "none";
+  }
+  if (btnConfirm) {
+    btnConfirm.disabled = false;
+    btnConfirm.classList.remove("is-locked");
+  }
+  if (!warnEl || mode !== "sale" || !isKaspiIntegrationEnabled_()) return;
+
+  const tr =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+  const isManager =
+    typeof isCurrentUserManager === "function"
+      ? isCurrentUserManager()
+      : false;
+  const nowMs = Date.now();
+  const FRESH_CHECK_TTL_MS = 10 * 60 * 1000;
+
+  const freshConflicts = [];
+  const minStockExceeds = [];
+  const activeReserves = [];
+
+  for (let i = 0; i < cart.length; i++) {
+    const c = cart[i];
+    if (!c) continue;
+    const info = getKaspiReserveLimitInfo_(c.id, c);
+    if (!info.isKaspiActive) continue;
+
+    const check =
+      c._kaspiCheck &&
+      nowMs - (Number(c._kaspiCheck.checkedAt) || 0) <= FRESH_CHECK_TTL_MS
+        ? c._kaspiCheck
+        : null;
+    const qtyNum = Number(c.qty) || 0;
+    const hasFreshConflict = Boolean(check && qtyNum > Number(check.realFree));
+
+    if (hasFreshConflict) {
+      freshConflicts.push({
+        name: c.name,
+        qty: qtyNum,
+        realFree: Math.max(0, Number(check.realFree) || 0),
+        totalRes:
+          (Number(check.reserved_qty) || 0) +
+          (Number(check.fresh_kaspi_reserve) || 0),
+      });
+    }
+
+    if (info.isManager && info.hasReserveRule && qtyNum > info.safeLimit) {
+      minStockExceeds.push({
+        name: c.name,
+        qty: qtyNum,
+        stock: info.stock,
+        minStock: info.minStock,
+        afterStock: Math.max(0, info.stock - qtyNum),
+      });
+    }
+
+    const totalActiveRes = Math.max(
+      info.reservedQty,
+      check
+        ? (Number(check.reserved_qty) || 0) +
+            (Number(check.fresh_kaspi_reserve) || 0)
+        : 0,
+    );
+    if (!hasFreshConflict && totalActiveRes > 0) {
+      activeReserves.push({
+        name: c.name,
+        reserved: totalActiveRes,
+        stock: Math.max(0, info.stock),
+      });
+    }
+  }
+
+  if (
+    freshConflicts.length === 0 &&
+    minStockExceeds.length === 0 &&
+    activeReserves.length === 0
+  ) {
+    return;
+  }
+
+  const helpLinkText =
+    tr.kaspi_reserve_help_link || "ℹ️ Как работает резерв Kaspi?";
+  const blocks = [];
+
+  if (freshConflicts.length > 0) {
+    const listHtml = freshConflicts
+      .map((item) => {
+        const line = String(
+          tr.receipt_kaspi_conflict_item ||
+            "{name}: в чеке {qty} шт., свободно {free} шт. (в резерве Kaspi: {res} шт.)",
+        )
+          .replace("{name}", item.name)
+          .replace("{qty}", String(item.qty))
+          .replace("{free}", String(item.realFree))
+          .replace("{res}", String(item.totalRes));
+        return `<li>${window.escapeHtml(line)}</li>`;
+      })
+      .join("");
+
+    if (!isManager) {
+      window._receiptKaspiGuard.sellerBlocked = true;
+      const title =
+        tr.receipt_kaspi_conflict_seller_title ||
+        "🚫 Продажа заблокирована: конфликт с резервом Kaspi";
+      const sub =
+        tr.receipt_kaspi_conflict_seller_desc ||
+        "На этот товар уже оформлен заказ в Kaspi. Уменьшите количество или обратитесь к менеджеру.";
+      blocks.push(`
+        <div class="r-kaspi-box r-kaspi-box--danger">
+          <div class="r-kaspi-box-title">${window.escapeHtml(title)}</div>
+          <ul class="r-kaspi-list">${listHtml}</ul>
+          <p class="r-kaspi-sub">${window.escapeHtml(sub)}</p>
+        </div>
+      `);
+    } else {
+      window._receiptKaspiGuard.needsFreshConfirm = true;
+      const title =
+        tr.receipt_kaspi_conflict_mgr_title ||
+        "⚠️ Конфликт со свежим резервом Kaspi";
+      const ackLabel =
+        tr.receipt_kaspi_conflict_mgr_ack ||
+        "Подтверждаю продажу несмотря на резерв Kaspi";
+      blocks.push(`
+        <div class="r-kaspi-box r-kaspi-box--danger">
+          <div class="r-kaspi-box-title">${window.escapeHtml(title)}</div>
+          <ul class="r-kaspi-list">${listHtml}</ul>
+          <label class="r-kaspi-ack-label">
+            <input type="checkbox" id="r-kaspi-fresh-ack" onchange="window.updateReceiptConfirmLock_()" />
+            <span>${window.escapeHtml(ackLabel)}</span>
+          </label>
+        </div>
+      `);
+    }
+  }
+
+  if (minStockExceeds.length > 0) {
+    window._receiptKaspiGuard.needsReserveConfirm = true;
+    const title =
+      tr.receipt_kaspi_reserve_mgr_title ||
+      "⚠️ Продажа из резерва для Kaspi";
+    const listHtml = minStockExceeds
+      .map((item) => {
+        const line = String(
+          tr.receipt_kaspi_reserve_mgr_item ||
+            "{name}: в чеке {qty} шт., резерв {reserve} шт., останется {after} шт.",
+        )
+          .replace("{name}", item.name)
+          .replace("{qty}", String(item.qty))
+          .replace("{reserve}", String(item.minStock))
+          .replace("{after}", String(item.afterStock));
+        return `<li>${window.escapeHtml(line)}</li>`;
+      })
+      .join("");
+    const ackLabel =
+      tr.receipt_kaspi_reserve_mgr_ack ||
+      "Подтверждаю продажу из резерва Kaspi (при остатке 0 сниму товар с продажи в Kaspi Pay вручную)";
+    blocks.push(`
+      <div class="r-kaspi-box r-kaspi-box--override">
+        <div class="r-kaspi-box-title">${window.escapeHtml(title)}</div>
+        <ul class="r-kaspi-list">${listHtml}</ul>
+        <label class="r-kaspi-ack-label">
+          <input type="checkbox" id="r-kaspi-reserve-ack" onchange="window.updateReceiptConfirmLock_()" />
+          <span>${window.escapeHtml(ackLabel)}</span>
+        </label>
+      </div>
+    `);
+  }
+
+  if (activeReserves.length > 0) {
+    const title =
+      tr.receipt_kaspi_active_res_title ||
+      "ℹ️ Есть активный резерв заказов Kaspi";
+    const listHtml = activeReserves
+      .map((item) => {
+        const line = String(
+          tr.receipt_kaspi_active_res_item ||
+            "{name}: в резерве Kaspi {res} шт. (сверх резерва свободно {stock} шт.)",
+        )
+          .replace("{name}", item.name)
+          .replace("{res}", String(item.reserved))
+          .replace("{stock}", String(item.stock));
+        return `<li>${window.escapeHtml(line)}</li>`;
+      })
+      .join("");
+    blocks.push(`
+      <div class="r-kaspi-box r-kaspi-box--info">
+        <div class="r-kaspi-box-title">${window.escapeHtml(title)}</div>
+        <ul class="r-kaspi-list">${listHtml}</ul>
+      </div>
+    `);
+  }
+
+  blocks.push(`
+    <button type="button" class="kaspi-reserve-help-link kaspi-reserve-help-link--full" data-i18n="kaspi_reserve_help_link" onclick="event.stopPropagation(); window.openContextHelp('kaspi_reserve');">
+      ${window.escapeHtml(helpLinkText)}
+    </button>
+  `);
+
+  warnEl.innerHTML = blocks.join("");
+  warnEl.style.display = "flex";
+  updateReceiptConfirmLock_();
+}
+
 function initPay(methodCode, methodName) {
   if (!cart.length) return;
   if (!validateCartStockForSale_()) return;
@@ -5972,17 +6553,44 @@ function initPay(methodCode, methodName) {
     translations[currentLang].txt_total +
     cart.reduce((a, b) => a + b.price * b.qty, 0).toLocaleString() +
     " ₸";
+  renderReceiptKaspiWarning_();
   document.getElementById("receipt-modal").style.display = "flex";
 }
 
 function cancelTx() {
   document.getElementById("receipt-modal").style.display = "none";
+  const warnEl = document.getElementById("r-kaspi-warning");
+  if (warnEl) {
+    warnEl.innerHTML = "";
+    warnEl.style.display = "none";
+  }
+  const btnConfirm = document.getElementById("btn-confirm");
+  if (btnConfirm) {
+    btnConfirm.disabled = false;
+    btnConfirm.classList.remove("is-locked");
+  }
+  window._receiptKaspiGuard = {
+    sellerBlocked: false,
+    needsFreshConfirm: false,
+    needsReserveConfirm: false,
+  };
 }
 
 async function confirmTx() {
   if (!cart.length) return;
   if (!validateCartStockForSale_()) {
-    document.getElementById("receipt-modal").style.display = "none";
+    cancelTx();
+    return;
+  }
+  const g = window._receiptKaspiGuard || {};
+  const freshCb = document.getElementById("r-kaspi-fresh-ack");
+  const reserveCb = document.getElementById("r-kaspi-reserve-ack");
+  if (
+    g.sellerBlocked ||
+    (g.needsFreshConfirm && (!freshCb || !freshCb.checked)) ||
+    (g.needsReserveConfirm && (!reserveCb || !reserveCb.checked))
+  ) {
+    updateReceiptConfirmLock_();
     return;
   }
   const btn = document.getElementById("btn-confirm");
@@ -6025,7 +6633,7 @@ async function confirmTx() {
     } else if (typeof window.recomputeAndRenderBottomTotals === "function") {
       window.recomputeAndRenderBottomTotals();
     }
-    document.getElementById("receipt-modal").style.display = "none";
+    cancelTx();
 
     cart.forEach((c) => {
       let dbItem = db.find((i) => String(i.id) === String(c.id));
@@ -16822,6 +17430,10 @@ window.openContextHelp = function (sectionKey) {
   const fallbackSections = {
     income: { ru: "income-ru.html", kz: "income-kz.html" },
     kaspi: { ru: "kaspi-ru.html", kz: "kaspi-kz.html" },
+    kaspi_reserve: {
+      ru: "kaspi-ru.html#block-reserve",
+      kz: "kaspi-kz.html#block-reserve",
+    },
     reports: { ru: "reports-ru.html", kz: "reports-kz.html" },
     database: { ru: "database-ru.html", kz: "database-kz.html" },
   };
@@ -16853,14 +17465,20 @@ window.openContextHelp = function (sectionKey) {
       ? fileSlug
       : baseUrl + fileSlug
     : "";
-  const rawGuideUrl = resolvedGuidePath
-    ? resolvedGuidePath +
-      (appVer && !/[?&]v=/.test(resolvedGuidePath)
-        ? (resolvedGuidePath.indexOf("?") === -1 ? "?" : "&") +
-          "v=" +
-          encodeURIComponent(appVer)
-        : "")
-    : "";
+  let rawGuideUrl = resolvedGuidePath;
+  if (rawGuideUrl && appVer) {
+    const hashIdx = rawGuideUrl.indexOf("#");
+    const basePart = hashIdx >= 0 ? rawGuideUrl.slice(0, hashIdx) : rawGuideUrl;
+    const hashPart = hashIdx >= 0 ? rawGuideUrl.slice(hashIdx) : "";
+    if (!/[?&]v=/.test(basePart)) {
+      rawGuideUrl =
+        basePart +
+        (basePart.indexOf("?") === -1 ? "?" : "&") +
+        "v=" +
+        encodeURIComponent(appVer) +
+        hashPart;
+    }
+  }
   const fullGuideUrl = rawGuideUrl
     ? window.appendHelpThemeParam(rawGuideUrl)
     : "";
