@@ -2098,11 +2098,13 @@ function notifyHelpViewerTheme(theme, persist = true) {
   }
 }
 
-function updateHelpViewerThemeBtn(theme) {
+function updateHelpViewerThemeBtn(theme, langOverride) {
   const btn = document.getElementById("help-viewer-theme-btn");
   if (!btn) return;
   const resolved = theme === "light" ? "light" : "dark";
   const activeLang =
+    (typeof langOverride === "string" && langOverride) ||
+    (typeof helpViewerLocalLang === "string" && helpViewerLocalLang) ||
     (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
     (typeof currentLang === "string" && currentLang) ||
     localStorage.getItem("pos_lang") ||
@@ -5788,14 +5790,16 @@ function buildKaspiCheckBtnHtml(itemIdOrObj) {
   }
 
   return `
-    <div style="width: 100%; margin-top: 8px;">
+    <div class="kaspi-cart-block">
         ${managerOverrideHtml}
-        <button type="button" class="kaspi-check-btn" data-item-id="${safeId}" data-i18n="kaspi_check_btn" onclick="checkKaspiFromCart(this.dataset.itemId, this)" style="width: 100%; background: var(--bg-card); color: var(--accent-red); border: 2px dashed var(--accent-red); padding: 10px; border-radius: 4px; font-size: 12px; font-weight: 900; cursor: pointer; text-transform: uppercase; transition: 0.2s;">
-            ${window.escapeHtml(btnText)}
-        </button>
-        <button type="button" class="kaspi-reserve-help-link kaspi-reserve-help-link--full" data-i18n="kaspi_reserve_help_link" onclick="event.stopPropagation(); window.openContextHelp('kaspi_reserve');">
-            ${window.escapeHtml(helpLinkText)}
-        </button>
+        <div class="kaspi-check-row">
+            <button type="button" class="kaspi-check-btn" data-item-id="${safeId}" data-i18n="kaspi_check_btn" onclick="checkKaspiFromCart(this.dataset.itemId, this)">
+                ${window.escapeHtml(btnText)}
+            </button>
+            <button type="button" class="kaspi-cart-help-btn" data-i18n-aria="kaspi_reserve_help_link" data-i18n-title="kaspi_reserve_help_link" aria-label="${window.escapeHtml(helpLinkText)}" title="${window.escapeHtml(helpLinkText)}" onclick="event.stopPropagation(); window.openContextHelp('kaspi_reserve');">
+                <span aria-hidden="true">ℹ️</span>
+            </button>
+        </div>
     </div>
   `;
 }
@@ -5855,7 +5859,7 @@ function update() {
       // ===============================================
 
       return `
-                <div class="cart-row" id="r-${safeId}" style="background: ${rowBgColor}; border: ${rowBorder}; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; border-radius: 4px; margin-bottom: 3px; color: var(--text-main);">
+                <div class="cart-row" id="r-${safeId}" style="background: ${rowBgColor}; border: ${rowBorder}; padding: 5px 8px; display: flex; flex-direction: column; gap: 4px; border-radius: 4px; margin-bottom: 3px; color: var(--text-main);">
                     
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div style="display: flex; align-items: center; gap: 6px; flex: 1; overflow-x: auto; white-space: nowrap; scrollbar-width: none;">
@@ -6061,7 +6065,12 @@ async function checkKaspiFromCart(itemId, btnElem) {
     const totalRes = reservedQty + freshReserve;
     const minStockVal = parseMinStockValue_(res.min_stock);
     const realFree = Math.max(0, liveStock - freshReserve);
-    const availNum = Math.max(0, realFree - minStockVal);
+    const safeLimit = Math.max(0, realFree - minStockVal);
+    const isManager =
+      typeof isCurrentUserManager === "function"
+        ? isCurrentUserManager()
+        : false;
+    const sellerAvail = minStockVal > 0 ? safeLimit : realFree;
     const pcsShort = tr.kaspi_pcs_short || "шт.";
     const availLabel = tr.kaspi_avail_short || "Доступно:";
     const isKaspiNotConfigured =
@@ -6100,7 +6109,7 @@ async function checkKaspiFromCart(itemId, btnElem) {
         fresh_kaspi_reserve: freshReserve,
         min_stock: minStockVal,
         realFree: realFree,
-        available: availNum,
+        available: safeLimit,
         safe: Boolean(res.safe),
         kaspi_checked: Boolean(res.kaspi_checked),
         kaspi_error: Boolean(res.kaspi_error),
@@ -6118,26 +6127,28 @@ async function checkKaspiFromCart(itemId, btnElem) {
         ? tr.kaspi_not_configured_note || "(Kaspi не настроен, проверка по базе)"
         : "";
     const statusNoteHtml = statusNoteText
-      ? `<div style="font-size: 10px; font-weight: 600; opacity: 0.9; margin-top: 3px; text-transform: none;">${window.escapeHtml(statusNoteText)}</div>`
+      ? `<div style="font-size: 10px; font-weight: 600; opacity: 0.9; margin-top: 2px; text-transform: none;">${window.escapeHtml(statusNoteText)}</div>`
       : "";
 
     liveBtn.classList.remove("kaspi-check-btn--warn");
+    liveBtn.classList.add("kaspi-check-btn--result");
 
     // 2. Прямой конфликт: в чеке больше, чем реальный свободный остаток с учётом свежих заказов Kaspi
     if (requestedQty > realFree) {
       liveBtn.style.background = "var(--accent-red)";
       liveBtn.style.color = "#ffffff";
       liveBtn.style.border = "2px solid var(--accent-red)";
+      const conflictFree = isManager ? realFree : sellerAvail;
       const conflictText = String(
         tr.kaspi_check_conflict || "⚠️ В резерве Kaspi: свободно {free} шт.",
-      ).replace("{free}", String(realFree));
+      ).replace("{free}", String(conflictFree));
       const freshPart =
         freshReserve > 0 && reservedQty > 0
           ? ` (+${freshReserve} ${tr.kaspi_fresh_label || "нов."})`
           : "";
       const resSubHtml =
         totalRes > 0
-          ? `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(tr.kaspi_danger || "ТОВАР В РЕЗЕРВЕ KASPI:")} ${totalRes}${window.escapeHtml(freshPart)} ${window.escapeHtml(pcsShort)}</div>`
+          ? `<div style="font-size: 10.5px; font-weight: 700; margin-top: 2px;">${window.escapeHtml(tr.kaspi_danger || "ТОВАР В РЕЗЕРВЕ KASPI:")} ${totalRes}${window.escapeHtml(freshPart)} ${window.escapeHtml(pcsShort)}</div>`
           : "";
       liveBtn.innerHTML =
         `<span>${window.escapeHtml(conflictText)}</span>` +
@@ -6147,48 +6158,86 @@ async function checkKaspiFromCart(itemId, btnElem) {
       return;
     }
 
-    // 3. Активный резерв Kaspi есть, но свободного остатка для продажи в зале хватает (жёлтый инфо-статус)
+    // 3. Активный резерв заказов Kaspi есть (fresh_kaspi_reserve > 0 или reserved_qty > 0)
     if (totalRes > 0) {
+      if (!isManager && minStockVal > 0 && requestedQty > sellerAvail) {
+        liveBtn.style.background = "var(--accent-red)";
+        liveBtn.style.color = "#ffffff";
+        liveBtn.style.border = "2px solid var(--accent-red)";
+        const sellerBlockedResText = String(
+          tr.kaspi_check_reserve_conflict_seller_min ||
+            "⚠️ Заказов Kaspi: {res} шт. • Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi)",
+        )
+          .replace("{res}", String(totalRes))
+          .replace("{safe}", String(sellerAvail))
+          .replace("{min}", String(minStockVal));
+        liveBtn.innerHTML =
+          `<span>${window.escapeHtml(sellerBlockedResText)}</span>` +
+          statusNoteHtml;
+        if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+        return;
+      }
+
       liveBtn.classList.add("kaspi-check-btn--warn");
       liveBtn.style.background = "";
       liveBtn.style.color = "";
       liveBtn.style.border = "";
-      const infoText = String(
-        tr.kaspi_check_reserve_ok ||
-          "ℹ️ Резерв Kaspi: {res} шт., сверх резерва свободно {free} шт.",
-      )
-        .replace("{res}", String(totalRes))
-        .replace("{free}", String(realFree));
-      const reserveLimitSub =
-        minStockVal > 0 && liveStock - requestedQty < minStockVal
-          ? `<div style="font-size: 10.5px; font-weight: 700; margin-top: 3px; text-transform: none;">${window.escapeHtml(tr.kaspi_min_stock_danger || "РЕЗЕРВ ДЛЯ KASPI:")} ${minStockVal} ${window.escapeHtml(pcsShort)}</div>`
-          : "";
+      let infoText = "";
+      if (minStockVal > 0) {
+        infoText = isManager
+          ? String(
+              tr.kaspi_check_reserve_ok_mgr_min ||
+                "ℹ️ Заказов Kaspi: {res} шт. • Для кассы: {safe} шт. (резерв Kaspi: {min} шт., всего свободно: {free} шт.)",
+            )
+              .replace("{res}", String(totalRes))
+              .replace("{safe}", String(safeLimit))
+              .replace("{min}", String(minStockVal))
+              .replace("{free}", String(realFree))
+          : String(
+              tr.kaspi_check_reserve_ok_seller_min ||
+                "ℹ️ Заказов Kaspi: {res} шт. • Доступно к продаже: {safe} шт. (резерв Kaspi: {min} шт.)",
+            )
+              .replace("{res}", String(totalRes))
+              .replace("{safe}", String(sellerAvail))
+              .replace("{min}", String(minStockVal));
+      } else {
+        infoText = String(
+          tr.kaspi_check_reserve_ok ||
+            "ℹ️ Резерв Kaspi: {res} шт., сверх резерва свободно {free} шт.",
+        )
+          .replace("{res}", String(totalRes))
+          .replace("{free}", String(realFree));
+      }
       liveBtn.innerHTML =
-        `<span>${window.escapeHtml(infoText)}</span>` +
-        reserveLimitSub +
-        statusNoteHtml;
+        `<span>${window.escapeHtml(infoText)}</span>` + statusNoteHtml;
       return;
     }
 
-    // 4. Резервов заказов Kaspi нет (0) и лимит min_stock не задет
-    if (res.safe === true && liveStock - requestedQty >= minStockVal) {
-      liveBtn.style.background = "var(--bg-success-dim)";
-      liveBtn.style.color = "var(--accent-green)";
-      liveBtn.style.border = "2px solid var(--accent-green)";
-      liveBtn.innerHTML =
-        `✅ ${window.escapeHtml(tr.kaspi_safe || "В РЕЗЕРВЕ ЧИСТО. МОЖНО ПРОДАВАТЬ")} <span style="margin-left: 4px; font-weight: 900;">(${window.escapeHtml(availLabel)} ${realFree} ${window.escapeHtml(pcsShort)})</span>` +
-        statusNoteHtml;
-      return;
-    }
-
-    // 5. Резервов заказов Kaspi нет (0), но задет настроенный резерв min_stock (или токен удалили)
+    // 4. Токен Kaspi не настроен (проверка только по базе)
     if (isKaspiNotConfigured) {
       liveBtn.style.background = "var(--bg-hover)";
       liveBtn.style.color = "var(--text-main)";
       liveBtn.style.border = "2px solid var(--border-focus)";
+      const notCfgSub =
+        minStockVal > 0
+          ? isManager
+            ? String(
+                tr.kaspi_not_cfg_mgr_min ||
+                  "Для кассы: {safe} шт. (резерв Kaspi: {min} шт., всего: {free} шт.)",
+              )
+                .replace("{safe}", String(safeLimit))
+                .replace("{min}", String(minStockVal))
+                .replace("{free}", String(realFree))
+            : String(
+                tr.kaspi_not_cfg_seller_min ||
+                  "Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi)",
+              )
+                .replace("{safe}", String(sellerAvail))
+                .replace("{min}", String(minStockVal))
+          : `${availLabel} ${realFree} ${pcsShort}`;
       liveBtn.innerHTML =
         `⚙️ ${window.escapeHtml(tr.kaspi_no_token || "ТОКЕН KASPI НЕ НАСТРОЕН")}` +
-        `<div style="font-size: 11px; font-weight: 700; margin-top: 3px;">${window.escapeHtml(tr.kaspi_min_stock_danger || "РЕЗЕРВ ДЛЯ KASPI:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${realFree} ${window.escapeHtml(pcsShort)}</div>` +
+        `<div style="font-size: 10.5px; font-weight: 700; margin-top: 2px;">${window.escapeHtml(notCfgSub)}</div>` +
         statusNoteHtml;
       showKaspiCheckToast_(
         "info",
@@ -6197,12 +6246,56 @@ async function checkKaspiFromCart(itemId, btnElem) {
       return;
     }
 
+    // 5. Активных заказов Kaspi нет (0) и задан резерв для Kaspi (min_stock > 0)
+    if (minStockVal > 0) {
+      if (!isManager) {
+        const isSellerBlocked = requestedQty > sellerAvail;
+        if (isSellerBlocked) {
+          liveBtn.style.background = "var(--accent-red)";
+          liveBtn.style.color = "#ffffff";
+          liveBtn.style.border = "2px solid var(--accent-red)";
+          if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+        } else {
+          liveBtn.style.background = "var(--bg-success-dim)";
+          liveBtn.style.color = "var(--accent-green)";
+          liveBtn.style.border = "2px solid var(--accent-green)";
+        }
+        const sellerZeroText = String(
+          (isSellerBlocked
+            ? tr.kaspi_check_zero_seller_blocked
+            : tr.kaspi_check_zero_seller_min) ||
+            (isSellerBlocked
+              ? "⚠️ Заказов Kaspi: 0 • Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi — не для продажи)"
+              : "✅ Заказов Kaspi: 0 • Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi — не для продажи)"),
+        )
+          .replace("{safe}", String(sellerAvail))
+          .replace("{min}", String(minStockVal));
+        liveBtn.innerHTML =
+          `<span>${window.escapeHtml(sellerZeroText)}</span>` + statusNoteHtml;
+        return;
+      }
+
+      liveBtn.style.background = "var(--bg-success-dim)";
+      liveBtn.style.color = "var(--accent-green)";
+      liveBtn.style.border = "2px solid var(--accent-green)";
+      const mgrZeroText = String(
+        tr.kaspi_check_zero_mgr_min ||
+          "✅ Заказов Kaspi: 0 • Для кассы: {safe} шт. (резерв Kaspi: {min} шт., всего: {free} шт.)",
+      )
+        .replace("{safe}", String(safeLimit))
+        .replace("{min}", String(minStockVal))
+        .replace("{free}", String(realFree));
+      liveBtn.innerHTML =
+        `<span>${window.escapeHtml(mgrZeroText)}</span>` + statusNoteHtml;
+      return;
+    }
+
+    // 6. Активных заказов Kaspi нет (0) и резерв для Kaspi не задан (min_stock === 0)
     liveBtn.style.background = "var(--bg-success-dim)";
     liveBtn.style.color = "var(--accent-green)";
     liveBtn.style.border = "2px solid var(--accent-green)";
     liveBtn.innerHTML =
-      `✅ ${window.escapeHtml(tr.kaspi_reserve_zero || "Резерв Kaspi: 0")} ${window.escapeHtml(pcsShort)}` +
-      `<div style="font-size: 11px; font-weight: 700; color: var(--accent-yellow); margin-top: 3px;">🛡️ ${window.escapeHtml(tr.kaspi_min_stock_danger || "РЕЗЕРВ ДЛЯ KASPI:")} ${minStockVal} ${window.escapeHtml(pcsShort)} • ${window.escapeHtml(availLabel)} ${realFree} ${window.escapeHtml(pcsShort)}</div>` +
+      `✅ ${window.escapeHtml(tr.kaspi_safe || "В РЕЗЕРВЕ ЧИСТО. МОЖНО ПРОДАВАТЬ")} <span style="margin-left: 4px; font-weight: 900;">(${window.escapeHtml(availLabel)} ${realFree} ${window.escapeHtml(pcsShort)})</span>` +
       statusNoteHtml;
     return;
   } catch (e) {
@@ -10775,7 +10868,7 @@ function runAppStartup_() {
         // Клавиатура скрыта — возвращаем управление CSS 100dvh, чтобы адресная строка браузера работала корректно
         document.body.style.height = "";
         document.body.classList.remove("keyboard-open");
-        if (csEl) csEl.style.maxHeight = "40dvh";
+        if (csEl) csEl.style.maxHeight = "";
         baseHeight = Math.max(layoutHeight, currentHeight);
         if (wasKeyboardOpen) {
           wasKeyboardOpen = false;
@@ -17406,26 +17499,7 @@ window.openContextHelp = function (sectionKey) {
     (typeof currentLang === "string" && currentLang) ||
     localStorage.getItem("pos_lang") ||
     "ru";
-  const lang = rawLang === "kz" ? "kz" : "ru";
-
-  const dict =
-    typeof translations !== "undefined" && translations
-      ? translations[lang] || translations.ru || {}
-      : {};
-  const fallbackDict =
-    typeof translations !== "undefined" && translations && translations.ru
-      ? translations.ru
-      : {};
-
-  const titleText =
-    dict[`help_${key}_title`] || fallbackDict[`help_${key}_title`] || "";
-  const bodyHtml =
-    dict[`help_${key}_body`] || fallbackDict[`help_${key}_body`] || "";
-  const guideLabel =
-    dict.help_open_full_guide || fallbackDict.help_open_full_guide || "";
-  const backLabel =
-    dict.help_back_to_pos || fallbackDict.help_back_to_pos || "";
-  const closeLabel = dict.help_close || fallbackDict.help_close || "";
+  let modalLang = rawLang === "kz" ? "kz" : "ru";
 
   const fallbackSections = {
     income: { ru: "income-ru.html", kz: "income-kz.html" },
@@ -17444,9 +17518,6 @@ window.openContextHelp = function (sectionKey) {
     HELP_LINKS[key] !== null
       ? HELP_LINKS[key]
       : fallbackSections[key] || null;
-  const fileSlug = sectionEntry
-    ? String(sectionEntry[lang] || sectionEntry.ru || "").trim()
-    : "";
   const baseUrl =
     typeof HELP_BASE_URL !== "undefined" && HELP_BASE_URL
       ? String(HELP_BASE_URL)
@@ -17455,33 +17526,38 @@ window.openContextHelp = function (sectionKey) {
     typeof APP_VERSION !== "undefined" && APP_VERSION
       ? String(APP_VERSION)
       : "";
-  const isFullOrPrefixedUrl =
-    /^https?:\/\//i.test(fileSlug) ||
-    fileSlug.startsWith("/") ||
-    fileSlug.startsWith("./") ||
-    fileSlug.startsWith("../");
-  const resolvedGuidePath = fileSlug
-    ? isFullOrPrefixedUrl
-      ? fileSlug
-      : baseUrl + fileSlug
-    : "";
-  let rawGuideUrl = resolvedGuidePath;
-  if (rawGuideUrl && appVer) {
-    const hashIdx = rawGuideUrl.indexOf("#");
-    const basePart = hashIdx >= 0 ? rawGuideUrl.slice(0, hashIdx) : rawGuideUrl;
-    const hashPart = hashIdx >= 0 ? rawGuideUrl.slice(hashIdx) : "";
-    if (!/[?&]v=/.test(basePart)) {
-      rawGuideUrl =
-        basePart +
-        (basePart.indexOf("?") === -1 ? "?" : "&") +
-        "v=" +
-        encodeURIComponent(appVer) +
-        hashPart;
+
+  const resolveGuideUrlForLang = (targetLang) => {
+    const safeLang = targetLang === "kz" ? "kz" : "ru";
+    const fileSlug = sectionEntry
+      ? String(sectionEntry[safeLang] || sectionEntry.ru || "").trim()
+      : "";
+    if (!fileSlug) return "";
+    const isFullOrPrefixedUrl =
+      /^https?:\/\//i.test(fileSlug) ||
+      fileSlug.startsWith("/") ||
+      fileSlug.startsWith("./") ||
+      fileSlug.startsWith("../");
+    let rawGuideUrl = isFullOrPrefixedUrl ? fileSlug : baseUrl + fileSlug;
+    if (rawGuideUrl && appVer) {
+      const hashIdx = rawGuideUrl.indexOf("#");
+      const basePart =
+        hashIdx >= 0 ? rawGuideUrl.slice(0, hashIdx) : rawGuideUrl;
+      const hashPart = hashIdx >= 0 ? rawGuideUrl.slice(hashIdx) : "";
+      if (!/[?&]v=/.test(basePart)) {
+        rawGuideUrl =
+          basePart +
+          (basePart.indexOf("?") === -1 ? "?" : "&") +
+          "v=" +
+          encodeURIComponent(appVer) +
+          hashPart;
+      }
     }
-  }
-  const fullGuideUrl = rawGuideUrl
-    ? window.appendHelpThemeParam(rawGuideUrl)
-    : "";
+    return rawGuideUrl ? window.appendHelpThemeParam(rawGuideUrl) : "";
+  };
+
+  let currentGuideUrl = "";
+  let currentBackLabel = "";
 
   const overlay = document.createElement("div");
   overlay.id = "context-help-modal";
@@ -17522,47 +17598,116 @@ window.openContextHelp = function (sectionKey) {
 
   const titleEl = document.createElement("h3");
   titleEl.className = "ctx-help-title";
-  titleEl.textContent = titleText;
 
   titleWrap.appendChild(badge);
   titleWrap.appendChild(titleEl);
 
+  const headerActions = document.createElement("div");
+  headerActions.className = "ctx-help-header-actions";
+
+  const langGroup = document.createElement("div");
+  langGroup.className = "ctx-help-lang-group ctx-help-modal-lang-group";
+  langGroup.setAttribute("role", "group");
+
+  const ruBtn = document.createElement("button");
+  ruBtn.type = "button";
+  ruBtn.className = "ctx-help-lang-btn";
+  ruBtn.textContent = "RU";
+  ruBtn.addEventListener("click", () => renderModalContent("ru"));
+
+  const langSep = document.createElement("span");
+  langSep.className = "ctx-help-lang-sep";
+  langSep.setAttribute("aria-hidden", "true");
+  langSep.textContent = "|";
+
+  const kzBtn = document.createElement("button");
+  kzBtn.type = "button";
+  kzBtn.className = "ctx-help-lang-btn";
+  kzBtn.textContent = "KZ";
+  kzBtn.addEventListener("click", () => renderModalContent("kz"));
+
+  langGroup.appendChild(ruBtn);
+  langGroup.appendChild(langSep);
+  langGroup.appendChild(kzBtn);
+
   const closeXBtn = document.createElement("button");
   closeXBtn.type = "button";
   closeXBtn.className = "modal-close-btn";
-  closeXBtn.setAttribute("aria-label", closeLabel || "Close");
   closeXBtn.textContent = "×";
   closeXBtn.addEventListener("click", closeModal);
 
+  headerActions.appendChild(langGroup);
+  headerActions.appendChild(closeXBtn);
+
   header.appendChild(titleWrap);
-  header.appendChild(closeXBtn);
+  header.appendChild(headerActions);
 
   const bodyEl = document.createElement("div");
   bodyEl.className = "ctx-help-body";
-  bodyEl.innerHTML = bodyHtml;
+
+  const actions = document.createElement("div");
+  actions.className = "ctx-help-actions";
+
+  const guideBtn = document.createElement("button");
+  guideBtn.type = "button";
+  guideBtn.className = "ctx-help-btn ctx-help-btn--guide";
+  guideBtn.addEventListener("click", () => {
+    if (!currentGuideUrl) return;
+    if (!navigator.onLine) {
+      showOfflineHelpNotice(modalLang);
+      return;
+    }
+    closeModal();
+    window.openContextHelpViewer(currentGuideUrl, currentBackLabel);
+  });
+  actions.appendChild(guideBtn);
+
+  const renderModalContent = (targetLang) => {
+    modalLang = targetLang === "kz" ? "kz" : "ru";
+    const dict =
+      typeof translations !== "undefined" && translations
+        ? translations[modalLang] || translations.ru || {}
+        : {};
+    const fallbackDict =
+      typeof translations !== "undefined" && translations && translations.ru
+        ? translations.ru
+        : {};
+
+    titleEl.textContent =
+      dict[`help_${key}_title`] || fallbackDict[`help_${key}_title`] || "";
+    bodyEl.innerHTML =
+      dict[`help_${key}_body`] || fallbackDict[`help_${key}_body`] || "";
+    const closeLabel =
+      dict.help_viewer_close_aria ||
+      dict.help_close ||
+      fallbackDict.help_close ||
+      "Close";
+    const langAria =
+      dict.help_lang_switch_aria ||
+      fallbackDict.help_lang_switch_aria ||
+      "Выбор языка справки";
+    closeXBtn.setAttribute("aria-label", closeLabel);
+    closeXBtn.setAttribute("title", closeLabel);
+    langGroup.setAttribute("aria-label", langAria);
+
+    ruBtn.classList.toggle("active", modalLang === "ru");
+    ruBtn.setAttribute("aria-pressed", modalLang === "ru" ? "true" : "false");
+    kzBtn.classList.toggle("active", modalLang === "kz");
+    kzBtn.setAttribute("aria-pressed", modalLang === "kz" ? "true" : "false");
+
+    currentGuideUrl = resolveGuideUrlForLang(modalLang);
+    currentBackLabel =
+      dict.help_back_to_pos || fallbackDict.help_back_to_pos || "← Назад";
+    guideBtn.textContent =
+      dict.help_open_full_guide || fallbackDict.help_open_full_guide || "";
+    actions.style.display = currentGuideUrl ? "" : "none";
+  };
+
+  renderModalContent(modalLang);
 
   card.appendChild(header);
   card.appendChild(bodyEl);
-
-  if (fullGuideUrl) {
-    const actions = document.createElement("div");
-    actions.className = "ctx-help-actions";
-
-    const guideBtn = document.createElement("button");
-    guideBtn.type = "button";
-    guideBtn.className = "ctx-help-btn ctx-help-btn--guide";
-    guideBtn.textContent = guideLabel;
-    guideBtn.addEventListener("click", () => {
-      if (!navigator.onLine) {
-        showOfflineHelpNotice(lang);
-        return;
-      }
-      closeModal();
-      window.openContextHelpViewer(fullGuideUrl, backLabel);
-    });
-    actions.appendChild(guideBtn);
-    card.appendChild(actions);
-  }
+  card.appendChild(actions);
   overlay.appendChild(card);
 
   document.body.appendChild(overlay);
@@ -17572,6 +17717,7 @@ let helpHistoryStack = [];
 let isHelpGoingBack = false;
 let helpViewerBaseUrl = "";
 let currentHelpViewerHash = "";
+let helpViewerLocalLang = "ru";
 let pendingHelpRestoreFile = "";
 let pendingHelpRestoreScrollY = null;
 let pendingHelpRestoreDetails = null;
@@ -17888,6 +18034,92 @@ function restoreHelpViewerReadingState(iframe, state) {
   } catch (e) {}
 }
 
+function updateHelpViewerLocalChrome_(lang) {
+  const safeLang = lang === "kz" ? "kz" : "ru";
+  helpViewerLocalLang = safeLang;
+  updateHelpViewerLangButtons(safeLang);
+
+  const dict =
+    typeof translations !== "undefined" && translations
+      ? translations[safeLang] || translations.ru || {}
+      : {};
+  const fallbackDict =
+    typeof translations !== "undefined" && translations && translations.ru
+      ? translations.ru
+      : {};
+
+  const backBtn = document.getElementById("help-viewer-back-btn");
+  if (backBtn) {
+    backBtn.textContent =
+      dict.help_back_to_pos || fallbackDict.help_back_to_pos || "← Назад";
+  }
+
+  const closeAria =
+    dict.help_viewer_close_aria ||
+    fallbackDict.help_viewer_close_aria ||
+    "Закрыть";
+  const closeBtn = document.getElementById("help-viewer-close-btn");
+  if (closeBtn) {
+    closeBtn.setAttribute("aria-label", closeAria);
+    closeBtn.setAttribute("title", closeAria);
+  }
+
+  const langGroup = document.querySelector(
+    "#context-help-viewer .ctx-help-lang-group",
+  );
+  if (langGroup) {
+    langGroup.setAttribute(
+      "aria-label",
+      dict.help_lang_switch_aria ||
+        fallbackDict.help_lang_switch_aria ||
+        "Выбор языка справки",
+    );
+  }
+
+  const viewerFrame = document.querySelector("#context-help-viewer iframe");
+  if (viewerFrame) {
+    viewerFrame.setAttribute("title", closeAria);
+  }
+
+  if (typeof updateHelpViewerThemeBtn === "function") {
+    updateHelpViewerThemeBtn(window.getHelpViewerTheme(), safeLang);
+  }
+}
+
+function scrollHelpViewerToHash_(iframe, hash) {
+  const normalized = normalizeHelpHash(hash);
+  if (!iframe || !normalized) return;
+  const targetId = normalized.slice(1);
+  if (!targetId) return;
+  try {
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument || (win && win.document);
+    if (!win || !doc) return;
+    const targetEl = doc.getElementById(targetId);
+    if (!targetEl) return;
+    let parent = targetEl;
+    while (parent && parent.nodeType === 1) {
+      if (parent.tagName === "DETAILS" && !parent.open) {
+        parent.open = true;
+      }
+      parent = parent.parentElement;
+    }
+    const doScroll = () => {
+      try {
+        targetEl.scrollIntoView({ block: "start", behavior: "instant" });
+      } catch (e) {
+        try {
+          targetEl.scrollIntoView(true);
+        } catch (ignore) {}
+      }
+    };
+    doScroll();
+    if (typeof win.requestAnimationFrame === "function") {
+      win.requestAnimationFrame(doScroll);
+    }
+  } catch (e) {}
+}
+
 function switchHelpViewerLang(targetLang) {
   const safeLang = targetLang === "kz" ? "kz" : "ru";
   const iframe = document.querySelector("#context-help-viewer iframe");
@@ -17897,12 +18129,14 @@ function switchHelpViewerLang(targetLang) {
     helpHistoryStack.length > 0
       ? helpHistoryStack[helpHistoryStack.length - 1].file
       : "";
+  let liveHash = "";
 
   try {
     if (iframe.contentWindow && iframe.contentWindow.location) {
       const livePath = String(iframe.contentWindow.location.pathname || "");
       const liveFile = extractHelpFileName(livePath);
       if (liveFile) currentFile = liveFile;
+      liveHash = normalizeHelpHash(iframe.contentWindow.location.hash || "");
     }
   } catch (e) {}
 
@@ -17910,34 +18144,24 @@ function switchHelpViewerLang(targetLang) {
     currentFile = extractHelpFileName(iframe.src) || getHelpIndexFile(safeLang);
   }
 
-  const nextFile = applyLangToHelpFile(currentFile, safeLang);
-  updateHelpViewerLangButtons(safeLang);
+  const preservedHash =
+    liveHash ||
+    normalizeHelpHash(currentHelpViewerHash) ||
+    extractHelpHash(iframe.src);
 
-  const prevAppLang =
-    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
-    (typeof currentLang === "string" && currentLang) ||
-    localStorage.getItem("pos_lang") ||
-    "ru";
-  if (prevAppLang !== safeLang) {
-    if (typeof window.applyLanguage === "function") {
-      window.applyLanguage(safeLang);
-    } else if (typeof applyLanguage === "function") {
-      applyLanguage(safeLang);
-    }
-    if (typeof syncSetupScreenControls_ === "function") {
-      syncSetupScreenControls_();
-    }
-  }
-  updateHelpViewerThemeBtn(window.getHelpViewerTheme());
+  const nextFile = applyLangToHelpFile(currentFile, safeLang);
+  updateHelpViewerLocalChrome_(safeLang);
 
   if (nextFile.toLowerCase() === String(currentFile || "").toLowerCase()) {
     return;
   }
 
-  const savedReadingState = captureHelpViewerReadingState(iframe);
+  const savedReadingState = preservedHash
+    ? null
+    : captureHelpViewerReadingState(iframe);
 
   resetPendingHelpRestore();
-  currentHelpViewerHash = "";
+  currentHelpViewerHash = preservedHash;
   if (helpHistoryStack.length > 0) {
     helpHistoryStack[helpHistoryStack.length - 1].file = nextFile;
   } else {
@@ -17945,7 +18169,16 @@ function switchHelpViewerLang(targetLang) {
   }
   updateHelpViewerBackBtn();
 
-  if (savedReadingState) {
+  if (preservedHash) {
+    const onLangSwitchHashLoad = () => {
+      pendingHelpLangLoadCleanup = null;
+      scrollHelpViewerToHash_(iframe, preservedHash);
+    };
+    iframe.addEventListener("load", onLangSwitchHashLoad, { once: true });
+    pendingHelpLangLoadCleanup = () => {
+      iframe.removeEventListener("load", onLangSwitchHashLoad);
+    };
+  } else if (savedReadingState) {
     const onLangSwitchLoad = () => {
       pendingHelpLangLoadCleanup = null;
       restoreHelpViewerReadingState(iframe, savedReadingState);
@@ -17956,7 +18189,7 @@ function switchHelpViewerLang(targetLang) {
     };
   }
 
-  iframe.src = buildHelpViewerUrl(nextFile, "");
+  iframe.src = buildHelpViewerUrl(nextFile, preservedHash);
 }
 window.switchHelpViewerLang = switchHelpViewerLang;
 
@@ -18035,10 +18268,12 @@ function goHelpBack() {
   const poppedEntry = helpHistoryStack.pop();
   const prevEntry = helpHistoryStack[helpHistoryStack.length - 1];
   const activeLang =
-    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
-    (typeof currentLang === "string" && currentLang) ||
-    localStorage.getItem("pos_lang") ||
-    "ru";
+    helpViewerLocalLang === "kz" || helpViewerLocalLang === "ru"
+      ? helpViewerLocalLang
+      : (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+        (typeof currentLang === "string" && currentLang) ||
+        localStorage.getItem("pos_lang") ||
+        "ru";
   const localizedFile = applyLangToHelpFile(prevEntry.file, activeLang);
   prevEntry.file = localizedFile;
 
@@ -18069,7 +18304,7 @@ function goHelpBack() {
   pendingHelpNavReceived = false;
   pendingHelpIframeLoaded = false;
   updateHelpViewerBackBtn();
-  updateHelpViewerLangButtons(detectHelpFileLang(localizedFile, activeLang));
+  updateHelpViewerLocalChrome_(detectHelpFileLang(localizedFile, activeLang));
 
   if (iframe) {
     iframe.src = buildHelpViewerUrl(localizedFile);
@@ -18103,6 +18338,7 @@ window.openContextHelpViewer = function (url, backLabel) {
   const initialFile = extractHelpFileName(url);
   const initialHash = extractHelpHash(url);
   const initialDocLang = detectHelpFileLang(initialFile, langKey);
+  helpViewerLocalLang = initialDocLang;
   const activeHelpTheme =
     typeof window.getHelpViewerTheme === "function"
       ? window.getHelpViewerTheme()
@@ -18117,7 +18353,7 @@ window.openContextHelpViewer = function (url, backLabel) {
 
   const dict =
     typeof translations !== "undefined" && translations
-      ? translations[langKey] || translations.ru || {}
+      ? translations[initialDocLang] || translations.ru || {}
       : {};
   const fallbackDict =
     typeof translations !== "undefined" && translations && translations.ru
@@ -18157,7 +18393,6 @@ window.openContextHelpViewer = function (url, backLabel) {
   backBtn.type = "button";
   backBtn.id = "help-viewer-back-btn";
   backBtn.className = "ctx-help-viewer-back";
-  backBtn.setAttribute("data-i18n", "help_back_to_pos");
   backBtn.textContent = resolvedBackLabel;
   backBtn.hidden =
     helpHistoryStack.length === 0 ||
@@ -18166,13 +18401,19 @@ window.openContextHelpViewer = function (url, backLabel) {
   leftSlot.appendChild(backBtn);
   header.appendChild(leftSlot);
 
-  const controlsSlot = document.createElement("div");
-  controlsSlot.className = "ctx-help-viewer-controls";
+  const rightSlot = document.createElement("div");
+  rightSlot.className = "ctx-help-viewer-right";
+
+  const themeBtn = document.createElement("button");
+  themeBtn.type = "button";
+  themeBtn.id = "help-viewer-theme-btn";
+  themeBtn.className = "ctx-help-theme-btn";
+  themeBtn.addEventListener("click", () => window.toggleHelpViewerTheme());
+  rightSlot.appendChild(themeBtn);
 
   const langGroup = document.createElement("div");
   langGroup.className = "ctx-help-lang-group";
   langGroup.setAttribute("role", "group");
-  langGroup.setAttribute("data-i18n-aria", "help_lang_switch_aria");
   langGroup.setAttribute("aria-label", resolvedLangAria);
 
   const ruBtn = document.createElement("button");
@@ -18197,26 +18438,12 @@ window.openContextHelpViewer = function (url, backLabel) {
   langGroup.appendChild(ruBtn);
   langGroup.appendChild(langSep);
   langGroup.appendChild(kzBtn);
-  controlsSlot.appendChild(langGroup);
-
-  const themeBtn = document.createElement("button");
-  themeBtn.type = "button";
-  themeBtn.id = "help-viewer-theme-btn";
-  themeBtn.className = "ctx-help-theme-btn";
-  themeBtn.addEventListener("click", () => window.toggleHelpViewerTheme());
-  controlsSlot.appendChild(themeBtn);
-
-  header.appendChild(controlsSlot);
-
-  const rightSlot = document.createElement("div");
-  rightSlot.className = "ctx-help-viewer-right";
+  rightSlot.appendChild(langGroup);
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.id = "help-viewer-close-btn";
   closeBtn.className = "modal-close-btn ctx-help-viewer-close";
-  closeBtn.setAttribute("data-i18n-aria", "help_viewer_close_aria");
-  closeBtn.setAttribute("data-i18n-title", "help_viewer_close_aria");
   closeBtn.setAttribute("aria-label", resolvedCloseAria);
   closeBtn.setAttribute("title", resolvedCloseAria);
   closeBtn.textContent = "×";
@@ -18258,8 +18485,8 @@ window.openContextHelpViewer = function (url, backLabel) {
   viewer.appendChild(frameWrap);
   document.body.appendChild(viewer);
   updateHelpViewerBackBtn();
-  updateHelpViewerLangButtons(initialDocLang);
-  updateHelpViewerThemeBtn(activeHelpTheme);
+  updateHelpViewerLocalChrome_(initialDocLang);
+  updateHelpViewerThemeBtn(activeHelpTheme, initialDocLang);
 };
 
 // Синхронизация языка, истории переходов и позиции прокрутки из встроенного справочника (iframe)
@@ -18357,8 +18584,20 @@ if (!window._tcHelpLangListenerBound) {
     if (msgType === "tc-help-nav") {
       const incomingFile = extractHelpFileName(event.data.file);
       if (!incomingFile) return;
-      currentHelpViewerHash = normalizeHelpHash(event.data.hash);
-      updateHelpViewerLangButtons(detectHelpFileLang(incomingFile, "ru"));
+      const navHash = normalizeHelpHash(event.data.hash);
+      const prevTopFile =
+        helpHistoryStack.length > 0
+          ? helpHistoryStack[helpHistoryStack.length - 1].file
+          : "";
+      const isSameArticle =
+        Boolean(prevTopFile) &&
+        getHelpArticleBase(prevTopFile) === getHelpArticleBase(incomingFile);
+      if (navHash || !isSameArticle) {
+        currentHelpViewerHash = navHash;
+      }
+      updateHelpViewerLocalChrome_(
+        detectHelpFileLang(incomingFile, helpViewerLocalLang || "ru"),
+      );
 
       if (isHelpGoingBack) {
         const matchesExpected =
@@ -18453,42 +18692,8 @@ if (!window._tcHelpLangListenerBound) {
         : "";
     if (incomingLang !== "ru" && incomingLang !== "kz") return;
 
-    updateHelpViewerLangButtons(incomingLang);
-
-    const activeLang =
-      (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
-      (typeof currentLang === "string" && currentLang) ||
-      localStorage.getItem("pos_lang") ||
-      "ru";
-
-    if (incomingLang === activeLang) {
-      updateHelpViewerThemeBtn(window.getHelpViewerTheme());
-      return;
-    }
-
-    if (typeof window.applyLanguage === "function") {
-      window.applyLanguage(incomingLang);
-    } else if (typeof applyLanguage === "function") {
-      applyLanguage(incomingLang);
-    }
-
-    if (typeof syncSetupScreenControls_ === "function") {
-      syncSetupScreenControls_();
-    }
-    updateHelpViewerThemeBtn(window.getHelpViewerTheme());
-
-    if (
-      viewerFrame &&
-      typeof translations !== "undefined" &&
-      translations &&
-      translations[incomingLang] &&
-      translations[incomingLang].help_viewer_close_aria
-    ) {
-      viewerFrame.setAttribute(
-        "title",
-        translations[incomingLang].help_viewer_close_aria,
-      );
-    }
+    // Локальное переключение языка только внутри просмотрщика справки (НЕ меняем язык кассы)
+    updateHelpViewerLocalChrome_(incomingLang);
   });
 }
 

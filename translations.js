@@ -151,6 +151,22 @@ const translations = {
     kaspi_check_conflict: "⚠️ В резерве Kaspi: свободно {free} шт.",
     kaspi_check_reserve_ok:
       "ℹ️ Резерв Kaspi: {res} шт., сверх резерва свободно {free} шт.",
+    kaspi_check_zero_seller_min:
+      "✅ Заказов Kaspi: 0 • Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi — не для продажи)",
+    kaspi_check_zero_seller_blocked:
+      "⚠️ Заказов Kaspi: 0 • Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi — не для продажи)",
+    kaspi_check_zero_mgr_min:
+      "✅ Заказов Kaspi: 0 • Для кассы: {safe} шт. (резерв Kaspi: {min} шт., всего: {free} шт.)",
+    kaspi_check_reserve_ok_seller_min:
+      "ℹ️ Заказов Kaspi: {res} шт. • Доступно к продаже: {safe} шт. (резерв Kaspi: {min} шт.)",
+    kaspi_check_reserve_conflict_seller_min:
+      "⚠️ Заказов Kaspi: {res} шт. • Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi)",
+    kaspi_check_reserve_ok_mgr_min:
+      "ℹ️ Заказов Kaspi: {res} шт. • Для кассы: {safe} шт. (резерв Kaspi: {min} шт., всего свободно: {free} шт.)",
+    kaspi_not_cfg_seller_min:
+      "Доступно к продаже: {safe} шт. ({min} шт. в резерве для Kaspi)",
+    kaspi_not_cfg_mgr_min:
+      "Для кассы: {safe} шт. (резерв Kaspi: {min} шт., всего: {free} шт.)",
     receipt_kaspi_conflict_item:
       "{name}: в чеке {qty} шт., свободно {free} шт. (в резерве Kaspi: {res} шт.)",
     receipt_kaspi_conflict_seller_title:
@@ -1201,6 +1217,22 @@ const translations = {
     kaspi_check_conflict: "⚠️ Kaspi резервінде: бос қалдық {free} дана",
     kaspi_check_reserve_ok:
       "ℹ️ Kaspi резерві: {res} дана, резервтен тыс бос қалдық {free} дана",
+    kaspi_check_zero_seller_min:
+      "✅ Kaspi тапсырыстары: 0 • Сатуға қолжетімді: {safe} дана ({min} дана Kaspi резервінде — сатылмайды)",
+    kaspi_check_zero_seller_blocked:
+      "⚠️ Kaspi тапсырыстары: 0 • Сатуға қолжетімді: {safe} дана ({min} дана Kaspi резервінде — сатылмайды)",
+    kaspi_check_zero_mgr_min:
+      "✅ Kaspi тапсырыстары: 0 • Кассаға: {safe} дана (Kaspi резерві: {min} дана, барлығы: {free} дана)",
+    kaspi_check_reserve_ok_seller_min:
+      "ℹ️ Kaspi тапсырыстары: {res} дана • Сатуға қолжетімді: {safe} дана (Kaspi резерві: {min} дана)",
+    kaspi_check_reserve_conflict_seller_min:
+      "⚠️ Kaspi тапсырыстары: {res} дана • Сатуға қолжетімді: {safe} дана ({min} дана Kaspi резервінде)",
+    kaspi_check_reserve_ok_mgr_min:
+      "ℹ️ Kaspi тапсырыстары: {res} дана • Кассаға: {safe} дана (Kaspi резерві: {min} дана, барлығы бос: {free} дана)",
+    kaspi_not_cfg_seller_min:
+      "Сатуға қолжетімді: {safe} дана ({min} дана Kaspi резервінде)",
+    kaspi_not_cfg_mgr_min:
+      "Кассаға: {safe} дана (Kaspi резерві: {min} дана, барлығы: {free} дана)",
     receipt_kaspi_conflict_item:
       "{name}: чекте {qty} дана, бос {free} дана (Kaspi резервінде: {res} дана)",
     receipt_kaspi_conflict_seller_title:
