@@ -6763,6 +6763,20 @@ window.recomputeAndRenderBottomTotals = function () {
   return combined;
 };
 
+function syncReportFooterVisibility_() {
+  const totalsBox = document.getElementById("rep-totals");
+  const footer =
+    document.getElementById("report-footer") ||
+    (totalsBox ? totalsBox.closest(".footer-fixed") : null);
+  if (!footer) return;
+  const hasContent = Boolean(
+    totalsBox &&
+      totalsBox.style.display !== "none" &&
+      totalsBox.innerHTML.trim() !== "",
+  );
+  footer.style.display = hasContent ? "block" : "none";
+}
+
 function resetReportModalDom_(closeModal = false) {
   if (closeModal) {
     const modal = document.getElementById("report-modal");
@@ -6784,6 +6798,7 @@ function resetReportModalDom_(closeModal = false) {
   if (repList) repList.innerHTML = "";
   const totalsBox = document.getElementById("rep-totals");
   if (totalsBox) totalsBox.innerHTML = "";
+  syncReportFooterVisibility_();
   const searchInput = document.getElementById("rep-search");
   if (searchInput) searchInput.value = "";
   const clearBtn = document.getElementById("rep-clear-search");
@@ -7157,6 +7172,7 @@ async function renderReport() {
       if (el) el.innerText = "0 ₸";
     });
     if (totalsBox) totalsBox.innerHTML = "";
+    syncReportFooterVisibility_();
   };
 
   const renderOfflinePeriodStub = () => {
@@ -7786,6 +7802,7 @@ async function renderReport() {
       offlineBannerHtml +
       `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size: 13px;">${translations[currentLang].msg_no_data}</div>`;
     totalsBox.innerHTML = "";
+    syncReportFooterVisibility_();
     return;
   }
 
@@ -8005,6 +8022,7 @@ async function renderReport() {
                 <span>${(footSalesSum - footRetSum).toLocaleString()} ₸</span>
             </div>
         </div>`;
+  syncReportFooterVisibility_();
 
   filterReport();
 }
@@ -16222,24 +16240,22 @@ window.showImportHelp = function () {
 
   // Создаем HTML с твоими атрибутами data-i18n и дефолтным русским текстом
   const modalHTML = `
-        <div id="custom-help-modal" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 100000; display: flex; justify-content: center; align-items: center; backdrop-filter: blur(3px); padding: 20px;">
-            <div style="background: var(--bg-modal, #1e1e1e); color: var(--text-main, #ffffff); padding: 25px; border-radius: 12px; width: 100%; max-width: 350px; border: 1px solid var(--border-light, #333); box-shadow: 0 10px 25px rgba(0,0,0,0.5); box-sizing: border-box; font-family: sans-serif;">
-                
-                <h3 style="margin-top: 0; margin-bottom: 20px; font-size: 18px; text-align: center; color: var(--accent-blue, #3498db);" data-i18n="help_modal_title">Режимы приёмки</h3>
-                
+        <div id="custom-help-modal" class="custom-help-overlay" role="dialog" aria-modal="true" onclick="if (event.target === this) this.remove();">
+            <div class="custom-help-card">
+                <div class="custom-help-header">
+                    <h3 class="custom-help-title" data-i18n="help_modal_title">Режимы приёмки</h3>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('custom-help-modal').remove()" aria-label="Close">×</button>
+                </div>
+
                 <div style="margin-bottom: 15px;">
                     <strong style="display: block; margin-bottom: 5px; font-size: 15px;" data-i18n="help_modal_internal_title">📥 ТОЛЬКО В БАЗУ (Быстрая приёмка):</strong>
                     <span style="font-size: 13px; color: var(--text-muted, #aaa); line-height: 1.4; display: block;" data-i18n="help_modal_internal_desc">Товар не пойдет на маркетплейс. Отличный вариант для обычных продаж.</span>
                 </div>
-                
-                <div style="margin-bottom: 25px;">
+
+                <div>
                     <strong style="display: block; margin-bottom: 5px; font-size: 15px; color: var(--accent-green, #2ecc71);" data-i18n="help_modal_kaspi_title">🛒 БАЗА + KASPI (Умный импорт):</strong>
                     <span style="font-size: 13px; color: var(--text-muted, #aaa); line-height: 1.4; display: block;" data-i18n="help_modal_kaspi_desc">Умная приёмка. Потребуется указать Бренд, Размеры и другие обязательные атрибуты.</span>
                 </div>
-                
-                <button onclick="document.getElementById('custom-help-modal').remove()" style="width: 100%; padding: 12px; border: none; border-radius: 8px; background: var(--accent-blue, #3498db); color: white; font-size: 15px; font-weight: bold; cursor: pointer; transition: opacity 0.2s;" data-i18n="help_modal_close">
-                    Понятно
-                </button>
             </div>
         </div>
     `;
@@ -16442,9 +16458,9 @@ window.openContextHelp = function (sectionKey) {
 
   const closeXBtn = document.createElement("button");
   closeXBtn.type = "button";
-  closeXBtn.className = "ctx-help-x";
+  closeXBtn.className = "modal-close-btn";
   closeXBtn.setAttribute("aria-label", closeLabel || "Close");
-  closeXBtn.textContent = "✕";
+  closeXBtn.textContent = "×";
   closeXBtn.addEventListener("click", closeModal);
 
   header.appendChild(titleWrap);
@@ -16454,10 +16470,13 @@ window.openContextHelp = function (sectionKey) {
   bodyEl.className = "ctx-help-body";
   bodyEl.innerHTML = bodyHtml;
 
-  const actions = document.createElement("div");
-  actions.className = "ctx-help-actions";
+  card.appendChild(header);
+  card.appendChild(bodyEl);
 
   if (fullGuideUrl) {
+    const actions = document.createElement("div");
+    actions.className = "ctx-help-actions";
+
     const guideBtn = document.createElement("button");
     guideBtn.type = "button";
     guideBtn.className = "ctx-help-btn ctx-help-btn--guide";
@@ -16471,18 +16490,8 @@ window.openContextHelp = function (sectionKey) {
       window.openContextHelpViewer(fullGuideUrl, backLabel);
     });
     actions.appendChild(guideBtn);
+    card.appendChild(actions);
   }
-
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "ctx-help-btn ctx-help-btn--close";
-  closeBtn.textContent = closeLabel;
-  closeBtn.addEventListener("click", closeModal);
-  actions.appendChild(closeBtn);
-
-  card.appendChild(header);
-  card.appendChild(bodyEl);
-  card.appendChild(actions);
   overlay.appendChild(card);
 
   document.body.appendChild(overlay);
@@ -17134,12 +17143,12 @@ window.openContextHelpViewer = function (url, backLabel) {
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.id = "help-viewer-close-btn";
-  closeBtn.className = "ctx-help-viewer-close";
+  closeBtn.className = "modal-close-btn ctx-help-viewer-close";
   closeBtn.setAttribute("data-i18n-aria", "help_viewer_close_aria");
   closeBtn.setAttribute("data-i18n-title", "help_viewer_close_aria");
   closeBtn.setAttribute("aria-label", resolvedCloseAria);
   closeBtn.setAttribute("title", resolvedCloseAria);
-  closeBtn.textContent = "✕";
+  closeBtn.textContent = "×";
   closeBtn.addEventListener("click", closeContextHelpViewer);
   rightSlot.appendChild(closeBtn);
   header.appendChild(rightSlot);

@@ -1444,10 +1444,10 @@ function openManualHeaderRowPickerModal(rawSheet, rawRows, initialExcelRow) {
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
-    closeBtn.className = "sheet-preview-icon-btn";
+    closeBtn.className = "modal-close-btn";
     closeBtn.setAttribute("aria-label", tr("btn_cancel"));
     closeBtn.title = tr("btn_cancel");
-    closeBtn.textContent = "✕";
+    closeBtn.textContent = "×";
     closeBtn.addEventListener("click", cancel);
 
     header.appendChild(titleEl);
@@ -2518,10 +2518,10 @@ function openExcelSheetSelectorModal(validSheets, processedSheets, fileRegistryK
 
       const closeIconBtn = document.createElement("button");
       closeIconBtn.type = "button";
-      closeIconBtn.className = "sheet-preview-icon-btn";
+      closeIconBtn.className = "modal-close-btn";
       closeIconBtn.setAttribute("aria-label", tr("btn_cancel"));
       closeIconBtn.title = tr("btn_cancel");
-      closeIconBtn.textContent = "✕";
+      closeIconBtn.textContent = "×";
       closeIconBtn.addEventListener("click", cancelSelection);
 
       header.appendChild(headerLeft);
@@ -8438,9 +8438,9 @@ window.openAttributeEditor = function (index) {
       "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:999999; display:flex; align-items:center; justify-content:center; padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; overflow-y:auto; -webkit-overflow-scrolling:touch; backdrop-filter:blur(3px);";
     modal.innerHTML = `
             <div style="background:var(--bg-panel, #222); width:100%; max-width:400px; max-height:90dvh; overflow-y:auto; border-radius:10px; display:flex; flex-direction:column; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
-                <div style="padding:15px; border-bottom:1px solid var(--border-light, #333); display:flex; justify-content:space-between; align-items:center;">
+                <div style="padding:15px; border-bottom:1px solid var(--border-light, #333); display:flex; justify-content:space-between; align-items:center; gap:10px;">
                     <b style="color:var(--text-main, #fff); font-size: 15px;">Параметры товара</b>
-                    <span onclick="document.getElementById('attrEditModal').style.display='none'" style="cursor:pointer; color:#888; font-size:24px; line-height:1;">&times;</span>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('attrEditModal').style.display='none'" aria-label="Close">×</button>
                 </div>
                 <div style="padding:15px;">
                     <div id="attrEditName" style="color:var(--accent-blue); font-weight:bold; font-size:13px; margin-bottom:10px; word-break:break-word;"></div>

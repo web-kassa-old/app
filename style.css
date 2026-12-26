@@ -173,10 +173,9 @@
         #pin-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; background-color: var(--bg-body); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: border-box; }
         #report-modal { height: 100vh; height: 100dvh; }
         #deep-restore-modal .settings-box { max-height: 80vh; max-height: 80dvh; margin: 10vh auto; margin: 10dvh auto; -webkit-overflow-scrolling: touch; }
-        .deep-restore-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
-        .deep-restore-header-spacer { width: 32px; flex-shrink: 0; }
-        .deep-restore-title { flex: 1; min-width: 0; font-size: 15px; margin: 4px 0 0; text-align: center; font-weight: bold; color: var(--text-main); text-transform: uppercase; letter-spacing: 0.8px; line-height: 1.3; overflow-wrap: break-word; }
-        .deep-restore-close-btn { width: 32px; height: 32px; flex-shrink: 0; background: rgba(234, 67, 53, 0.1); border: 1px solid #ea4335; border-radius: 6px; font-size: 22px; color: #ea4335; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; line-height: 1; }
+        .deep-restore-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
+        .deep-restore-header-spacer { width: 36px; flex-shrink: 0; }
+        .deep-restore-title { flex: 1; min-width: 0; font-size: 15px; margin: 0; text-align: center; font-weight: bold; color: var(--text-main); text-transform: uppercase; letter-spacing: 0.8px; line-height: 1.3; overflow-wrap: break-word; }
         .login-label { color: var(--accent-green); font-size: 24px; margin-bottom: 25px; font-weight: bold; letter-spacing: 5px; }
         
         .pin-input { background: var(--bg-card); border: 1px solid var(--border-light); color: var(--accent-yellow); padding: 15px; font-size: 32px; width: 220px; text-align: center; margin-bottom: 10px; outline: none; letter-spacing: 12px; border-radius: 8px; }
@@ -472,6 +471,10 @@
             line-height: 1.2;
             margin: 0 !important;
         }
+        /* =========================================
+           ЕДИНЫЙ СТАНДАРТ КНОПКИ ЗАКРЫТИЯ МОДАЛОК (×)
+           ========================================= */
+        .modal-close-btn,
         #settings-modal .settings-modal-close-btn {
             width: 36px;
             height: 36px;
@@ -490,16 +493,103 @@
             justify-content: center;
             cursor: pointer;
             padding: 0;
+            margin: 0;
+            box-shadow: none;
             touch-action: manipulation;
             -webkit-tap-highlight-color: transparent;
-            transition: background-color 0.15s, transform 0.1s;
+            transition: background-color 0.15s ease, transform 0.1s ease;
         }
+        .modal-close-btn:hover,
+        .modal-close-btn:active,
         #settings-modal .settings-modal-close-btn:hover,
         #settings-modal .settings-modal-close-btn:active {
             background: #b91c1c;
+            color: #ffffff;
         }
+        .modal-close-btn:active,
         #settings-modal .settings-modal-close-btn:active {
             transform: scale(0.95);
+        }
+        .fullscreen-photo-close-btn {
+            position: absolute;
+            top: max(15px, env(safe-area-inset-top, 15px));
+            right: 16px;
+            z-index: 2001;
+        }
+        .nt-scanner-close-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            z-index: 10;
+        }
+        .custom-help-overlay {
+            position: fixed;
+            inset: 0;
+            background: var(--bg-overlay);
+            z-index: 100000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            padding: max(16px, env(safe-area-inset-top, 16px)) 16px max(16px, env(safe-area-inset-bottom, 16px));
+            box-sizing: border-box;
+        }
+        .custom-help-card {
+            background: var(--bg-modal);
+            color: var(--text-main);
+            padding: 18px 18px 20px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 360px;
+            max-height: 86dvh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            border: 1px solid var(--border-light);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            box-sizing: border-box;
+        }
+        .custom-help-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+            border-bottom: 1px solid var(--border-main);
+        }
+        .custom-help-title {
+            margin: 0;
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--accent-blue);
+            line-height: 1.25;
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+        .kaspi-modal-top-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+            min-width: 0;
+        }
+        .kaspi-modal-top-title {
+            flex: 1 1 auto;
+            min-width: 0;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-main);
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            line-height: 1.25;
+        }
+        .kaspi-modal-top-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
         }
         #settings-modal .s-group {
             margin-bottom: 0;
@@ -612,7 +702,7 @@
 }
 
 .report-modal-header-spacer {
-    width: 66px;
+    width: 80px;
     flex-shrink: 0;
 }
 
@@ -634,31 +724,17 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px;
     flex-shrink: 0;
 }
 
-.report-modal-help-btn {
-    width: 30px;
-    height: 30px;
-    font-size: 15px;
-}
-
-.report-modal-close-btn {
-    width: 30px;
-    height: 30px;
-    background: transparent;
-    border: none;
-    font-size: 18px;
-    color: var(--text-muted);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    line-height: 1;
-    flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
+.report-list-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
 }
 
 @media (max-width: 480px) {
@@ -721,10 +797,10 @@
 .acc-detail-row { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 4px; color: var(--text-muted); }
 
 /* Подвал и итоги */
-.footer-fixed { background: var(--bg-body); border-top: 1px solid var(--border-main); padding: 10px 15px calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 10; box-shadow: 0 -5px 15px rgba(0,0,0,0.5); }
+.footer-fixed { background: var(--bg-body); border-top: 1px solid var(--border-main); padding: 10px 15px calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 10; box-shadow: 0 -5px 15px rgba(0,0,0,0.5); flex-shrink: 0; }
+.footer-fixed:has(#rep-totals:empty) { display: none !important; }
 .tot-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; color: var(--text-muted); }
 .tot-main { display: flex; justify-content: space-between; font-size: 15px; font-weight: bold; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-main); color: var(--text-main); }
-.btn-close-rep { width: 100%; padding: 12px; margin-top: 10px; background: var(--bg-hover); border: 1px solid var(--border-main); color: var(--text-main); font-size: 13px; font-weight: bold; border-radius: 4px; cursor: pointer; text-transform: uppercase; }
 
 /* Календари */
 .date-wrap { flex: 1; position: relative; background: var(--bg-hover); border: 1px solid var(--border-main); border-radius: 4px; overflow: hidden; }
@@ -1081,34 +1157,16 @@ button,
     z-index: 2;
 }
 
-.income-modal-close-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: transparent;
-    border: none;
-    color: var(--accent-red);
-    font-size: 20px;
-    line-height: 1;
-    cursor: pointer;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    flex-shrink: 0;
-}
-
-.income-modal-close-btn:active {
-    background: var(--bg-hover);
-}
-
 .income-modal-title {
     margin: 0 0 12px 0;
-    padding-right: 88px;
+    padding-right: 96px;
     color: var(--accent-green);
     flex-shrink: 0;
     line-height: 1.3;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
 #tab-import.income-tab-import {
@@ -1280,9 +1338,8 @@ button,
     overflow: hidden;
 }
 .sheet-drag-handle { width: 40px; height: 4px; background: var(--border-light); border-radius: 2px; margin: 10px auto; flex-shrink: 0; }
-.sheet-header { padding: 0 15px 10px; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
-.sheet-title { font-size: 16px; font-weight: bold; color: var(--accent-yellow); }
-.close-btn { font-size: 24px; color: var(--text-muted); cursor: pointer; padding: 0 10px; }
+.sheet-header { padding: 0 15px 10px; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-shrink: 0; }
+.sheet-title { font-size: 16px; font-weight: bold; color: var(--accent-yellow); flex: 1 1 auto; min-width: 0; }
 .btn-global { margin: 10px 15px; padding: 12px; background: var(--bg-hover); color: var(--accent-blue); border: 1px dashed var(--accent-blue); border-radius: 6px; text-align: center; font-weight: bold; font-size: 14px; cursor: pointer; flex-shrink: 0; }
 .col-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding: 0 15px 15px; }
 .col-item { padding: 12px 0; border-bottom: 1px solid var(--border-light); display: flex; flex-direction: column; }
@@ -3047,13 +3104,13 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     background: var(--bg-hover);
     border: 1px solid var(--border-light);
     color: var(--text-main);
-    width: 30px;
-    height: 30px;
-    border-radius: 7px;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 700;
     cursor: pointer;
     flex-shrink: 0;
@@ -3804,20 +3861,6 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     font-size: 1.1em;
 }
 
-.exp-modal-close {
-    background: transparent;
-    border: 1px solid var(--border-light);
-    border-radius: 6px;
-    color: var(--accent-red);
-    font-size: 16px;
-    line-height: 1;
-    width: 34px;
-    height: 34px;
-    cursor: pointer;
-    font-weight: 700;
-    flex-shrink: 0;
-}
-
 .exp-tabs-bar {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -4306,8 +4349,8 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     align-items: center;
     gap: 5px;
     padding: 6px 10px;
-    min-height: 34px;
-    border-radius: 6px;
+    min-height: 36px;
+    border-radius: 8px;
     border: 1px solid var(--accent-blue);
     background: var(--bg-card);
     color: var(--accent-blue);
@@ -5071,8 +5114,8 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
    КОНТЕКСТНАЯ СПРАВКА (?) — DARK / LIGHT
    ========================================= */
 .ctx-help-trigger {
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     border: 1.5px solid var(--accent-blue);
     background: var(--bg-hover);
@@ -5126,7 +5169,7 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     color: var(--text-main);
     border: 1px solid var(--border-light);
     border-radius: 12px;
-    padding: 16px;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -5173,32 +5216,6 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     font-weight: 700;
     color: var(--text-main);
     line-height: 1.25;
-}
-
-.ctx-help-x {
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    border: 1px solid var(--accent-red);
-    background: var(--bg-danger-dim);
-    color: var(--accent-red);
-    font-size: 16px;
-    font-weight: 700;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    padding: 0;
-    transition: background-color 0.15s ease, color 0.15s ease;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.ctx-help-x:hover,
-.ctx-help-x:active {
-    background: var(--accent-red);
-    color: #ffffff;
 }
 
 .ctx-help-body {
@@ -5284,12 +5301,6 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     background: var(--accent-blue);
     border: 1px solid var(--accent-blue);
     color: #ffffff;
-}
-
-.ctx-help-btn--close {
-    background: var(--bg-hover);
-    border: 1px solid var(--border-light);
-    color: var(--text-main);
 }
 
 /* Полноэкранный встроенный просмотрщик руководства (для iOS PWA) */
@@ -5486,31 +5497,9 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.ctx-help-viewer-close {
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border-radius: 8px;
-    border: 1px solid var(--hv-close-border);
-    background: var(--hv-close-bg);
-    color: var(--hv-close-color);
-    font-size: 17px;
-    font-weight: 700;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    box-sizing: border-box;
-    -webkit-tap-highlight-color: transparent;
-    transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
-}
-
 .ctx-help-viewer-back:active,
 .ctx-help-lang-btn:active,
-.ctx-help-theme-btn:active,
-.ctx-help-viewer-close:active {
+.ctx-help-theme-btn:active {
     opacity: 0.82;
 }
 
@@ -5562,8 +5551,7 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
         padding: 0 6px;
         font-size: 12px;
     }
-    .ctx-help-theme-btn,
-    .ctx-help-viewer-close {
+    .ctx-help-theme-btn {
         width: 34px;
         height: 34px;
     }
@@ -5645,22 +5633,6 @@ body.light-theme .ctx-help-card {
     color: var(--text-main);
 }
 
-.pos-scanner-close {
-    width: 30px;
-    height: 30px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-hover);
-    border: 1px solid var(--border-light);
-    border-radius: 6px;
-    color: var(--text-main);
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    line-height: 1;
-}
-
 .pos-scanner-viewport {
     position: relative;
     width: 100%;
@@ -5713,9 +5685,9 @@ body.light-theme .ctx-help-card {
 .pos-scanner-footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px;
+    justify-content: center;
+    text-align: center;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
     background: var(--bg-panel);
     border-top: 1px solid var(--border-main);
 }
@@ -5725,19 +5697,6 @@ body.light-theme .ctx-help-card {
     color: var(--text-muted);
     flex: 1;
     min-width: 0;
-}
-
-.pos-scanner-cancel {
-    padding: 7px 14px;
-    background: var(--bg-hover);
-    color: var(--text-main);
-    border: 1px solid var(--border-light);
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    cursor: pointer;
-    flex-shrink: 0;
 }
 
 /* Кнопки диалога ввода категории (#custom-prompt-modal): красная ОТМЕНА, зелёная ОК */
@@ -5841,7 +5800,7 @@ body.light-theme #drive-base-modal .drive-modal-box {
 }
 
 .drive-modal-header-spacer {
-    width: 66px;
+    width: 80px;
     flex-shrink: 0;
 }
 
@@ -5864,37 +5823,8 @@ body.light-theme #drive-base-modal .drive-modal-box {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px;
     flex-shrink: 0;
-}
-
-.drive-modal-help-btn {
-    width: 30px;
-    height: 30px;
-    font-size: 15px;
-}
-
-.drive-modal-close-btn {
-    width: 30px;
-    height: 30px;
-    background: var(--bg-danger-dim);
-    border: 1px solid var(--accent-red);
-    border-radius: 6px;
-    font-size: 20px;
-    line-height: 1;
-    color: var(--accent-red);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.drive-modal-close-btn:active {
-    background: var(--accent-red);
-    color: #ffffff;
 }
 
 .drive-btn {
