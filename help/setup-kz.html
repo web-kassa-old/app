@@ -22,7 +22,7 @@
                 </nav>
             </div>
             <h1>🔐 Trade Control жүйесін іске қосу және кіру</h1>
-            <p>Жеке PIN-кодпен кассаға қалай кіруге болады, кассир мен менеджер құқықтарының айырмашылығы қандай, кестелеріңіз қайда сақталады және терминалды жаңа құрылғыға қалай орнату керек.</p>
+            <p>Жеке PIN-кодпен кассаға қалай кіруге болады, кассир мен менеджер құқықтарының айырмашылығы қандай, кестелеріңіз қайда сақталады және терминалды Android, iPhone, iPad пен компьютерге қалай орнату керек.</p>
             <div class="lead-note">
                 Trade Control терминалы сіздің Google Дискіңіздегі жеке дерекқорыңызбен тікелей жұмыс істейді және смартфондарға, планшеттерге әрі компьютерлерге ыңғайлы бейімделеді.
             </div>
@@ -44,9 +44,9 @@
             </div>
             <p>Құрылғы дүкенге алғаш рет байланғаннан кейін (иесінің Google аккаунты немесе Дүкен сілтемесі арқылы) касса бірден <strong>4 таңбалы PIN-код</strong> енгізу экранынан ашылады.</p>
             <ul>
-                <li><strong>Жылдам кіру:</strong> жеке PIN-кодыңыздың 4 цифрын енгізіңіз — касса қосымша растаусыз автоматты түрде ашылады. Алғашқы орнатудан кейін бастапқы <code>1111</code> PIN-коды қойылады (оны <code>POS Config</code> баптаулар кестесінде өзгерту ұсынылады — <a class="inline-link" href="./database-kz.html#faq">қызметкер қосу және PIN ауыстыру</a>).</li>
+                <li><strong>Жылдам кіру:</strong> жеке PIN-кодыңыздың 4 цифрын енгізіңіз — касса қосымша растаусыз автоматты түрде ашылады. Алғашқы орнатудан кейін бастапқы <code>1111</code> PIN-коды қойылады (ең алғаш кіргенде экранда бір реттік кеңес көрсетіледі; іске қосқан соң PIN-кодты <code>POS Config</code> баптаулар кестесінде ауыстыру ұсынылады — <a class="inline-link" href="./database-kz.html#faq">қызметкер қосу және PIN ауыстыру</a>).</li>
                 <li><strong>Кассирді ауыстыру:</strong> ауысымды аяқтап, терминалды басқа қызметкерге беру үшін жоғарғы оң жақ бұрыштағы <strong>қызыл шығу түймесін</strong> (<span class="btn-ico btn-ico-exit" aria-hidden="true">✕</span>) басыңыз — PIN-код енгізу экраны ашылады.</li>
-                <li><strong>Интернет үзілгенде кіру:</strong> байланыс уақытша болмаса да, соңғы кірген қызметкер өз PIN-кодымен кассаны ашып (егер құрылғы қайта жүктелмеген болса), интернетсіз чек соға алады — толығырақ <a class="inline-link" href="./reports-kz.html#block-offline">Интернетсіз жұмыс және чектер кезегі</a> бөлімінде.</li>
+                <li><strong>Интернет үзілгенде кіру:</strong> байланыс уақытша болмаса да, соңғы кірген қызметкер өз PIN-кодымен кассаны ашып, интернетсіз чек соға алады — толығырақ <a class="inline-link" href="./reports-kz.html#block-offline">Интернетсіз жұмыс және чектер кезегі</a> бөлімінде.</li>
                 <li><strong>Қате енгізуден қорғаныс:</strong> қатарынан <strong>5 рет қате PIN</strong> енгізілсе, кіру сервер деңгейінде кері санақпен <strong>5 минутқа</strong> бұғатталады (шектеу бүкіл дүкенге әсер етеді және браузерді ауыстырумен не инкогнито режимімен айналып өтуге болмайды).</li>
             </ul>
 
@@ -68,7 +68,7 @@
                 <ul>
                     <li><strong>Күнделікті сату және қайтару:</strong> витринамен, себетпен, санаттармен, іздеумен және штрихкод сканерімен жұмыс — толығырақ <a class="inline-link" href="./pos-kz.html#block-sale">Кассаның негізгі экраны</a> бөлімінде.</li>
                     <li><strong>Kaspi резервін тексеру:</strong> қалдық азайған кезде себеттегі ескертулер (<a class="inline-link" href="./pos-kz.html#block-kaspi">мәртебелер туралы толығырақ</a>).</li>
-                    <li><strong>Тауар фотолары:</strong> карточкалардағы фотосуреттерді қарау, жүктеу және ауыстыру (<a class="inline-link" href="./pos-kz.html#block-photos">фотомен жұмыс</a>).</li>
+                    <li><strong>Тауар фотолары:</strong> карточкалардағы фотосуреттерді қарау, жүктеу, ауыстыру және өшіру (<a class="inline-link" href="./pos-kz.html#block-photos">фотомен жұмыс</a>).</li>
                     <li><strong>Ауысым есебі:</strong> <strong>тек бүгінгі күннің</strong> және тек өзі рәсімдеген операциялардың есебін көру (<a class="inline-link" href="./reports-kz.html">Есептер және синхрондау</a>).</li>
                 </ul>
             </div>
@@ -81,6 +81,7 @@
                     <li><strong>Санаттарды басқару:</strong> санат атауын 1 секунд басып ұстау <strong>жаппай үстеме баға</strong> қоюды және санаттарды <strong>қайта атау / біріктіру</strong> мәзірін ашады (<a class="inline-link" href="./pos-kz.html#block-categories">толығырақ</a>).</li>
                     <li><strong>Қабылдау және Kaspi:</strong> Excel жүкқұжаттарын кіріске алу (<a class="inline-link" href="./income-kz.html">Тауар қабылдау</a>), кабинеттерді қосу, Kaspi шаблондарын жүктеу және прайс-лист шығару (<a class="inline-link" href="./kaspi-kz.html">Kaspi Дүкен</a>).</li>
                     <li><strong>Google Дискідегі базаға кіру:</strong> <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Дерекқор»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>) бөлімінен жұмыс кестелері, фото/жүкқұжат бумалары және резервтік көшірмеден қалпына келтіру ашылады (<a class="inline-link" href="./database-kz.html">Google Кестелер және база</a>).</li>
+                    <li><strong>Фондық синхрондау (Диск + Kaspi):</strong> <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Фондық синхрондау (Диск + Kaspi)»</strong> бөлімінде агенттің күйі және синхрондауды тікелей телефоннан тексеру немесе қайта қосуға арналған <strong>«Агентті белсендіру / тексеру»</strong> түймесі орналасқан (<a class="inline-link" href="./database-kz.html#activate">толығырақ</a>).</li>
                     <li><strong>Қызметкерлерге қолжетімділік:</strong> <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Қызметкерлерге қолжетімділік»</strong> бөлімінде менеджер тұрақты <strong>Дүкен сілтемесін</strong> алады және оны сатушыларға жіберу үшін көшіре алады (<a class="inline-link" href="#step-staff-link">қызметкер телефонын қалай қосуға болады</a>). Қажет болса, сілтемені <strong>жаңартуға</strong> болады — мысалы, ол бөгде адамдардың қолына түссе. Ескі сілтеме <strong>қосылған барлық қызметкер құрылғыларында</strong> бірден жұмыс істемей қалады, ал оларға жаңартылған сілтемені бір рет ашу қажет болады.</li>
                 </ul>
             </div>
@@ -96,7 +97,7 @@
             <p>Дерекқорды тікелей қосымшадан (<strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Дерекқор»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📁</span>)), <strong>Google Диск</strong> қосымшасында немесе сол Google аккаунтымен <a class="inline-link" href="https://drive.google.com" target="_blank" rel="noopener"><strong>drive.google.com</strong></a> сайтында мына жолмен ашуға болады: <code>Менің дискім → POS_System_Data - [Дүкен атауы]</code>.</p>
 
             <div class="callout-tip">
-                💡 <strong>Орнатқаннан кейін бірден не істеу керек:</strong> бір рет <a class="inline-link" href="./database-kz.html#activate">автоматты мұрағаттауды</a> белсендіріңіз (фото, жүкқұжаттар мен түнгі көшірмелер өзі сақталуы үшін), <a class="inline-link" href="./database-kz.html#sheets">база кестелерінің құрылымымен</a> танысыңыз, қажет болса <a class="inline-link" href="./kaspi-kz.html#block-cabinets">Kaspi кабинетін</a> қосып, <a class="inline-link" href="./pos-kz.html#block-sale">алғашқы сатылымды</a> өткізіңіз.
+                💡 <strong>Орнатқаннан кейін бірден не істеу керек:</strong> фото, жүкқұжаттар, түнгі көшірмелер және Kaspi фондық синхрондауы <strong>Trade Control POS</strong> ішінде дүкен құрылғанда <strong>автоматты түрде</strong> іске қосылады (<a class="inline-link" href="./database-kz.html#activate">күйін қалай тексеруге болады</a>). Бастапқы <code>1111</code> PIN-кодымен кіргеннен кейін <a class="inline-link" href="./database-kz.html#sheets">база кестелерінің құрылымымен</a> танысып, қажет болса <a class="inline-link" href="./kaspi-kz.html#block-cabinets">Kaspi кабинетін</a> қосыңыз да, <a class="inline-link" href="./pos-kz.html#block-sale">алғашқы сатылымды</a> өткізіңіз.
             </div>
         </section>
 
@@ -113,43 +114,113 @@
 
             <div class="help-spoiler-body">
                 <div class="callout-tip">
-                    💡 <strong><code>tc-hub.cc</code> сілтемесі қалай жұмыс істейді:</strong> егер дүкен аккаунты бұл құрылғыға бұрыннан байланған болса — ашқан кезде бірден <strong>PIN-код</strong> терезесі ашылады; егер кіру алғаш рет жасалса — <strong>Google</strong> авторизациясы ашылады.
+                    💡 <strong><code>tc-hub.cc</code> сілтемесі қалай жұмыс істейді:</strong> егер дүкен бұл құрылғыға бұрыннан байланған болса — ашқан кезде бірден <strong>PIN-код</strong> экраны шығады; егер кіру алғаш рет жасалса — жаңа дүкен құру немесе бұрынғы дүкенге кіру экраны ашылады.
                 </div>
 
-                <div class="help-spoiler-section">
+                <div id="step-first-launch" class="help-spoiler-section">
                     <div class="step-header">
                         <span class="step-badge">1</span>
-                        <h2>Жаңа аккаунтты тіркеу және дүкенді іске қосу (иесі / менеджер үшін)</h2>
+                        <h2>Алғашқы іске қосу және дүкен құру (иесі / менеджер үшін)</h2>
                     </div>
-                    <p><code>https://tc-hub.cc/</code> сілтемесі арқылы өткен соң Google жүйесі Trade Control қосымшасына аккаунтыңызға қолжетімділік беруді растауды сұрайды (бұрыннан бар дүкен үшін база бірден қосылып, PIN-код экраны ашылады; жаңа дүкен үшін іске қосу экраны шығады).</p>
-                    <p>Терминал жеке орнатылатындықтан және жаппай пайдалануға жарияланбайтындықтан, Google қосымшаның тексерілмегені туралы қосымша растау экранын көрсетуі мүмкін. Кіруді аяқтау үшін экрандағы нұсқауларды орындаңыз (<strong>Қосымша параметрлер</strong> / <code>Advanced</code> → қосымшаға өту → <strong>Барлығын таңдау</strong> / <code>Select all</code> → <strong>Жалғастыру</strong> / <code>Continue</code>).</p>
+                    <p>Алғашқы іске қосу реті құрылғыңызға автоматты түрде бейімделеді — өз платформаңыздың нұсқаулығын таңдаңыз:</p>
 
-                    <div class="screen-label">👉 Google растау экраны</div>
-                    <div class="img-wrap">
-                        <img src="./img/setup/step1_google_advanced.png" alt="Google ескерту экраны: Advanced түймесін басыңыз" loading="lazy">
-                    </div>
-                    <div class="img-wrap">
-                        <img src="./img/setup/step1_google_proceed.png" alt="Google ескерту экраны: қосымшаға өту" loading="lazy">
-                    </div>
-
-                    <div class="screen-label">👉 Рұқсаттарды беру экраны</div>
-                    <div class="img-wrap">
-                        <img src="./img/setup/step1_google_perms.png" alt="Google рұқсаттар экраны: Select all және Continue" loading="lazy">
+                    <div class="platform-block">
+                        <h3>Егер сізде Android болса (телефон немесе планшет)</h3>
+                        <ol>
+                            <li><strong><code>https://tc-hub.cc/</code></strong> сілтемесін тікелей <strong>Chrome</strong> браузерінде ашыңыз (егер сілтеме Telegram немесе WhatsApp ішінде ашылса — жоғарғы оң бұрыштағы <strong>⋮</strong> → <strong>«Chrome-да ашу»</strong> таңдаңыз). Android-та <strong>«Жұмысты бастау»</strong> экраны бос белгішені алдын ала орнатпай-ақ бірден браузерде ашылады.</li>
+                            <li>Жасыл <strong>«Жаңа дүкен құру»</strong> түймесін басыңыз. База мен Google Диск бумасы дәл қазір Chrome-да ашық тұрған негізгі Google-аккаунтқа құрылады. <span class="step-hint">(Егер басқа Google-аккаунт қажет болса — алдымен оны төмендегі <a class="inline-link" href="#step-android-account">6 қадамдық нұсқаулықпен</a> ауыстырыңыз. Ал дүкен бұрын құрылған болса — карточканың төменгі жағындағы <strong>«Менің дүкенім бар — кіру»</strong> сілтемесін басыңыз.)</span></li>
+                            <li><strong>Trade Control POS</strong> бетіне өтер алдында үш мысал суреті бар <strong>«Google рұқсатын растау»</strong> терезесі ашылады — <strong>«Түсінікті, орнатуға өту»</strong> түймесін басып, Google рұқсаттарын растаңыз (<a class="inline-link" href="#step-google-verify">суреттермен толық нұсқаулық төменде</a>).</li>
+                            <li><strong>Trade Control POS</strong> бетінде көрсетілген Google-аккаунтты тексеріп, <strong>Дүкен атауын</strong> жазыңыз, лицензияны таңдаңыз (<em>Сынақ 14 күн</em> немесе <em>Толық нұсқа</em>) және <strong>«🚀 Базаны құру және жүйені іске қосу»</strong> түймесін басыңыз. Жүйе 3 автоматты қадаммен Google Дискіде кестелер мен бумаларды жасап, фондық синхрондауды, түнгі бэкаптарды және Kaspi тексеруін бірден қосады.</li>
+                            <li>Жасыл аяқталу экранында бастапқы <code>1111</code> PIN-коды және <strong>«🚀 Trade Control-да жұмысты бастау»</strong> түймесі көрсетіледі — дайын дүкенге өту үшін оны басып, <code>1111</code> PIN-кодын енгізіңіз.</li>
+                            <li><strong>Жұмыс үстеліне белгішені шығару — кассаның ішінде:</strong> дүкенге кірген соң жоғарыда көзге көрінетін жасыл жолақта <strong>«Белгішені шығару»</strong> түймесі пайда болады (сондай-ақ кез келген уақытта <strong>Параметрлер (⚙️) → «Белгішені жұмыс үстеліне шығару»</strong> арқылы қоюға болады). Оны басып, орнатуды растап, 10 секундтық дайындық жолағын күтіңіз. Сіз таңдаған <strong>тіл (RU / KZ) мен безендіру тақырыбы (қараңғы / жарық) сақталады</strong> және белгішеден ашқан сайын автоматты қолданылады.</li>
+                        </ol>
                     </div>
 
-                    <h3>Жаңа дүкенді іске қосу</h3>
-                    <p>Егер жүйені бірінші рет іске қосып жатсаңыз, рұқсаттарды растағаннан кейін «Жүйені іске қосу» («Активация Системы») экраны ашылады:</p>
-                    <ul>
-                        <li><strong>Тіл және безендіру тақырыбы:</strong> жоғарғы оң жақ бұрышта ашық (Light) немесе қараңғы тақырыпты және интерфейс тілін (<code>KZ</code> / <code>RU</code>) таңдаңыз. Кейінірек оларды параметрлерден өзгертуге болады.</li>
-                        <li><strong>Дүкен атауы:</strong> сауда нүктеңіздің атауын енгізіңіз.</li>
+                    <div class="platform-block">
+                        <h3>Егер сізде iPhone / iPad (Safari) немесе компьютер (Chrome / Edge) болса</h3>
+                        <ol>
+                            <li><strong><code>https://tc-hub.cc/</code></strong> сілтемесін <strong>Safari</strong> браузерінде (iPhone / iPad-та — сілтеме мессенджерде ашылса, төменгі оң бұрыштағы компас белгішесін басыңыз) немесе компьютердегі <strong>Chrome / Edge</strong> браузерінде ашыңыз.</li>
+                            <li><strong>«Google арқылы кіру»</strong> түймесін басып, дүкен иесінің Google-аккаунтын таңдаңыз (бұл қадамда тек поштаңыз тексеріледі — Google ескерту экраны шықпайды). Дүкен бұрын құрылған болса, бірден PIN-код экраны ашылады.</li>
+                            <li>Жаңа дүкен үшін орнату экраны ашылады — <strong>«🚀 Базаны орнату және жүйені іске қосу»</strong> түймесін басыңыз. <span class="step-hint">(iPhone / iPad-та: кіру тұрақты сақталуы үшін Safari-де <strong>«Жеке қолжетімділік»</strong> («Частный доступ») режимі өшірулі болсын; ал негізгі аккаунттан шықпай басқа Google-аккаунтқа орнату қажет болса, орнату экранындағы кеңесті пайдаланыңыз.)</span></li>
+                            <li><strong>«Google рұқсатын растау»</strong> кеңесін оқып, <strong>«Түсінікті, орнатуға өту»</strong> түймесін басып, растаудың 3 қадамынан өтіңіз (<a class="inline-link" href="#step-google-verify">суреттермен нұсқаулық төменде</a>).</li>
+                            <li><strong>Trade Control POS</strong> бетінде дүкен атауын енгізіп, <strong>«🚀 Базаны құру және жүйені іске қосу»</strong> түймесін басыңыз — кестелер, бумалар мен барлық фондық триггерлер автоматты түрде бапталады. Дүкенге оралу үшін <strong>«🚀 Trade Control-да жұмысты бастау»</strong> түймесін басыңыз.</li>
+                            <li>iPhone / iPad-та төмендегі <a class="inline-link" href="#step-homescreen"><strong>3-қадамдағы</strong></a> нұсқаулықпен Safari арқылы касса белгішесін басты экранға қосыңыз (компьютерде — браузердің мекенжай жолағындағы орнату белгішесі арқылы).</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <div id="step-google-verify" class="help-spoiler-section">
+                    <div class="step-header">
+                        <span class="step-badge">🛡️</span>
+                        <h2>Google рұқсатын растау (3 қадам)</h2>
+                    </div>
+                    <p><strong>Trade Control POS</strong> алғаш ашылғанда Google стандартты қауіпсіздік тексеру терезесін көрсетеді. Себебі дүкен базасы <strong>сіздің жеке Google Дискіңізде</strong> сақталады, ал орнату скрипті мен фондық агент тікелей сіздің Google-аккаунтыңыздың атынан жұмыс істейді (үшінші тұлғаларға ешқандай қолжетімділік берілмейді).</p>
+                    <p>Төмендегі мысалдар бойынша 3 қадамды басыңыз:</p>
+
+                    <ol>
                         <li>
-                            <strong>Лицензия түрі:</strong> <em>Сынақ (14 күн)</em> немесе <em>Толық нұсқа</em> форматын таңдаңыз.
+                            Көк <strong>Проверить разрешения / REVIEW PERMISSIONS</strong> батырмасын басыңыз.
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/auth-1.png" alt="1-қадам: Проверить разрешения / REVIEW PERMISSIONS" loading="lazy" onerror="this.style.display='none'">
+                            </div>
                         </li>
-                        <li>Көк түсті <strong>«ДЕРЕКҚОРДЫ ОРНАТУ»</strong> («Развернуть базу данных») түймесін басыңыз — жүйе Google Дискіңізде жұмыс қалтасы мен кестелерді автоматты түрде жасайды.</li>
-                    </ul>
-                    <div class="img-wrap">
-                        <img src="./img/setup/step2_activation.png" alt="Жүйені іске қосу экраны" loading="lazy">
+                        <li>
+                            <strong>Перейти на сайт приложения «Trade Control POS» (небезопасный) / Go to Trade Control POS (unsafe)</strong> сілтемесін басыңыз. <span class="step-hint">(Егер сілтеме бірден көрінбесе — алдымен <strong>Дополнительные настройки / Advanced</strong> басыңыз.)</span>
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/auth-2.png" alt="2-қадам: Trade Control POS қосымшасына өту" loading="lazy" onerror="this.style.display='none'">
+                            </div>
+                        </li>
+                        <li>
+                            Міндетті түрде <strong>Выбрать все / Select all</strong> құсбелгісін қойып, <strong>Продолжить / Continue</strong> басыңыз. <span class="step-hint">(Құсбелгісіз жүйе Google Дискіңізде дүкен кестесін құра алмайды.)</span>
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/auth-3.png" alt="3-қадам: Выбрать все / Select all және Продолжить / Continue" loading="lazy" onerror="this.style.display='none'">
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+
+                <div id="step-android-account" class="help-spoiler-section">
+                    <div class="step-header">
+                        <span class="step-badge">🔄</span>
+                        <h2>Android-та Chrome ішінде Google-аккаунтты ауыстыру (6 қадам)</h2>
                     </div>
+                    <p>Android-та <strong>Trade Control POS</strong> әрдайым <strong>Chrome</strong> браузерінің негізгі Google-аккаунтымен ашылады. Дүкен базасын басқа Google-аккаунтқа (мысалы, бөлек жұмыс поштасына) құрғыңыз келсе, Chrome-да аккаунтты осы нұсқаулықпен уақытша ауыстырыңыз:</p>
+
+                    <ol>
+                        <li>
+                            Chrome-да жоғарғы оң бұрыштағы <strong>⋮</strong> батырмасын басыңыз.
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/chrome-1.png" alt="1-қадам: Chrome жоғарғы оң бұрышындағы үш нүкте" loading="lazy" onerror="this.style.display='none'">
+                            </div>
+                        </li>
+                        <li>
+                            <strong>Настройки / Settings</strong> бөлімін ашыңыз.
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/chrome-2.png" alt="2-қадам: Настройки / Settings бөлімі" loading="lazy" onerror="this.style.display='none'">
+                            </div>
+                        </li>
+                        <li>
+                            <strong>Я и Google / You and Google</strong> бөлімінде аккаунтыңызды басыңыз.
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/chrome-3.png" alt="3-қадам: Я и Google / You and Google" loading="lazy" onerror="this.style.display='none'">
+                            </div>
+                        </li>
+                        <li>
+                            Төмен жылжытып, <strong>Выйти / Sign out</strong> басыңыз. <span class="step-hint">(Пошта, фото және қосымшалар телефоныңызда сақталады.)</span>
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/chrome-4.png" alt="4-қадам: Выйти / Sign out" loading="lazy" onerror="this.style.display='none'">
+                            </div>
+                        </li>
+                        <li>
+                            Сол экранда <strong>Войти / Sign in</strong> басып, қажетті аккаунтты таңдаңыз. <span class="step-hint">(Егер пошта тізімде болмаса — <strong>Добавить аккаунт / Add account</strong> басыңыз.)</span>
+                            <div class="guide-img-wrap">
+                                <img class="guide-step-img" src="../assets/guide/chrome-5.png" alt="5-қадам: Войти / Sign in және аккаунт таңдау" loading="lazy" onerror="this.style.display='none'">
+                            </div>
+                        </li>
+                        <li>
+                            Trade Control бетіне оралу үшін жоғарғы сол жақтағы <strong>←</strong> басып, <strong>«Chrome-да аккаунтты ауыстырдым»</strong> құсбелгісін қойыңыз да, <strong>«Жаңа дүкен құру»</strong> түймесін басыңыз. <span class="step-hint">(Дүкен құрылған соң Chrome-да бұрынғы аккаунтты қайта қоюға болады — касса жұмысын жалғастырады.)</span>
+                        </li>
+                    </ol>
                 </div>
 
                 <div id="step-staff-link" class="help-spoiler-section">
@@ -170,7 +241,7 @@
                     <div class="platform-block">
                         <h3>Қызметкер не істейді</h3>
                         <ol>
-                            <li>Алынған сілтеме арқылы өтіп, төмендегі <a class="inline-link" href="#step-homescreen"><strong>3-қадамдағы</strong></a> нұсқаулық бойынша касса белгішесін басты экранға шығарады.</li>
+                            <li>Алынған сілтемені ашып (Android-та <strong>Chrome</strong>, iPhone / iPad-та <strong>Safari</strong> браузерінде), төмендегі <a class="inline-link" href="#step-homescreen"><strong>3-қадамдағы</strong></a> нұсқаулық бойынша касса белгішесін басты экранға шығарады.</li>
                             <li>Орнатқаннан кейін кассаны жұмыс үстеліндегі белгіше арқылы ашады — ол бірден жеке <strong>PIN-код</strong> енгізу экранынан ашылады (Google-ға кірусіз және сілтемеге қайта өтусіз).</li>
                         </ol>
                     </div>
@@ -185,59 +256,60 @@
                         <span class="step-badge">3</span>
                         <h2>Касса белгішесін басты экранға шығару (телефон, планшет, ПК)</h2>
                     </div>
-                    <p>Браузерде кассаны ашқаннан кейін (иесінің аккаунтымен немесе Дүкен сілтемесі арқылы) белгішені құрылғыңыздың басты экранына шығарып алыңыз — терминал бөлек толық экранды қосымша сияқты іске қосылады.</p>
+                    <p>Дүкен құрылып, кассаға кіргеннен кейін (иесінің аккаунтымен немесе Дүкен сілтемесі арқылы) белгішені құрылғыңыздың басты экранына шығарып алыңыз — терминал бөлек толық экранды қосымша сияқты іске қосылады.</p>
+
+                    <div class="platform-block">
+                        <h3>Егер сізде Android болса (телефон немесе планшет, Chrome):</h3>
+                        <p><strong>Негізгі тәсіл — тікелей жұмыс істеп тұрған кассаның ішінде:</strong></p>
+                        <ol>
+                            <li>PIN-кодпен дүкенге кірген соң экранның жоғарғы жағындағы жасыл жолақта <strong>«Белгішені шығару»</strong> түймесін басыңыз (немесе кез келген уақытта <strong>Параметрлер</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) → <strong>«Белгішені жұмыс үстеліне шығару»</strong> таңдаңыз).</li>
+                            <li>
+                                Пайда болған терезеде <strong>«Орнату»</strong> («Установить») түймесін басып, 10 секундтық дайындық жолағын күтіңіз — <strong>Trade Control</strong> белгішесі жұмыс үстелінде пайда болады. Таңдалған тіл (RU / KZ) мен тақырып автоматты түрде сақталады.
+                                <div class="img-wrap">
+                                    <img class="img-portrait" src="./img/setup/step4_android_confirm.png" alt="Android-та Trade Control белгішесін орнатуды растау" loading="lazy" onerror="this.style.display='none'">
+                                </div>
+                            </li>
+                        </ol>
+                        <p><strong>Егер браузер автоматты орнату терезесін көрсетпесе:</strong></p>
+                        <ol>
+                            <li>
+                                Браузердің жоғарғы оң жақ бұрышындағы <strong>үш нүктені (⋮)</strong> басып, <strong>«Қосымшаны орнату»</strong> / <strong>«Установить приложение»</strong> (немесе <strong>«Басты экранға қосу»</strong>) тармағын таңдаңыз.
+                                <div class="img-wrap">
+                                    <img class="img-portrait" src="./img/setup/step4_android_menu.png" alt="Android браузер мәзірі: Қосымшаны орнату" loading="lazy" onerror="this.style.display='none'">
+                                </div>
+                            </li>
+                            <li>
+                                Пайда болған терезеде жоғарғы <strong>«Орнату»</strong> / <strong>«Установить»</strong> тармағын таңдаңыз («Создать ярлык» емес).
+                                <div class="img-wrap">
+                                    <img src="./img/setup/step4_android_install.png" alt="Android таңдау терезесі: жоғарғы Орнату тармағы" loading="lazy" onerror="this.style.display='none'">
+                                </div>
+                            </li>
+                            <li>Орнатуды растаңыз — 5–10 секунд ішінде <strong>Trade Control</strong> белгішесі басты экранда пайда болады.</li>
+                        </ol>
+                    </div>
 
                     <div class="platform-block">
                         <h3>Егер сізде iPhone немесе iPad болса (Safari):</h3>
                         <ol>
                             <li>
-                                Егер сілтеме мессенджер ішінде (Telegram / WhatsApp) ашылып, төменгі оң жақ бұрышта <strong>компас белгішесі</strong> көрінсе — <strong>Safari</strong> браузеріне өту үшін алдымен соны басыңыз.
+                                Егер сілтеме мессенджер ішінде (Telegram / WhatsApp) ашылып, төменгі оң жақ бұрышта <strong>компас белгішесі</strong> көрінсе — <strong>Safari</strong> браузеріне өту үшін алдымен соны басыңыз (Chrome/Яндекс сияқты басқа браузерлерде болсаңыз, сілтемені көшіріп Safari-де ашыңыз).
                                 <div class="img-wrap">
-                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="Safari-ге өту үшін төменгі оң жақ бұрыштағы компас белгішесі" loading="lazy">
+                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="Safari-ге өту үшін төменгі оң жақ бұрыштағы компас белгішесі" loading="lazy" onerror="this.style.display='none'">
                                 </div>
                             </li>
                             <li>
-                                Экранның ең төменгі жағындағы <strong>«Бөлісу»</strong> («Поделиться», жоғары бағытталған көрсеткісі бар шаршы) белгішесін басыңыз.
+                                Экранның төменгі жағындағы <strong>«Бөлісу»</strong> («Поделиться», жоғары бағытталған көрсеткісі бар шаршы) белгішесін басыңыз. <span class="step-hint">(Жаңа iOS / Safari 26 нұсқаларында алдымен төменгі оң бұрыштағы <strong>⋯</strong>, содан кейін <strong>«Бөлісу»</strong> басыңыз.)</span>
                                 <div class="img-wrap">
-                                    <img src="./img/setup/step4_ios_share.png" alt="Safari браузеріндегі Бөлісу белгішесі" loading="lazy">
+                                    <img src="./img/setup/step4_ios_share.png" alt="Safari браузеріндегі Бөлісу белгішесі" loading="lazy" onerror="this.style.display='none'">
                                 </div>
                             </li>
                             <li>
                                 <strong>«Басты экранға»</strong> («На экран "Домой"» / Add to Home Screen) тармағын таңдаңыз.
                                 <div class="img-wrap">
-                                    <img class="img-portrait" src="./img/setup/step4_ios_homescreen.png" alt="Safari мәзірі: Басты экранға қосу" loading="lazy">
+                                    <img class="img-portrait" src="./img/setup/step4_ios_homescreen.png" alt="Safari мәзірі: Басты экранға қосу" loading="lazy" onerror="this.style.display='none'">
                                 </div>
                             </li>
                             <li><strong>«Қосу»</strong> («Добавить») түймесін басыңыз.</li>
-                        </ol>
-                    </div>
-
-                    <div class="platform-block">
-                        <h3>Егер сізде Android болса (телефон немесе планшет):</h3>
-                        <p><strong>Негізгі тәсіл (бір басумен — көптеген құрылғыларда жұмыс істейді):</strong></p>
-                        <ol>
-                            <li>
-                                Жасыл <strong>«Касса белгішесін орнату»</strong> түймесін басып, пайда болған терезеде <strong>«Орнату»</strong> («Установить») түймесін басыңыз — 5–10 секунд ішінде <strong>Trade Control</strong> белгішесі басты экранда пайда болады.
-                                <div class="img-wrap">
-                                    <img class="img-portrait" src="./img/setup/step4_android_confirm.png" alt="Android-та Trade Control белгішесін орнатуды растау" loading="lazy">
-                                </div>
-                            </li>
-                        </ol>
-                        <p><strong>Егер жасыл түйме болмаса (стандартты емес браузер):</strong></p>
-                        <ol>
-                            <li>
-                                Жоғарғы оң жақ бұрыштағы <strong>үш нүктені (⋮)</strong> басып, <strong>«Установить и создать ярлык»</strong> (немесе <strong>«Басты экранға қосу»</strong>) тармағын таңдаңыз.
-                                <div class="img-wrap">
-                                    <img class="img-portrait" src="./img/setup/step4_android_menu.png" alt="Android браузер мәзірі: Установить и создать ярлык" loading="lazy">
-                                </div>
-                            </li>
-                            <li>
-                                Жоғарғы <strong>«Установить»</strong> («Орнату») тармағын таңдаңыз («Создать ярлык» емес).
-                                <div class="img-wrap">
-                                    <img src="./img/setup/step4_android_install.png" alt="Android таңдау терезесі: жоғарғы Орнату тармағы" loading="lazy">
-                                </div>
-                            </li>
-                            <li>Орнатуды растаңыз — 5–10 секунд ішінде <strong>Trade Control</strong> белгішесі басты экранда пайда болады.</li>
                         </ol>
                     </div>
 
@@ -251,7 +323,7 @@
                     </div>
                 </div>
 
-                <div class="help-spoiler-section">
+                <div id="step-launch-tips" class="help-spoiler-section">
                     <div class="step-header">
                         <span class="step-badge">4</span>
                         <h2>Іске қосар алдындағы маңызды нюанстар және орнату сілтемесі</h2>
@@ -264,19 +336,8 @@
                     <div class="callout-warn">
                         <div class="callout-warn-title">⚠️ Сілтемені ашу кезіндегі маңызды нюанстар:</div>
                         <ul>
-                            <li><strong>Қай браузерде ашу керек:</strong> орнату <strong>тек</strong> ресми браузерлерде — <strong>Google Chrome</strong> (Android үшін) немесе <strong>Safari</strong> (iPhone/iPad үшін) арқылы сәтті өтеді. Егер нұсқаулықты мессенджер ішінде (WhatsApp, Telegram) немесе кіріктірілген браузерде ашсаңыз, <strong>төмендегі сілтемені көшіріп алып, Chrome немесе Safari мекенжай жолағына қолмен қойыңыз</strong>.</li>
-                            <li>
-                                <strong>Android үшін (Планшеттер мен Телефондар):</strong> сілтемені басқаннан кейін ескертуі бар қара экран (<em>Continue to external site</em>) шықса, <strong>click here</strong> дегенді басыңыз:
-                                <div class="img-wrap">
-                                    <img src="./img/setup/step5_android_external.png" alt="Continue to external site қара экраны: click here басыңыз" loading="lazy">
-                                </div>
-                            </li>
-                            <li>
-                                <strong>iPhone/iPad үшін (⚠️ Өте маңызды):</strong> экранның төменгі оң жақ бұрышында <strong>компас белгішесі</strong> тұрса, оны міндетті түрде басыңыз — бұл кассаны толыққанды Safari браузерінде ашады, әйтпесе Google арқылы кіру және белгішені орнату жұмыс істемейді.
-                                <div class="img-wrap">
-                                    <img class="img-portrait" src="./img/setup/step5_ios_compass.png" alt="iPhone экраны: төменгі оң жақ бұрыштағы компас белгішесін басыңыз" loading="lazy">
-                                </div>
-                            </li>
+                            <li><strong>Қай браузерде ашу керек:</strong> орнату ресми браузерлерде — <strong>Google Chrome</strong> (Android үшін) және <strong>Safari</strong> (iPhone/iPad үшін) арқылы сәтті өтеді. Егер сілтеме мессенджер ішінде (Telegram, WhatsApp, Instagram) ашылса, оны Chrome-да (<strong>⋮ → Chrome-да ашу</strong>) немесе Safari-де (төменгі оң бұрыштағы <strong>компас белгішесі</strong>) ашыңыз, не төмендегі сілтемені мекенжай жолағына көшіріп қойыңыз.</li>
+                            <li><strong>iPhone/iPad үшін:</strong> Safari-де <strong>«Жеке қолжетімділік»</strong> («Частный доступ») режимі қосылмағанына көз жеткізіңіз — әйтпесе кіру мен сақталған сессия құрылғыда бекітілмейді.</li>
                         </ul>
                     </div>
 

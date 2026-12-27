@@ -749,6 +749,29 @@ img {
     max-width: min(100%, 360px);
 }
 
+.guide-img-wrap {
+    margin: 10px 0 4px;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.guide-step-img {
+    width: 100%;
+    max-width: min(100%, 380px);
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid var(--border-img);
+    display: block;
+    margin: 0 auto;
+    background-color: var(--bg-img);
+}
+
+.step-hint {
+    color: var(--text-muted);
+    font-weight: 400;
+    font-size: 0.94em;
+}
+
 .folder-box {
     margin: 12px 0 14px;
     padding: 12px 14px;

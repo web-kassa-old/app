@@ -61,11 +61,11 @@
                 <li><strong>Обновление остатков</strong> (<span class="btn-ico btn-ico-sync" aria-hidden="true">↻</span>) — сразу загружает свежие остатки и цены из таблицы базы (<a class="inline-link" href="./reports-ru.html#block-sync">подробнее о синхронизации</a>).</li>
                 <li><strong>Приёмка товара</strong> (<span class="btn-ico btn-ico-income" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>) — оприходование новых поставок из Excel и добавление новых позиций. Подробнее — в разделе <a class="inline-link" href="./income-ru.html">Приёмка товара</a>.</li>
                 <li><strong>Выгрузка в Kaspi</strong> (<span class="btn-ico btn-ico-export" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>) — подготовка и скачивание Excel-файлов для загрузки товаров в кабинет Kaspi Магазина, а также импорт прайс-листа. Подробнее — в разделе <a class="inline-link" href="./kaspi-ru.html">Kaspi Магазин</a>.</li>
-                <li><strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) — отсюда открываются смена языка (<code>RU</code> / <code>KZ</code>), <a class="inline-link" href="./reports-ru.html#block-offline">отправка очереди чеков</a>, <a class="inline-link" href="./kaspi-ru.html#block-export">шаблоны Kaspi</a>, кнопка <strong>«Обновить кэш»</strong> (полная перезагрузка данных), <a class="inline-link" href="./database-ru.html">доступ к базе на Google Диске</a> (для менеджера), <strong>«Отчёты»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span> — <a class="inline-link" href="./reports-ru.html">подробнее</a>), смена светлой/тёмной темы и руководство пользователя.</li>
+                <li><strong>Настройки</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">⚙️</span>) — отсюда открываются смена языка (<code>RU</code> / <code>KZ</code>), смена светлой/тёмной темы, <strong>«Отчёты»</strong> (<span class="btn-ico btn-ico-panel" aria-hidden="true">📊</span> — <a class="inline-link" href="./reports-ru.html">подробнее</a>), <a class="inline-link" href="./reports-ru.html#block-offline">отправка очереди чеков</a>, кнопка <strong>«Обновить кэш»</strong> (полная перезагрузка данных), <a class="inline-link" href="./kaspi-ru.html#block-export">шаблоны Kaspi</a>, <a class="inline-link" href="./database-ru.html">доступ к базе на Google Диске</a>, <strong>«Доступ для сотрудников»</strong> (<a class="inline-link" href="./setup-ru.html#step-staff-link">ссылка магазина</a>) и <strong>«Фоновая синхронизация (Диск + Kaspi)»</strong> (<a class="inline-link" href="./database-ru.html#activate">подробнее</a> — для менеджера), кнопка <strong>«Вывести иконку на рабочий стол»</strong> (на Android, если касса открыта в браузере) и руководство пользователя.</li>
             </ul>
 
             <h3>Строка статуса</h3>
-            <p>Прямо над списком товаров отображаются <strong>текущая версия приложения</strong> (например, <code>v: 6.0.20</code>) и <strong>имя активного сотрудника</strong> (<code>👤 ИМЯ (Код)</code>), под которым сейчас оформляются чеки.</p>
+            <p>Прямо над списком товаров отображаются <strong>текущая версия приложения</strong> (например, <code>v: 6.0.72</code>) и <strong>имя активного сотрудника</strong> (<code>👤 ИМЯ (Код)</code>), под которым сейчас оформляются чеки.</p>
 
             <!-- SCREENSHOT: pos_main.png -->
         </section>
@@ -78,8 +78,8 @@
 
             <h3>Выбор товаров и работа с корзиной</h3>
             <ol>
-                <li><strong>Фильтр по категориям:</strong> над витриной есть горизонтальная лента категорий (<strong>«Все»</strong> и ваши товарные группы) — нажмите нужную, чтобы быстро сузить список.</li>
-                <li><strong>Добавление в корзину:</strong> нажмите на строку нужного товара в каталоге — он добавится в корзину внизу экрана (повторное нажатие увеличивает количество на 1).</li>
+                <li><strong>Фильтр по категориям:</strong> над витриной есть горизонтальная лента категорий (<strong>«Все»</strong>, ваши товарные группы и <strong>«Без категории»</strong> для позиций без назначенной группы) — нажмите нужную, чтобы быстро сузить список.</li>
+                <li><strong>Добавление в корзину:</strong> нажмите на строку нужного товара в каталоге — он добавится в корзину внизу экрана (повторное нажатие увеличивает количество на 1). В режиме <strong>«Продажа»</strong> касса контролирует фактический остаток склада и не позволит добавить в чек больше, чем есть в наличии (в режиме <strong>«Возврат»</strong> ограничения по остатку нет).</li>
                 <li><strong>Правка прямо в корзине:</strong> меняйте количество кнопками <code>-</code> / <code>+</code> или введите число вручную; при необходимости скорректируйте цену продажи прямо в поле цены (исходная цена останется видна рядом зачёркнутой). Удалить позицию можно красным крестиком справа.</li>
             </ol>
 
@@ -113,12 +113,12 @@
                 <h3>Что означают результаты проверки</h3>
                 <ul>
                     <li><span class="status-badge status-badge--red">Красный</span> — <strong>прямой конфликт с заказом Kaspi:</strong> свободного остатка не хватает (для продавца оплата блокируется, менеджер может подтвердить галочкой).</li>
-                    <li><span class="status-badge status-badge--gray">Жёлтый</span> — <strong>есть активный резерв Kaspi, но сверх него свободного товара достаточно</strong> (на кнопке указано сколько в резерве и сколько свободно).</li>
+                    <li><span class="status-badge status-badge--yellow">Жёлтый</span> — <strong>есть активный резерв Kaspi, но сверх него свободного товара достаточно</strong> (на кнопке указано сколько в резерве и сколько свободно).</li>
                     <li><span class="status-badge status-badge--green">Зелёный</span> — <strong>в резерве чисто, продавать безопасно.</strong> Также отображается точное свободное количество штук.</li>
                     <li><span class="status-badge status-badge--gray">Серый</span> — <strong>ключ доступа (токен) Kaspi не подключён</strong> в настройках системы, поэтому онлайн-проверка заказов Kaspi недоступна (<a class="inline-link" href="./kaspi-ru.html#block-cabinets">как подключить кабинет</a>).</li>
                 </ul>
             </div>
-            <p>Подробные примеры работы с резервом (<code>0</code>, <code>1–2 шт.</code>, обход менеджером) читайте в разделе <a class="inline-link" href="./kaspi-ru.html#block-reserve">Резерв для Kaspi: защита от двойной продажи</a>.</p>
+            <p>Если в магазине <strong>не подключено ни одного активного кабинета Kaspi</strong>, красные предупреждения и кнопка проверки резерва автоматически скрываются — можно спокойно продавать товары до <code>0</code>. Подробные примеры работы с резервом (<code>0</code>, <code>1–2 шт.</code>, обход менеджером) читайте в разделе <a class="inline-link" href="./kaspi-ru.html#block-reserve">Резерв для Kaspi: защита от двойной продажи</a>.</p>
 
             <!-- SCREENSHOT: pos_kaspi_reserve.png -->
         </section>
@@ -132,8 +132,8 @@
             <ul>
                 <li><strong>Открыть меню фото:</strong> нажмите на иконку (<span class="btn-ico btn-ico-panel" aria-hidden="true">📷</span>) рядом с нужным товаром.</li>
                 <li><strong>Просмотр на весь экран:</strong> нажмите на само фото в открывшемся окне — изображение развернётся на весь экран. Его можно приближать и двигать <strong>пальцами</strong> на телефоне или <strong>колёсиком мыши</strong> на компьютере.</li>
-                <li><strong>Загрузка и замена:</strong> выберите <strong>«Камера»</strong> (сфотографировать сразу) или <strong>«Галерея»</strong> (выбрать готовый снимок), затем нажмите <strong>«Сохранить в базу»</strong>. Точно так же можно заменить старое фото новым. Все снимки хранятся в <a class="inline-link" href="./database-ru.html#where">папке «Фотографии» на Google Диске</a>.</li>
-                <li><strong>Удаление:</strong> кнопка <strong>«Удалить фото»</strong> убирает снимок из карточки товара после подтверждения.</li>
+                <li><strong>Загрузка и замена:</strong> выберите <strong>«Камера»</strong> (сфотографировать сразу) или <strong>«Галерея»</strong> (выбрать готовый снимок), затем нажмите <strong>«Сохранить в базу»</strong>. Точно так же можно заменить старое фото новым. Загрузка идёт в фоне и не блокирует продажи; все снимки сохраняются в <a class="inline-link" href="./database-ru.html#where">папку «Фотографии» на Google Диске</a>.</li>
+                <li><strong>Удаление:</strong> кнопка <strong>«Удалить фото»</strong> (доступна и менеджеру, и кассиру) убирает снимок из карточки товара после подтверждения.</li>
             </ul>
         </section>
 
@@ -142,7 +142,7 @@
                 <span class="step-badge">5</span>
                 <h2>Быстрое редактирование и ручной приход</h2>
             </div>
-            <p>Чтобы быстро поправить карточку товара или оприходовать довоз без открытия таблиц и Excel, <strong>удерживайте строку товара в каталоге около 1 секунды</strong> (долгое нажатие).</p>
+            <p>Функция доступна под PIN-кодом <strong>менеджера</strong>. Чтобы быстро поправить карточку товара или оприходовать довоз без открытия таблиц и Excel, <strong>удерживайте строку товара в каталоге около 1 секунды</strong> (долгое нажатие).</p>
 
             <div class="platform-block">
                 <h3>Что можно сделать в окне быстрого редактирования</h3>
