@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.69"
+      href="/icon-512.png?v=6.0.70"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.69" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.69" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.70" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.70" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -45,7 +45,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.69"></script>
+    <script src="config.js?v=6.0.70"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -54,31 +54,49 @@
           if (document.documentElement) {
             document.documentElement.classList.add("pos-auth-locked");
           }
+          var isStandalone =
+            (window.matchMedia &&
+              window.matchMedia("(display-mode: standalone)").matches) ||
+            window.navigator.standalone === true;
+          window._isStandaloneMode = isStandalone;
+
           var earlyParams = new URLSearchParams(window.location.search);
           var earlyThemeParam = (earlyParams.get("theme") || "")
             .trim()
             .toLowerCase();
-          var earlyTheme = "";
-          if (earlyThemeParam === "light" || earlyThemeParam === "dark") {
-            earlyTheme = earlyThemeParam;
-          } else {
-            try {
-              var savedEarlyTheme = String(
-                localStorage.getItem("pos_theme") || "",
-              )
-                .trim()
-                .toLowerCase();
-              if (savedEarlyTheme === "light" || savedEarlyTheme === "dark") {
-                earlyTheme = savedEarlyTheme;
-              }
-            } catch (earlyThemeErr) {}
-            if (!earlyTheme) {
-              earlyTheme =
-                window.matchMedia &&
-                window.matchMedia("(prefers-color-scheme: light)").matches
-                  ? "light"
-                  : "dark";
+          var savedEarlyTheme = "";
+          try {
+            var rawSavedEarlyTheme = String(
+              localStorage.getItem("pos_theme") || "",
+            )
+              .trim()
+              .toLowerCase();
+            if (rawSavedEarlyTheme === "light" || rawSavedEarlyTheme === "dark") {
+              savedEarlyTheme = rawSavedEarlyTheme;
             }
+          } catch (earlyThemeErr) {}
+
+          // В установленном ярлыке (standalone) приоритет у сохранённого выбора пользователя в localStorage,
+          // чтобы старые параметры ?theme= из URL ярлыка не сбрасывали тему при каждом холодном старте.
+          var earlyTheme = "";
+          if (isStandalone) {
+            earlyTheme =
+              savedEarlyTheme ||
+              (earlyThemeParam === "light" || earlyThemeParam === "dark"
+                ? earlyThemeParam
+                : "");
+          } else {
+            earlyTheme =
+              earlyThemeParam === "light" || earlyThemeParam === "dark"
+                ? earlyThemeParam
+                : savedEarlyTheme;
+          }
+          if (!earlyTheme) {
+            earlyTheme =
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
           }
           if (document.documentElement) {
             document.documentElement.classList.toggle(
@@ -102,12 +120,6 @@
               window.onStaffAppInstalled();
             }
           });
-
-          var isStandalone =
-            (window.matchMedia &&
-              window.matchMedia("(display-mode: standalone)").matches) ||
-            window.navigator.standalone === true;
-          window._isStandaloneMode = isStandalone;
 
           var ua =
             navigator.userAgent || navigator.vendor || window.opera || "";
@@ -151,13 +163,22 @@
             if (isIOS) {
               // На iOS не добавляем <link rel="manifest"> вообще (и нет статического тега в HTML),
               // чтобы preload-сканер и WebKit не увидели "start_url": "/" и сохранили точный
-              // window.location.href (с ?s=/?k=, lang, theme), взяв метаданные из apple-* тегов.
+              // window.location.href (с ?s=/?k=), взяв метаданные из apple-* тегов.
               return;
             }
+            if (!rawJoinKey) {
+              // На Android/ПК возврат по ?s= использует статический manifest.json (start_url: "/"),
+              // чтобы в ярлык PWA не запекались устаревшие ?s=&lang=&theme= из ссылки Установщика.
+              appendManifestLink("manifest.json");
+              return;
+            }
+            // Для ссылки сотрудника (?k=...) сохраняем в start_url только ключ ?k= без lang/theme
+            var cleanJoinStartUrl = new URL("./", window.location.href);
+            cleanJoinStartUrl.searchParams.set("k", rawJoinKey);
             var manifestObj = {
               name: "Trade Control",
               short_name: "Trade Control",
-              start_url: window.location.href,
+              start_url: cleanJoinStartUrl.href,
               scope: new URL("./", window.location.href).href,
               display: "standalone",
               background_color: "#121212",
@@ -207,7 +228,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.69" />
+    <link rel="stylesheet" href="style.css?v=6.0.70" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -288,35 +309,63 @@
             window._pendingSwitchAccountEmail = switchAccParam;
           }
           const lang = (params.get("lang") || "").trim().toLowerCase();
+          let savedInitLang = "";
+          try {
+            const rawSavedInitLang = String(
+              localStorage.getItem("pos_lang") || "",
+            )
+              .trim()
+              .toLowerCase();
+            if (rawSavedInitLang === "kz" || rawSavedInitLang === "ru") {
+              savedInitLang = rawSavedInitLang;
+            }
+          } catch (langReadErr) {}
           if (lang === "kz" || lang === "ru") {
-            window._pendingLangParam = lang;
+            if (!isStandalone || !savedInitLang) {
+              window._pendingLangParam = lang;
+              try {
+                localStorage.setItem("pos_lang", lang);
+              } catch (langErr) {}
+            }
           }
           const themeParamEarly = (params.get("theme") || "").trim().toLowerCase();
+          let savedInitTheme = "";
+          try {
+            const rawSavedInitTheme = String(
+              localStorage.getItem("pos_theme") || "",
+            )
+              .trim()
+              .toLowerCase();
+            if (rawSavedInitTheme === "light" || rawSavedInitTheme === "dark") {
+              savedInitTheme = rawSavedInitTheme;
+            }
+          } catch (themeReadErr) {}
           let resolvedInitTheme = "";
-          if (themeParamEarly === "light" || themeParamEarly === "dark") {
+          if (isStandalone) {
+            if (savedInitTheme) {
+              resolvedInitTheme = savedInitTheme;
+            } else if (themeParamEarly === "light" || themeParamEarly === "dark") {
+              window._pendingThemeParam = themeParamEarly;
+              resolvedInitTheme = themeParamEarly;
+              try {
+                localStorage.setItem("pos_theme", themeParamEarly);
+              } catch (themeErr) {}
+            }
+          } else if (themeParamEarly === "light" || themeParamEarly === "dark") {
             window._pendingThemeParam = themeParamEarly;
             resolvedInitTheme = themeParamEarly;
             try {
               localStorage.setItem("pos_theme", themeParamEarly);
             } catch (themeErr) {}
-          } else {
-            try {
-              const savedInitTheme = String(
-                localStorage.getItem("pos_theme") || "",
-              )
-                .trim()
-                .toLowerCase();
-              if (savedInitTheme === "light" || savedInitTheme === "dark") {
-                resolvedInitTheme = savedInitTheme;
-              }
-            } catch (themeReadErr) {}
-            if (!resolvedInitTheme) {
-              resolvedInitTheme =
-                window.matchMedia &&
-                window.matchMedia("(prefers-color-scheme: light)").matches
-                  ? "light"
-                  : "dark";
-            }
+          } else if (savedInitTheme) {
+            resolvedInitTheme = savedInitTheme;
+          }
+          if (!resolvedInitTheme) {
+            resolvedInitTheme =
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
           }
           if (document.documentElement) {
             document.documentElement.classList.toggle(
@@ -628,18 +677,67 @@
                 <span class="android-chrome-guide-chevron" aria-hidden="true">▾</span>
               </summary>
               <div class="android-chrome-guide-body">
+                <p
+                  id="android-chrome-standalone-intro"
+                  class="android-chrome-standalone-intro"
+                  style="display: none"
+                  data-i18n-html="android_chrome_standalone_intro"
+                >
+                  Сначала сверните это окно и откройте браузер <b>Chrome</b> на телефоне:
+                </p>
                 <ol class="android-chrome-guide-list">
-                  <li data-i18n-html="android_chrome_step1">
-                    Сверните текущее окно и откройте браузер <b>Chrome</b> на телефоне <span class="step-hint">(если вы уже в Chrome — сразу переходите к шагу 2)</span>.
+                  <li>
+                    <span data-i18n-html="android_chrome_step1">В Chrome нажмите <b>⋮</b> <i>(в правом верхнем углу)</i>.</span>
+                    <img
+                      src="./assets/guide/chrome-1.png"
+                      loading="lazy"
+                      class="android-chrome-guide-img"
+                      onerror="this.style.display='none'"
+                      alt=""
+                    />
                   </li>
-                  <li data-i18n-html="android_chrome_step2">
-                    В Chrome нажмите <b>⋮</b> (в правом верхнем углу) → <b>Настройки</b> → нажмите на ваш аккаунт вверху → <b>«Выйти»</b>. <span class="step-hint">(Галочку удаления данных не ставьте — почта, фото и приложения на телефоне не пострадают.)</span>
+                  <li>
+                    <span data-i18n-html="android_chrome_step2">Откройте <b>Настройки / Settings</b>.</span>
+                    <img
+                      src="./assets/guide/chrome-2.png"
+                      loading="lazy"
+                      class="android-chrome-guide-img"
+                      onerror="this.style.display='none'"
+                      alt=""
+                    />
                   </li>
-                  <li data-i18n="android_chrome_step3">
-                    Там же нажмите вход в Chrome и выберите нужный аккаунт из списка. (Пароль не нужен; если почты нет в списке — нажмите «Добавить аккаунт на устройство».)
+                  <li>
+                    <span data-i18n-html="android_chrome_step3">В разделе <b>Я и Google / You and Google</b> нажмите на ваш аккаунт.</span>
+                    <img
+                      src="./assets/guide/chrome-3.png"
+                      loading="lazy"
+                      class="android-chrome-guide-img"
+                      onerror="this.style.display='none'"
+                      alt=""
+                    />
                   </li>
-                  <li data-i18n="android_chrome_step4">
-                    Вернитесь сюда и отметьте галочку ниже. (После создания магазина можно сразу переключить Chrome обратно — касса продолжит работать.)
+                  <li>
+                    <span data-i18n-html="android_chrome_step4">Пролистайте вниз и нажмите <b>Выйти / Sign out</b>. <span class="step-hint">(Почта, фото и приложения на телефоне останутся на месте.)</span></span>
+                    <img
+                      src="./assets/guide/chrome-4.png"
+                      loading="lazy"
+                      class="android-chrome-guide-img"
+                      onerror="this.style.display='none'"
+                      alt=""
+                    />
+                  </li>
+                  <li>
+                    <span data-i18n-html="android_chrome_step5">На том же экране нажмите <b>Войти / Sign in</b> и выберите нужный аккаунт. <span class="step-hint">(Если нужной почты нет в списке — нажмите <b>Добавить аккаунт / Add account</b>.)</span></span>
+                    <img
+                      src="./assets/guide/chrome-5.png"
+                      loading="lazy"
+                      class="android-chrome-guide-img"
+                      onerror="this.style.display='none'"
+                      alt=""
+                    />
+                  </li>
+                  <li>
+                    <span data-i18n-html="android_chrome_step6">Нажмите стрелку <b>←</b> <i>(вверху слева)</i>, чтобы вернуться сюда, и поставьте галочку ниже. <span class="step-hint">(После создания магазина можно сразу вернуть прежний аккаунт в Chrome — касса продолжит работать.)</span></span>
                   </li>
                 </ol>
                 <label
@@ -4654,7 +4752,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.69";
+        const buildVersion = "6.0.70";
         const version = buildVersion;
 
         const localScripts = [

@@ -715,7 +715,18 @@ const themeParam = (
   .trim()
   .toLowerCase();
 if (themeParam === "light" || themeParam === "dark") {
-  window.safeLocalStorageSet("pos_theme", themeParam);
+  let existingSavedThemeEarly = "";
+  try {
+    const rawSavedT = String(localStorage.getItem("pos_theme") || "")
+      .trim()
+      .toLowerCase();
+    if (rawSavedT === "light" || rawSavedT === "dark") {
+      existingSavedThemeEarly = rawSavedT;
+    }
+  } catch (e) {}
+  if (!isStandaloneApp || !existingSavedThemeEarly) {
+    window.safeLocalStorageSet("pos_theme", themeParam);
+  }
 }
 window._initialInstallStepParam = (urlParams.get("step") || "").trim().toLowerCase();
 const rawUrlJoinKey = urlParams.get("k");
@@ -795,40 +806,85 @@ if (!window._pendingJoinKey && !cleanUrlJoinKey) {
 // ОФИЦИАЛЬНО ОБЪЯВЛЯЕМ ПЕРЕМЕННУЮ РАНЬШЕ ВСЕХ
 let currentLang;
 
-// 2. Проверяем, пришел ли язык из ссылки
-if (langParam === "kz" || langParam === "ru") {
+// 2. Язык: в установленной иконке PWA (standalone) приоритет у localStorage.pos_lang,
+//    а в обычном браузере ?lang= применяется один раз, сохраняется в localStorage и стирается из URL.
+let savedInitLang = "";
+try {
+  const rawSavedInitLang = String(localStorage.getItem("pos_lang") || "")
+    .trim()
+    .toLowerCase();
+  if (rawSavedInitLang === "kz" || rawSavedInitLang === "ru") {
+    savedInitLang = rawSavedInitLang;
+  }
+} catch (e) {}
+
+if (isStandaloneApp) {
+  if (savedInitLang) {
+    currentLang = savedInitLang;
+  } else if (langParam === "kz" || langParam === "ru") {
+    currentLang = langParam;
+    window.safeLocalStorageSet("pos_lang", langParam);
+  } else {
+    currentLang = "ru";
+  }
+} else if (langParam === "kz" || langParam === "ru") {
   currentLang = langParam;
-  window.safeLocalStorageSet("pos_lang", langParam); // Сохраняем в кэш
+  window.safeLocalStorageSet("pos_lang", langParam);
 } else {
-  // Если кассир зашел по обычной ссылке без параметра, достаем язык из памяти
-  let savedInitLang = "ru";
-  try {
-    savedInitLang = localStorage.getItem("pos_lang") || "ru";
-  } catch (e) {}
-  currentLang = savedInitLang === "kz" ? "kz" : "ru";
+  currentLang = savedInitLang || "ru";
 }
 window.appCurrentLang = currentLang;
 
-// В установленном ярлыке (standalone) стираем ?k=... из адресной строки;
-// в обычном браузере оставляем ?k=... и ?s=..., чтобы «На экран "Домой"» сохранил полную ссылку магазина
+// Однократно применяем и сразу удаляем ?lang= и ?theme= из URL (чтобы они не запекались в ярлыки и закладки);
+// в standalone также очищаем ?k=..., а в обычном браузере оставляем ?k= / ?s= (на iOS для «На экран "Домой"»).
 if (urlParams.has("k")) {
   if (isStandaloneApp) {
     try {
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (e) {}
+  } else if (urlParams.has("lang") || urlParams.has("theme")) {
+    try {
+      const cleanKUrl = new URL(window.location.href);
+      cleanKUrl.searchParams.delete("lang");
+      cleanKUrl.searchParams.delete("theme");
+      const nextKSearch = cleanKUrl.searchParams.toString();
+      window.history.replaceState(
+        {},
+        document.title,
+        cleanKUrl.pathname + (nextKSearch ? "?" + nextKSearch : "") + cleanKUrl.hash,
+      );
+    } catch (e) {}
   }
 } else if (urlParams.has("s")) {
-  // Для ?s= в обычном браузере query сохраняется до ухода со #staff-install-screen;
-  // в standalone очистку выполняет ветка выше или handleStoreKeyOnStartup()
+  if (urlParams.has("lang") || urlParams.has("theme")) {
+    try {
+      const cleanSUrl = new URL(window.location.href);
+      cleanSUrl.searchParams.delete("lang");
+      cleanSUrl.searchParams.delete("theme");
+      const nextSSearch = cleanSUrl.searchParams.toString();
+      window.history.replaceState(
+        {},
+        document.title,
+        cleanSUrl.pathname + (nextSSearch ? "?" + nextSSearch : "") + cleanSUrl.hash,
+      );
+    } catch (e) {}
+  }
 } else if (
-  (langParam === "kz" ||
-    langParam === "ru" ||
-    themeParam === "light" ||
-    themeParam === "dark") &&
+  (urlParams.has("lang") || urlParams.has("theme")) &&
   !urlParams.has("step")
 ) {
   try {
-    window.history.replaceState({}, document.title, window.location.pathname);
+    const cleanPrefUrl = new URL(window.location.href);
+    cleanPrefUrl.searchParams.delete("lang");
+    cleanPrefUrl.searchParams.delete("theme");
+    const nextPrefSearch = cleanPrefUrl.searchParams.toString();
+    window.history.replaceState(
+      {},
+      document.title,
+      cleanPrefUrl.pathname +
+        (nextPrefSearch ? "?" + nextPrefSearch : "") +
+        cleanPrefUrl.hash,
+    );
   } catch (e) {}
 }
 
@@ -2189,23 +2245,32 @@ document.addEventListener("DOMContentLoaded", () => {
   window.updateQueueBadge();
 });
 
-// Загружаем тему: приоритет ?theme= -> localStorage.pos_theme -> системная тема устройства
+// Загружаем тему: в standalone приоритет у localStorage.pos_theme;
+// в обычном браузере ?theme= применяется один раз и сохраняется в localStorage.pos_theme
 function resolveInitialPosTheme_() {
-  if (
-    typeof themeParam === "string" &&
-    (themeParam === "light" || themeParam === "dark")
-  ) {
-    window.safeLocalStorageSet("pos_theme", themeParam);
-    return themeParam;
-  }
   let savedTheme = "";
   try {
     savedTheme = String(localStorage.getItem("pos_theme") || "")
       .trim()
       .toLowerCase();
   } catch (e) {}
-  if (savedTheme === "light" || savedTheme === "dark") {
-    return savedTheme;
+  const hasSaved = savedTheme === "light" || savedTheme === "dark";
+  const hasUrlTheme =
+    typeof themeParam === "string" &&
+    (themeParam === "light" || themeParam === "dark");
+
+  if (typeof isStandaloneApp !== "undefined" && isStandaloneApp) {
+    if (hasSaved) return savedTheme;
+    if (hasUrlTheme) {
+      window.safeLocalStorageSet("pos_theme", themeParam);
+      return themeParam;
+    }
+  } else {
+    if (hasUrlTheme) {
+      window.safeLocalStorageSet("pos_theme", themeParam);
+      return themeParam;
+    }
+    if (hasSaved) return savedTheme;
   }
   if (
     window.matchMedia &&
@@ -2319,6 +2384,16 @@ function syncAndroidLauncherInstallerHref_() {
     const detailsEl = document.getElementById("android-other-account-details");
     if (detailsEl) {
       onAndroidOtherAccountToggle_(detailsEl);
+    }
+    const standaloneIntroEl = document.getElementById(
+      "android-chrome-standalone-intro",
+    );
+    if (standaloneIntroEl) {
+      const isStandaloneNow =
+        typeof isStandalonePwa_ === "function"
+          ? isStandalonePwa_()
+          : Boolean(window._isStandaloneMode);
+      standaloneIntroEl.style.display = isStandaloneNow ? "block" : "none";
     }
   }
 }
@@ -13328,12 +13403,38 @@ function showInstallerForm(email) {
                     <span data-i18n="android_need_other_account_title">${window.escapeHtml(dict.android_need_other_account_title || "Нужен другой аккаунт?")}</span>
                     <span class="android-chrome-guide-chevron" aria-hidden="true">▾</span>
                 </summary>
-                <ol class="android-chrome-guide-list">
-                    <li data-i18n-html="android_chrome_step1">${dict.android_chrome_step1 || ""}</li>
-                    <li data-i18n-html="android_chrome_step2">${dict.android_chrome_step2 || ""}</li>
-                    <li data-i18n="android_chrome_step3">${window.escapeHtml(dict.android_chrome_step3 || "")}</li>
-                    <li data-i18n="android_chrome_step4_setup">${window.escapeHtml(dict.android_chrome_step4_setup || "")}</li>
-                </ol>
+                <div class="android-chrome-guide-body">
+                    ${
+                      typeof isStandalonePwa_ === "function" && isStandalonePwa_()
+                        ? `<p class="android-chrome-standalone-intro" data-i18n-html="android_chrome_standalone_intro">${dict.android_chrome_standalone_intro || ""}</p>`
+                        : ""
+                    }
+                    <ol class="android-chrome-guide-list">
+                        <li>
+                            <span data-i18n-html="android_chrome_step1">${dict.android_chrome_step1 || ""}</span>
+                            <img src="./assets/guide/chrome-1.png" loading="lazy" class="android-chrome-guide-img" onerror="this.style.display='none'" alt="" />
+                        </li>
+                        <li>
+                            <span data-i18n-html="android_chrome_step2">${dict.android_chrome_step2 || ""}</span>
+                            <img src="./assets/guide/chrome-2.png" loading="lazy" class="android-chrome-guide-img" onerror="this.style.display='none'" alt="" />
+                        </li>
+                        <li>
+                            <span data-i18n-html="android_chrome_step3">${dict.android_chrome_step3 || ""}</span>
+                            <img src="./assets/guide/chrome-3.png" loading="lazy" class="android-chrome-guide-img" onerror="this.style.display='none'" alt="" />
+                        </li>
+                        <li>
+                            <span data-i18n-html="android_chrome_step4">${dict.android_chrome_step4 || ""}</span>
+                            <img src="./assets/guide/chrome-4.png" loading="lazy" class="android-chrome-guide-img" onerror="this.style.display='none'" alt="" />
+                        </li>
+                        <li>
+                            <span data-i18n-html="android_chrome_step5">${dict.android_chrome_step5 || ""}</span>
+                            <img src="./assets/guide/chrome-5.png" loading="lazy" class="android-chrome-guide-img" onerror="this.style.display='none'" alt="" />
+                        </li>
+                        <li>
+                            <span data-i18n-html="android_chrome_step6_setup">${dict.android_chrome_step6_setup || ""}</span>
+                        </li>
+                    </ol>
+                </div>
             </details>`
       : "";
 
