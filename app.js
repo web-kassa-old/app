@@ -65,7 +65,12 @@ window.hideLoading = function () {
   if (loader) loader.style.display = "none";
 };
 
-// 1. Детектор встроенных браузеров
+// 1. Детектор встроенных браузеров и ОС Android
+function isAndroidDevice_() {
+  return /Android/i.test(navigator.userAgent || "");
+}
+window.isAndroidDevice_ = isAndroidDevice_;
+
 function isBadInAppBrowser() {
   const ua = navigator.userAgent || navigator.vendor || window.opera;
   return (
@@ -96,6 +101,7 @@ function handleCheckStatusResult_(serverResult, currentEmail) {
     serverResult.status === "NEW_USER" ||
     serverResult.status === "NEW_CLIENT"
   ) {
+    window._setupHandoffToken = String(serverResult.handoff_token || "").trim();
     try {
       localStorage.removeItem("STAFF_JOIN_KEY");
     } catch (e) {}
@@ -110,6 +116,7 @@ function handleCheckStatusResult_(serverResult, currentEmail) {
   }
 
   if (serverResult.status === "EXISTING_CLIENT") {
+    window._setupHandoffToken = "";
     try {
       localStorage.removeItem("STAFF_JOIN_KEY");
     } catch (e) {}
@@ -2181,6 +2188,46 @@ if (document.body) {
   document.body.classList.toggle("light-theme", currentTheme === "light");
 }
 
+function syncAndroidLauncherInstallerHref_() {
+  const androidBlock = document.getElementById("google-android-install-block");
+  const loginLabelEl = document.getElementById("google-login-btn-label");
+  const isAndroid =
+    typeof isAndroidDevice_ === "function" && isAndroidDevice_();
+
+  if (!isAndroid) {
+    if (androidBlock) androidBlock.style.display = "none";
+    return;
+  }
+
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[lang === "kz" ? "kz" : "ru"] || translations.ru)) ||
+    {};
+
+  if (loginLabelEl) {
+    loginLabelEl.setAttribute("data-i18n", "android_btn_login_existing");
+    loginLabelEl.textContent =
+      dict.android_btn_login_existing || "Войти в мой магазин (через Google)";
+  }
+
+  if (androidBlock) {
+    androidBlock.style.display = "block";
+    const installLinkEl = document.getElementById("btn-android-new-install");
+    if (installLinkEl && typeof window.buildInstallerLaunchUrl === "function") {
+      const href = window.buildInstallerLaunchUrl({ flow: "new" });
+      if (href) {
+        installLinkEl.setAttribute("href", href);
+      }
+    }
+  }
+}
+window.syncAndroidLauncherInstallerHref_ = syncAndroidLauncherInstallerHref_;
+
 function syncGoogleScreenControls_() {
   const isLight =
     document.body && document.body.classList.contains("light-theme");
@@ -2209,6 +2256,7 @@ function syncGoogleScreenControls_() {
   const kzBtn = document.getElementById("google-lang-kz");
   if (ruBtn) ruBtn.classList.toggle("active", lang !== "kz");
   if (kzBtn) kzBtn.classList.toggle("active", lang === "kz");
+  syncAndroidLauncherInstallerHref_();
   if (typeof renderGoogleScreenNotice_ === "function") {
     renderGoogleScreenNotice_();
   }
@@ -11004,6 +11052,9 @@ function runAppStartup_() {
     // Если ключа нет, требуем вход через Google
     document.getElementById("google-screen").style.display = "flex";
     document.getElementById("pin-screen").style.display = "none";
+    if (typeof syncGoogleScreenControls_ === "function") {
+      syncGoogleScreenControls_();
+    }
     renderGoogleScreenNotice_();
   }
   if (document.documentElement) {
@@ -11112,7 +11163,7 @@ function showPhotoNotice(icon, textKey, detailText = "") {
   }
 }
 
-window.buildInstallerLaunchUrl = function (expectedEmailOverride) {
+window.buildInstallerLaunchUrl = function (optionsOrExpectedEmail) {
   const baseUrl =
     typeof INSTALLER_URL !== "undefined"
       ? String(INSTALLER_URL || "").trim()
@@ -11134,21 +11185,40 @@ window.buildInstallerLaunchUrl = function (expectedEmailOverride) {
         ? "light"
         : "dark";
 
+  const opts =
+    optionsOrExpectedEmail && typeof optionsOrExpectedEmail === "object"
+      ? optionsOrExpectedEmail
+      : { expectedEmail: optionsOrExpectedEmail || "" };
+  const rawFlow = String(opts.flow || "").trim().toLowerCase();
+  const flow =
+    rawFlow === "new" || rawFlow === "install" || rawFlow === "manage"
+      ? rawFlow
+      : window._setupEmail
+        ? "install"
+        : "manage";
+
   // Первичный переход идёт напрямую на чистый INSTALLER_URL (без AccountChooser и authuser)
   let url =
     baseUrl +
     (baseUrl.indexOf("?") === -1 ? "?" : "&") +
-    "lang=" +
+    "flow=" +
+    encodeURIComponent(flow) +
+    "&lang=" +
     encodeURIComponent(lang) +
     "&theme=" +
     encodeURIComponent(theme);
 
+  if (flow === "new") {
+    return url;
+  }
+
   const rawExpected = String(
-    expectedEmailOverride ||
-      window._setupEmail ||
-      (typeof getTenantGoogleEmail_ === "function"
-        ? getTenantGoogleEmail_()
-        : "") ||
+    opts.expectedEmail ||
+      (flow === "install"
+        ? window._setupEmail || ""
+        : typeof getTenantGoogleEmail_ === "function"
+          ? getTenantGoogleEmail_()
+          : "") ||
       "",
   )
     .trim()
@@ -11156,11 +11226,20 @@ window.buildInstallerLaunchUrl = function (expectedEmailOverride) {
   if (rawExpected && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawExpected)) {
     url += "&expectedEmail=" + encodeURIComponent(rawExpected);
   }
+
+  if (flow === "install") {
+    const rawHandoff = String(
+      opts.handoffToken || window._setupHandoffToken || "",
+    ).trim();
+    if (/^[A-Za-z0-9_-]{16,64}$/.test(rawHandoff)) {
+      url += "&h=" + encodeURIComponent(rawHandoff);
+    }
+  }
   return url;
 };
 
 window.openPosInstallerWindow = function () {
-  const url = window.buildInstallerLaunchUrl();
+  const url = window.buildInstallerLaunchUrl({ flow: "manage" });
   if (!url) return;
   window.open(url, "_blank", "noopener,noreferrer");
 };
@@ -11178,7 +11257,7 @@ window.renderSettingsBgSyncStatus = function () {
     return;
   }
 
-  const installerUrl = window.buildInstallerLaunchUrl();
+  const installerUrl = window.buildInstallerLaunchUrl({ flow: "manage" });
   groupEl.style.display = "block";
   if (openBtn) openBtn.style.display = installerUrl ? "flex" : "none";
 
@@ -11303,7 +11382,7 @@ window.maybeShowPullSyncWarning = function (syncWarning, forceShow = false) {
     window._lastPullSyncWarningAt = now;
 
     const dict = translations[currentLang] || translations.ru || {};
-    const installerUrl = window.buildInstallerLaunchUrl();
+    const installerUrl = window.buildInstallerLaunchUrl({ flow: "manage" });
     const okLabel = dict.pull_sync_btn_ok || dict.btn_close || "OK";
     const laterLabel = dict.kaspi_sync_btn_later || okLabel;
     const activateLabel =
@@ -12769,7 +12848,11 @@ let clientAccessToken = "";
 function syncSetupInstallerHref_() {
   const linkEl = document.getElementById("btn-open-installer-setup");
   if (!linkEl || typeof window.buildInstallerLaunchUrl !== "function") return;
-  const href = window.buildInstallerLaunchUrl();
+  const href = window.buildInstallerLaunchUrl({
+    flow: "install",
+    expectedEmail: window._setupEmail || "",
+    handoffToken: window._setupHandoffToken || "",
+  });
   if (href) {
     linkEl.setAttribute("href", href);
   }
@@ -12845,15 +12928,24 @@ function showInstallerForm(email) {
 
   const installerHref =
     typeof window.buildInstallerLaunchUrl === "function"
-      ? window.buildInstallerLaunchUrl()
+      ? window.buildInstallerLaunchUrl({
+          flow: "install",
+          expectedEmail: email,
+          handoffToken: window._setupHandoffToken || "",
+        })
       : "";
+  const isAndroid =
+    typeof isAndroidDevice_ === "function" && isAndroidDevice_();
   const isIosDevice =
     typeof window.isIosBrowserDevice === "function"
       ? window.isIosBrowserDevice()
       : /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
         ((Number(navigator.maxTouchPoints) || 0) > 1 &&
           /Macintosh/i.test(navigator.userAgent || ""));
-  const iosPrivateHintHtml = isIosDevice
+  const step1Key = isAndroid
+    ? "setup_install_guide_step1_android"
+    : "setup_install_guide_step1";
+  const platformHintHtml = isIosDevice
     ? `
             <details class="setup-ios-private-hint">
                 <summary class="setup-ios-private-hint-summary">
@@ -12864,7 +12956,21 @@ function showInstallerForm(email) {
                     ${window.escapeHtml(dict.setup_ios_private_hint_body || "")}
                 </p>
             </details>`
-    : "";
+    : isAndroid
+      ? `
+            <details class="setup-ios-private-hint android-chrome-guide-details" style="margin: 0 0 10px 0;">
+                <summary class="android-chrome-guide-summary">
+                    <span data-i18n="android_need_other_account_title">${window.escapeHtml(dict.android_need_other_account_title || "Нужен другой аккаунт?")}</span>
+                    <span class="android-chrome-guide-chevron" aria-hidden="true">▾</span>
+                </summary>
+                <ol class="android-chrome-guide-list">
+                    <li data-i18n="android_chrome_step1">${window.escapeHtml(dict.android_chrome_step1 || "")}</li>
+                    <li data-i18n="android_chrome_step2">${window.escapeHtml(dict.android_chrome_step2 || "")}</li>
+                    <li data-i18n="android_chrome_step3">${window.escapeHtml(dict.android_chrome_step3 || "")}</li>
+                    <li data-i18n="android_chrome_step4_setup">${window.escapeHtml(dict.android_chrome_step4_setup || "")}</li>
+                </ol>
+            </details>`
+      : "";
 
   googleScreen.style.overflowY = "auto";
   googleScreen.style.padding = "20px 0";
@@ -12919,7 +13025,7 @@ function showInstallerForm(email) {
                     ${window.escapeHtml(dict.setup_install_guide_title || "")}
                 </div>
                 <ol style="margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12.5px; line-height: 1.5;">
-                    <li data-i18n="setup_install_guide_step1" style="margin-bottom: 5px;">${window.escapeHtml(dict.setup_install_guide_step1 || "")}</li>
+                    <li data-i18n="${step1Key}" style="margin-bottom: 5px;">${window.escapeHtml(dict[step1Key] || "")}</li>
                     <li data-i18n="setup_install_guide_step2" style="margin-bottom: 5px;">${window.escapeHtml(dict.setup_install_guide_step2 || "")}</li>
                     <li data-i18n="setup_install_guide_step3">${window.escapeHtml(dict.setup_install_guide_step3 || "")}</li>
                 </ol>
@@ -12928,7 +13034,7 @@ function showInstallerForm(email) {
             <a id="btn-open-installer-setup" href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" onclick="syncSetupInstallerHref_(); pushOnboardingPrefsToMaster_();" data-i18n="setup_btn_open_installer"
                 style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 15px 16px; background-color: var(--accent-green, #2ecc71); color: #ffffff; border-radius: 8px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(46, 204, 113, 0.3); margin-bottom: 10px;">
                 ${window.escapeHtml(dict.setup_btn_open_installer || "🚀 Установить базу и активировать систему")}
-            </a>${iosPrivateHintHtml}
+            </a>${platformHintHtml}
 
             <button type="button" id="btn-recheck-installed" onclick="recheckClientStatusAfterInstall()" data-i18n="setup_btn_already_installed"
                 style="width: 100%; padding: 13px 16px; background: transparent; color: var(--text-main); border: 1px solid var(--border-light, var(--border-main)); border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 14px; transition: opacity 0.2s;">
@@ -12989,6 +13095,7 @@ function toggleSetupLang() {
 function switchGoogleAccountFromSetup() {
   disableGoogleAutoSelectSafe_();
   window._pendingLoginHintEmail = "";
+  window._setupHandoffToken = "";
   loginWithGoogle(null, false, "select_account");
 }
 
@@ -13041,14 +13148,18 @@ async function recheckClientStatusAfterInstall() {
   };
 
   try {
+    const checkBody = {
+      action: "check_status",
+      email: window._setupEmail || "",
+      google_access_token: clientAccessToken,
+    };
+    if (window._setupHandoffToken) {
+      checkBody.handoff_token = window._setupHandoffToken;
+    }
     const res = await fetch(GATEWAY_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        action: "check_status",
-        email: window._setupEmail || "",
-        google_access_token: clientAccessToken,
-      }),
+      body: JSON.stringify(checkBody),
     });
     const text = await res.text();
     let serverResult = null;
@@ -13079,6 +13190,10 @@ async function recheckClientStatusAfterInstall() {
       (serverResult.status === "NEW_USER" ||
         serverResult.status === "NEW_CLIENT")
     ) {
+      if (serverResult.handoff_token) {
+        window._setupHandoffToken = String(serverResult.handoff_token).trim();
+        syncSetupInstallerHref_();
+      }
       showNotice(
         "warn",
         "setup_recheck_not_found",

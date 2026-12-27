@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.65"
+      href="/icon-512.png?v=6.0.66"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.65" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.65" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.66" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.66" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -44,7 +44,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.65"></script>
+    <script src="config.js?v=6.0.66"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -206,7 +206,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.65" />
+    <link rel="stylesheet" href="style.css?v=6.0.66" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -587,8 +587,55 @@
                 />
               </svg>
             </span>
-            <span data-i18n="btn_google">ВОЙТИ ЧЕРЕЗ GOOGLE</span>
+            <span id="google-login-btn-label" data-i18n="btn_google">ВОЙТИ ЧЕРЕЗ GOOGLE</span>
           </button>
+
+          <div
+            id="google-android-install-block"
+            class="google-android-install-block"
+            style="display: none"
+          >
+            <a
+              id="btn-android-new-install"
+              class="google-android-install-btn"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              onclick="if (typeof syncAndroidLauncherInstallerHref_ === 'function') syncAndroidLauncherInstallerHref_();"
+            >
+              <span aria-hidden="true">🚀</span>
+              <span data-i18n="android_btn_install_new">Установить новый магазин</span>
+            </a>
+            <p
+              class="google-android-install-note"
+              data-i18n="android_install_chrome_note"
+            >
+              На Android база установится на основной аккаунт в Chrome (при выдаче разрешений Google просто нажмите «Продолжить», не меняя аккаунт).
+            </p>
+            <details
+              id="android-other-account-details"
+              class="android-chrome-guide-details"
+            >
+              <summary class="android-chrome-guide-summary">
+                <span data-i18n="android_btn_other_account">Установить на другой Google-аккаунт</span>
+                <span class="android-chrome-guide-chevron" aria-hidden="true">▾</span>
+              </summary>
+              <ol class="android-chrome-guide-list">
+                <li data-i18n="android_chrome_step1">
+                  Если страница открыта из Telegram — нажмите ⋮ в правом верхнем углу → «Открыть в Chrome».
+                </li>
+                <li data-i18n="android_chrome_step2">
+                  В Chrome откройте ⋮ → Настройки → нажмите на ваш аккаунт вверху → «Выйти» (галочку удаления данных НЕ ставьте — почта, фото и приложения на телефоне не пострадают).
+                </li>
+                <li data-i18n="android_chrome_step3">
+                  Там же нажмите вход в Chrome и выберите нужный аккаунт из списка (пароль не нужен; если почты нет в списке — нажмите «Добавить аккаунт на устройство»).
+                </li>
+                <li data-i18n="android_chrome_step4">
+                  Вернитесь на эту страницу и нажмите «Установить новый магазин» (после установки можно сразу переключить Chrome обратно — касса продолжит работать).
+                </li>
+              </ol>
+            </details>
+          </div>
         </div>
       </div>
 
@@ -4472,7 +4519,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.65";
+        const buildVersion = "6.0.66";
         const version = buildVersion;
 
         const localScripts = [
