@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.70"
+      href="/icon-512.png?v=6.0.71"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.70" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.70" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.71" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.71" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -45,7 +45,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.70"></script>
+    <script src="config.js?v=6.0.71"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -228,7 +228,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.70" />
+    <link rel="stylesheet" href="style.css?v=6.0.71" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -655,7 +655,7 @@
                 href="#"
                 target="_blank"
                 rel="noopener noreferrer"
-                onclick="if (typeof syncAndroidLauncherInstallerHref_ === 'function') syncAndroidLauncherInstallerHref_();"
+                onclick="if (typeof syncAndroidLauncherInstallerHref_ === 'function') syncAndroidLauncherInstallerHref_(); return typeof openGooglePermsGuideModal_ === 'function' ? openGooglePermsGuideModal_(event, { flow: 'new' }) : true;"
               >
                 <span data-i18n="android_btn_create_store">Создать новый магазин</span>
               </a>
@@ -783,6 +783,99 @@
       </div>
 
       <div id="version-google" class="google-screen-version">v: ---</div>
+    </div>
+
+    <!-- МОДАЛКА-ПОДСКАЗКА ПЕРЕД ПЕРЕХОДОМ В УСТАНОВЩИК (ЭКРАН ПРОВЕРКИ GOOGLE) -->
+    <div
+      id="google-perms-guide-modal"
+      class="gperms-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gperms-modal-title"
+      style="display: none"
+      onclick="if (event.target === this) closeGooglePermsGuideModal_();"
+    >
+      <div class="gperms-modal-card">
+        <div class="gperms-modal-header">
+          <h3
+            id="gperms-modal-title"
+            class="gperms-modal-title"
+            data-i18n="gperms_modal_title"
+          >
+            Подтверждение доступа Google
+          </h3>
+          <button
+            type="button"
+            class="modal-close-btn"
+            onclick="closeGooglePermsGuideModal_()"
+            data-i18n-aria="btn_close"
+            data-i18n-title="btn_close"
+            aria-label="ЗАКРЫТЬ"
+            title="ЗАКРЫТЬ"
+          >
+            ×
+          </button>
+        </div>
+
+        <div id="gperms-modal-body" class="gperms-modal-body">
+          <p class="gperms-modal-intro" data-i18n="gperms_modal_intro">
+            База магазина хранится в вашем личном Google Диске. Google покажет стандартное окно проверки — просто нажмите 3 пункта как на примерах ниже:
+          </p>
+          <ol class="gperms-steps-list">
+            <li>
+              <span data-i18n-html="gperms_step1">Нажмите синюю кнопку <b>Проверить разрешения / REVIEW PERMISSIONS</b>.</span>
+              <img
+                src="./assets/guide/auth-1.png"
+                loading="lazy"
+                class="gperms-step-img"
+                onerror="this.style.display='none'"
+                alt=""
+              />
+            </li>
+            <li>
+              <span data-i18n-html="gperms_step2">Нажмите ссылку <b>Перейти на сайт приложения «Trade Control POS» (небезопасный) / Go to Trade Control POS (unsafe)</b>. <span class="step-hint">(Если ссылки сразу нет — сначала нажмите <b>Дополнительные настройки / Advanced</b>.)</span></span>
+              <img
+                src="./assets/guide/auth-2.png"
+                loading="lazy"
+                class="gperms-step-img"
+                onerror="this.style.display='none'"
+                alt=""
+              />
+            </li>
+            <li>
+              <span data-i18n-html="gperms_step3">Обязательно поставьте галочку <b>Выбрать все / Select all</b> и нажмите <b>Продолжить / Continue</b>. <span class="step-hint">(Без галочек система не сможет создать таблицу магазина.)</span></span>
+              <img
+                src="./assets/guide/auth-3.png"
+                loading="lazy"
+                class="gperms-step-img"
+                onerror="this.style.display='none'"
+                alt=""
+              />
+            </li>
+          </ol>
+        </div>
+
+        <div class="gperms-modal-footer">
+          <a
+            id="btn-gperms-proceed"
+            class="gperms-btn-proceed"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick="onGooglePermsProceedClick_()"
+          >
+            <span data-i18n="gperms_btn_proceed">Понятно, перейти к установке</span>
+          </a>
+          <button
+            type="button"
+            class="gperms-btn-cancel"
+            onclick="closeGooglePermsGuideModal_()"
+            data-i18n="btn_close"
+          >
+            ЗАКРЫТЬ
+          </button>
+        </div>
+      </div>
     </div>
 
     <div id="pin-screen" style="display: none">
@@ -4752,7 +4845,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.70";
+        const buildVersion = "6.0.71";
         const version = buildVersion;
 
         const localScripts = [

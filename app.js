@@ -949,12 +949,18 @@ function closeAllPosModalsForSessionReset_() {
       closeAndroidPwaProgressModal_();
     } catch (e) {}
   }
+  if (typeof closeGooglePermsGuideModal_ === "function") {
+    try {
+      closeGooglePermsGuideModal_();
+    } catch (e) {}
+  }
 
   const staticModalIds = [
     "receipt-modal",
     "report-modal",
     "settings-modal",
     "android-pwa-progress-modal",
+    "google-perms-guide-modal",
     "item-menu-modal",
     "fullscreen-photo",
     "income-modal",
@@ -2326,6 +2332,10 @@ function openAndroidNewStoreInstaller_(ev) {
   if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
   const cb = document.getElementById("android-switched-chrome-cb");
   if (cb && !cb.checked) return;
+  if (typeof openGooglePermsGuideModal_ === "function") {
+    openGooglePermsGuideModal_(ev, { flow: "new" });
+    return;
+  }
   if (typeof window.buildInstallerLaunchUrl !== "function") return;
   const url = window.buildInstallerLaunchUrl({ flow: "new" });
   if (!url) return;
@@ -2335,6 +2345,85 @@ function openAndroidNewStoreInstaller_(ev) {
   }
 }
 window.openAndroidNewStoreInstaller_ = openAndroidNewStoreInstaller_;
+
+// === МОДАЛКА-ПОДСКАЗКА ПОДТВЕРЖДЕНИЯ GOOGLE ПЕРЕД ПЕРЕХОДОМ В УСТАНОВЩИК (ВСЕ ПЛАТФОРМЫ) ===
+window._googlePermsPendingOpts = null;
+
+function syncGooglePermsProceedHref_() {
+  const proceedLink = document.getElementById("btn-gperms-proceed");
+  if (!proceedLink || typeof window.buildInstallerLaunchUrl !== "function") {
+    return "";
+  }
+  const opts = window._googlePermsPendingOpts || { flow: "new" };
+  const launchOpts =
+    opts.flow === "install"
+      ? {
+          flow: "install",
+          expectedEmail: opts.expectedEmail || window._setupEmail || "",
+          handoffToken: opts.handoffToken || window._setupHandoffToken || "",
+        }
+      : { flow: "new" };
+  const url = window.buildInstallerLaunchUrl(launchOpts);
+  if (url) {
+    proceedLink.setAttribute("href", url);
+  }
+  return url;
+}
+window.syncGooglePermsProceedHref_ = syncGooglePermsProceedHref_;
+
+function openGooglePermsGuideModal_(ev, opts) {
+  if (ev && typeof ev.preventDefault === "function") {
+    ev.preventDefault();
+  }
+  const modalEl = document.getElementById("google-perms-guide-modal");
+  window._googlePermsPendingOpts =
+    opts && typeof opts === "object" ? opts : { flow: "new" };
+  const url = syncGooglePermsProceedHref_();
+  if (!modalEl) {
+    if (url) {
+      const opened = window.open(url, "_blank", "noopener,noreferrer");
+      if (!opened) window.location.href = url;
+    }
+    return false;
+  }
+  const bodyEl = document.getElementById("gperms-modal-body");
+  if (bodyEl) bodyEl.scrollTop = 0;
+  modalEl.style.display = "flex";
+  if (window._gpermsEscHandler) {
+    document.removeEventListener("keydown", window._gpermsEscHandler);
+  }
+  window._gpermsEscHandler = (keyEv) => {
+    if (keyEv.key === "Escape") closeGooglePermsGuideModal_();
+  };
+  document.addEventListener("keydown", window._gpermsEscHandler);
+  return false;
+}
+window.openGooglePermsGuideModal_ = openGooglePermsGuideModal_;
+
+function closeGooglePermsGuideModal_() {
+  const modalEl = document.getElementById("google-perms-guide-modal");
+  if (modalEl) modalEl.style.display = "none";
+  if (window._gpermsEscHandler) {
+    document.removeEventListener("keydown", window._gpermsEscHandler);
+    window._gpermsEscHandler = null;
+  }
+}
+window.closeGooglePermsGuideModal_ = closeGooglePermsGuideModal_;
+
+function onGooglePermsProceedClick_() {
+  syncGooglePermsProceedHref_();
+  if (
+    window._googlePermsPendingOpts &&
+    window._googlePermsPendingOpts.flow === "install" &&
+    typeof pushOnboardingPrefsToMaster_ === "function"
+  ) {
+    pushOnboardingPrefsToMaster_();
+  }
+  setTimeout(() => {
+    closeGooglePermsGuideModal_();
+  }, 120);
+}
+window.onGooglePermsProceedClick_ = onGooglePermsProceedClick_;
 
 function syncAndroidLauncherInstallerHref_() {
   const androidBlock = document.getElementById("google-android-install-block");
@@ -2566,6 +2655,9 @@ function toggleTheme() {
   }
   if (typeof syncSetupInstallerHref_ === "function") {
     syncSetupInstallerHref_();
+  }
+  if (typeof syncGooglePermsProceedHref_ === "function") {
+    syncGooglePermsProceedHref_();
   }
 }
 
@@ -4077,6 +4169,9 @@ function applyLanguage(lang, opts) {
   }
   if (typeof syncSetupInstallerHref_ === "function") {
     syncSetupInstallerHref_();
+  }
+  if (typeof syncGooglePermsProceedHref_ === "function") {
+    syncGooglePermsProceedHref_();
   }
   if (typeof syncStaffInstallLangButtons === "function") {
     syncStaffInstallLangButtons();
@@ -13497,7 +13592,7 @@ function showInstallerForm(email) {
                 </ol>
             </div>
 
-            <a id="btn-open-installer-setup" href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" onclick="syncSetupInstallerHref_(); pushOnboardingPrefsToMaster_();" data-i18n="setup_btn_open_installer"
+            <a id="btn-open-installer-setup" href="${window.escapeHtml(installerHref)}" target="_blank" rel="noopener noreferrer" onclick="syncSetupInstallerHref_(); pushOnboardingPrefsToMaster_(); return typeof openGooglePermsGuideModal_ === 'function' ? openGooglePermsGuideModal_(event, { flow: 'install' }) : true;" data-i18n="setup_btn_open_installer"
                 style="display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; padding: 15px 16px; background-color: var(--accent-green, #2ecc71); color: #ffffff; border-radius: 8px; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px rgba(46, 204, 113, 0.3); margin-bottom: 10px;">
                 ${window.escapeHtml(dict.setup_btn_open_installer || "🚀 Установить базу и активировать систему")}
             </a>${platformHintHtml}

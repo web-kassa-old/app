@@ -1016,7 +1016,7 @@ const translations = {
     setup_install_guide_step1:
       "Нажмите «Просмотреть разрешения» (Review permissions) и выберите этот же Google-аккаунт.",
     setup_install_guide_step2:
-      "Нажмите «Дополнительно» (Advanced) → «Перейти на страницу…» (Go to POS Installer…) → «Продолжить» (Continue).",
+      "Нажмите «Дополнительно» (Advanced) → «Перейти на страницу…» (Go to Trade Control POS…) → «Продолжить» (Continue).",
     setup_install_guide_step3:
       "Отметьте «Выбрать все» (Select all) → «Продолжить» (Continue), затем введите название магазина.",
     setup_btn_open_installer: "🚀 Установить базу и активировать систему",
@@ -1110,6 +1110,16 @@ const translations = {
       "Готово! Иконка Trade Control добавлена на рабочий стол",
     android_pwa_installed_hint:
       "Теперь вы можете запускать кассу прямо с рабочего стола.",
+    gperms_modal_title: "Подтверждение доступа Google",
+    gperms_modal_intro:
+      "База магазина хранится в вашем личном Google Диске. Google покажет стандартное окно проверки — просто нажмите 3 пункта как на примерах ниже:",
+    gperms_step1:
+      "Нажмите синюю кнопку <b>Проверить разрешения / REVIEW PERMISSIONS</b>.",
+    gperms_step2:
+      'Нажмите ссылку <b>Перейти на сайт приложения «Trade Control POS» (небезопасный) / Go to Trade Control POS (unsafe)</b>. <span class="step-hint">(Если ссылки сразу нет — сначала нажмите <b>Дополнительные настройки / Advanced</b>.)</span>',
+    gperms_step3:
+      'Обязательно поставьте галочку <b>Выбрать все / Select all</b> и нажмите <b>Продолжить / Continue</b>. <span class="step-hint">(Без галочек система не сможет создать таблицу магазина.)</span>',
+    gperms_btn_proceed: "Понятно, перейти к установке",
     pin_resetting_data: "Сброс данных...",
   },
   kz: {
@@ -2131,7 +2141,7 @@ const translations = {
     setup_install_guide_step1:
       "«Рұқсаттарды қарау» (Review permissions) түймесін басып, дәл осы Google-аккаунтты таңдаңыз.",
     setup_install_guide_step2:
-      "«Қосымша» (Advanced) → «…бетіне өту» (Go to POS Installer…) → «Жалғастыру» (Continue) түймесін басыңыз.",
+      "«Қосымша» (Advanced) → «…бетіне өту» (Go to Trade Control POS…) → «Жалғастыру» (Continue) түймесін басыңыз.",
     setup_install_guide_step3:
       "«Барлығын таңдау» (Select all) → «Жалғастыру» (Continue) белгілеп, содан кейін дүкен атауын енгізіңіз.",
     setup_btn_open_installer: "🚀 Базаны орнату және жүйені іске қосу",
@@ -2225,6 +2235,16 @@ const translations = {
       "Дайын! Trade Control белгішесі жұмыс үстеліне қосылды",
     android_pwa_installed_hint:
       "Енді кассаны тікелей жұмыс үстелінен аша аласыз.",
+    gperms_modal_title: "Google рұқсатын растау",
+    gperms_modal_intro:
+      "Дүкен базасы жеке Google Дискіңізде сақталады. Google стандартты тексеру терезесін көрсетеді — төмендегі мысалдар бойынша 3 қадамды басыңыз:",
+    gperms_step1:
+      "Көк <b>Проверить разрешения / REVIEW PERMISSIONS</b> батырмасын басыңыз.",
+    gperms_step2:
+      '<b>Перейти на сайт приложения «Trade Control POS» (небезопасный) / Go to Trade Control POS (unsafe)</b> сілтемесін басыңыз. <span class="step-hint">(Егер сілтеме бірден көрінбесе — алдымен <b>Дополнительные настройки / Advanced</b> басыңыз.)</span>',
+    gperms_step3:
+      'Міндетті түрде <b>Выбрать все / Select all</b> құсбелгісін қойып, <b>Продолжить / Continue</b> басыңыз. <span class="step-hint">(Құсбелгісіз жүйе дүкен кестесін құра алмайды.)</span>',
+    gperms_btn_proceed: "Түсінікті, орнатуға өту",
     pin_resetting_data: "Деректер тазалануда...",
   },
 };
