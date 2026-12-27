@@ -2204,14 +2204,62 @@ if (document.body) {
   document.body.classList.toggle("light-theme", currentTheme === "light");
 }
 
+function onAndroidSwitchCheckboxChange_(checkboxEl) {
+  const innerBtn = document.getElementById(
+    "btn-android-new-install-after-switch",
+  );
+  if (innerBtn) {
+    innerBtn.disabled = !Boolean(checkboxEl && checkboxEl.checked);
+  }
+}
+window.onAndroidSwitchCheckboxChange_ = onAndroidSwitchCheckboxChange_;
+
+function onAndroidOtherAccountToggle_(detailsEl) {
+  const primaryBox = document.getElementById("android-primary-create-box");
+  const cb = document.getElementById("android-switched-chrome-cb");
+  const innerBtn = document.getElementById(
+    "btn-android-new-install-after-switch",
+  );
+  const isOpen = Boolean(detailsEl && detailsEl.open);
+
+  if (primaryBox) {
+    primaryBox.style.display = isOpen ? "none" : "block";
+  }
+  if (!isOpen) {
+    if (cb) cb.checked = false;
+    if (innerBtn) innerBtn.disabled = true;
+  } else if (innerBtn) {
+    innerBtn.disabled = !Boolean(cb && cb.checked);
+  }
+}
+window.onAndroidOtherAccountToggle_ = onAndroidOtherAccountToggle_;
+
+function openAndroidNewStoreInstaller_(ev) {
+  if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+  const cb = document.getElementById("android-switched-chrome-cb");
+  if (cb && !cb.checked) return;
+  if (typeof window.buildInstallerLaunchUrl !== "function") return;
+  const url = window.buildInstallerLaunchUrl({ flow: "new" });
+  if (!url) return;
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  if (!opened) {
+    window.location.href = url;
+  }
+}
+window.openAndroidNewStoreInstaller_ = openAndroidNewStoreInstaller_;
+
 function syncAndroidLauncherInstallerHref_() {
   const androidBlock = document.getElementById("google-android-install-block");
-  const loginLabelEl = document.getElementById("google-login-btn-label");
+  const titleEl = document.getElementById("google-screen-title");
+  const descEl = document.getElementById("google-screen-desc");
+  const loginBtn = document.getElementById("login-btn");
   const isAndroid =
     typeof isAndroidDevice_ === "function" && isAndroidDevice_();
 
   if (!isAndroid) {
     if (androidBlock) androidBlock.style.display = "none";
+    if (descEl) descEl.style.display = "";
+    if (loginBtn) loginBtn.style.display = "";
     return;
   }
 
@@ -2225,10 +2273,15 @@ function syncAndroidLauncherInstallerHref_() {
       (translations[lang === "kz" ? "kz" : "ru"] || translations.ru)) ||
     {};
 
-  if (loginLabelEl) {
-    loginLabelEl.setAttribute("data-i18n", "android_btn_login_existing");
-    loginLabelEl.textContent =
-      dict.android_btn_login_existing || "Войти в мой магазин (через Google)";
+  if (titleEl) {
+    titleEl.setAttribute("data-i18n", "android_start_title");
+    titleEl.textContent = dict.android_start_title || "Начало работы";
+  }
+  if (descEl) {
+    descEl.style.display = "none";
+  }
+  if (loginBtn) {
+    loginBtn.style.display = "none";
   }
 
   if (androidBlock) {
@@ -2239,6 +2292,10 @@ function syncAndroidLauncherInstallerHref_() {
       if (href) {
         installLinkEl.setAttribute("href", href);
       }
+    }
+    const detailsEl = document.getElementById("android-other-account-details");
+    if (detailsEl) {
+      onAndroidOtherAccountToggle_(detailsEl);
     }
   }
 }
