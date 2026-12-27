@@ -65,9 +65,25 @@ window.hideLoading = function () {
   if (loader) loader.style.display = "none";
 };
 
-// 1. Детектор встроенных браузеров и ОС Android
+// 1. Детектор встроенных браузеров и ОС Android (включая планшеты в «Версии для ПК»)
 function isAndroidDevice_() {
-  return /Android/i.test(navigator.userAgent || "");
+  const ua = navigator.userAgent || "";
+  const uaPlatform =
+    (navigator.userAgentData && navigator.userAgentData.platform) || "";
+  if (/Android/i.test(ua) || /Android/i.test(uaPlatform)) {
+    return true;
+  }
+  if (
+    /Linux/i.test(ua) &&
+    !/CrOS|Windows|Macintosh|iPhone|iPad|iPod/i.test(ua)
+  ) {
+    const hasTouch =
+      (Number(navigator.maxTouchPoints) || 0) > 0 ||
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(pointer: coarse)").matches);
+    if (hasTouch) return true;
+  }
+  return false;
 }
 window.isAndroidDevice_ = isAndroidDevice_;
 
