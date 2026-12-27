@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.68"
+      href="/icon-512.png?v=6.0.69"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.68" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.68" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.69" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.69" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -37,6 +37,7 @@
         display: none !important;
       }
       html.pos-auth-locked .header-area,
+      html.pos-auth-locked #android-pwa-install-banner,
       html.pos-auth-locked #categoryBar,
       html.pos-auth-locked #catalog,
       html.pos-auth-locked #cs {
@@ -44,7 +45,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.68"></script>
+    <script src="config.js?v=6.0.69"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -206,7 +207,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.68" />
+    <link rel="stylesheet" href="style.css?v=6.0.69" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -628,11 +629,11 @@
               </summary>
               <div class="android-chrome-guide-body">
                 <ol class="android-chrome-guide-list">
-                  <li data-i18n="android_chrome_step1">
-                    Откройте браузер Chrome на телефоне (если вы в иконке приложения — просто сверните её; если открыли ссылку в мессенджере — нажмите ⋮ вверху → «Открыть в Chrome»).
+                  <li data-i18n-html="android_chrome_step1">
+                    Сверните текущее окно и откройте браузер <b>Chrome</b> на телефоне <span class="step-hint">(если вы уже в Chrome — сразу переходите к шагу 2)</span>.
                   </li>
-                  <li data-i18n="android_chrome_step2">
-                    В Chrome откройте ⋮ → Настройки → нажмите на ваш аккаунт вверху → «Выйти». (Галочку удаления данных не ставьте — почта, фото и приложения на телефоне не пострадают.)
+                  <li data-i18n-html="android_chrome_step2">
+                    В Chrome нажмите <b>⋮</b> (в правом верхнем углу) → <b>Настройки</b> → нажмите на ваш аккаунт вверху → <b>«Выйти»</b>. <span class="step-hint">(Галочку удаления данных не ставьте — почта, фото и приложения на телефоне не пострадают.)</span>
                   </li>
                   <li data-i18n="android_chrome_step3">
                     Там же нажмите вход в Chrome и выберите нужный аккаунт из списка. (Пароль не нужен; если почты нет в списке — нажмите «Добавить аккаунт на устройство».)
@@ -1056,6 +1057,43 @@
         >
           ОСТ
         </div>
+      </div>
+    </div>
+
+    <div
+      id="android-pwa-install-banner"
+      class="android-pwa-banner"
+      style="display: none"
+      role="region"
+      aria-live="polite"
+    >
+      <div class="android-pwa-banner-left">
+        <span class="android-pwa-banner-ico" aria-hidden="true">📲</span>
+        <span
+          class="android-pwa-banner-text"
+          data-i18n="android_pwa_banner_text"
+          >Удобнее запускать кассу с рабочего стола</span
+        >
+      </div>
+      <div class="android-pwa-banner-actions">
+        <button
+          type="button"
+          id="btn-android-pwa-banner-install"
+          class="android-pwa-banner-btn"
+          onclick="triggerInAppAndroidPwaInstall_()"
+        >
+          <span data-i18n="android_pwa_banner_btn">Вывести иконку</span>
+        </button>
+        <button
+          type="button"
+          id="btn-android-pwa-banner-close"
+          class="android-pwa-banner-close"
+          onclick="dismissAndroidPwaBanner_()"
+          data-i18n-aria="btn_close"
+          aria-label="ЗАКРЫТЬ"
+        >
+          ×
+        </button>
       </div>
     </div>
 
@@ -1501,6 +1539,26 @@
         </div>
 
         <div
+          id="settings-android-pwa-group"
+          class="s-group"
+          style="display: none"
+        >
+          <div class="s-title" data-i18n="settings_app_icon">
+            Иконка приложения
+          </div>
+          <button
+            type="button"
+            id="btn-settings-install-pwa"
+            class="s-btn"
+            onclick="triggerInAppAndroidPwaInstall_()"
+          >
+            <span data-i18n="btn_android_install_icon"
+              >Вывести иконку на рабочий стол</span
+            ><span>📲</span>
+          </button>
+        </div>
+
+        <div
           id="settings-staff-access-group"
           class="s-group"
           style="display: none"
@@ -1581,6 +1639,39 @@
             </button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div
+      id="android-pwa-progress-modal"
+      class="android-pwa-progress-overlay"
+      role="dialog"
+      aria-modal="true"
+      style="display: none"
+    >
+      <div class="android-pwa-progress-card">
+        <div id="android-pwa-progress-ico" class="android-pwa-progress-ico" aria-hidden="true">
+          📲
+        </div>
+        <h3 id="android-pwa-progress-title" class="android-pwa-progress-title">
+          Создаём иконку на рабочем столе... 10 сек
+        </h3>
+        <div class="android-pwa-progress-track" aria-hidden="true">
+          <div id="android-pwa-progress-fill" class="android-pwa-progress-fill"></div>
+        </div>
+        <p id="android-pwa-progress-hint" class="android-pwa-progress-hint">
+          Пожалуйста, подождите и не закрывайте окно — иконка скоро появится
+        </p>
+        <button
+          type="button"
+          id="btn-android-pwa-progress-close"
+          class="android-pwa-progress-close-btn"
+          style="display: none"
+          onclick="closeAndroidPwaProgressModal_()"
+          data-i18n="help_close"
+        >
+          Понятно
+        </button>
       </div>
     </div>
 
@@ -4563,7 +4654,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.68";
+        const buildVersion = "6.0.69";
         const version = buildVersion;
 
         const localScripts = [

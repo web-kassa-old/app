@@ -506,6 +506,16 @@ function runDomReadyInit_() {
           el.innerHTML = translations[currentLang][key];
         }
       });
+    document
+      .querySelectorAll(
+        "#google-screen [data-i18n-html], #join-screen [data-i18n-html]",
+      )
+      .forEach((el) => {
+        const key = el.getAttribute("data-i18n-html");
+        if (translations[currentLang][key]) {
+          el.innerHTML = translations[currentLang][key];
+        }
+      });
   }
   if (typeof syncGoogleScreenControls_ === "function") {
     syncGoogleScreenControls_();
@@ -878,10 +888,17 @@ function closeAllPosModalsForSessionReset_() {
     } catch (e) {}
   }
 
+  if (typeof closeAndroidPwaProgressModal_ === "function") {
+    try {
+      closeAndroidPwaProgressModal_();
+    } catch (e) {}
+  }
+
   const staticModalIds = [
     "receipt-modal",
     "report-modal",
     "settings-modal",
+    "android-pwa-progress-modal",
     "item-menu-modal",
     "fullscreen-photo",
     "income-modal",
@@ -1108,6 +1125,9 @@ window.clearAllStoreBindingData = function () {
   }
   if (window._staffInstallState) {
     window._staffInstallState.active = false;
+  }
+  if (typeof syncAndroidPwaInstallUi_ === "function") {
+    syncAndroidPwaInstallUi_();
   }
 };
 
@@ -1388,6 +1408,9 @@ window.handleAuthExpired = function (serverMessage) {
     }
     if (typeof stopBackgroundPulse === "function") {
       stopBackgroundPulse();
+    }
+    if (typeof syncAndroidPwaInstallUi_ === "function") {
+      syncAndroidPwaInstallUi_();
     }
     const badge = document.getElementById("cashier-info");
     if (badge) badge.style.display = "none";
@@ -3991,6 +4014,12 @@ function applyLanguage(lang, opts) {
       el.innerText = translations[lang][key];
   });
 
+  document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-html");
+    if (translations[lang] && translations[lang][key])
+      el.innerHTML = translations[lang][key];
+  });
+
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     const key = el.getAttribute("data-i18n-placeholder");
     if (translations[lang] && translations[lang][key])
@@ -4011,6 +4040,9 @@ function applyLanguage(lang, opts) {
 
   if (typeof window.renderSettingsBgSyncStatus === "function") {
     window.renderSettingsBgSyncStatus();
+  }
+  if (typeof renderAndroidPwaProgressModal_ === "function") {
+    renderAndroidPwaProgressModal_();
   }
 
   sm(mode, { skipCartUpdate: Boolean(opts && opts.fromObserver) });
@@ -4519,6 +4551,9 @@ async function login(user) {
   // Снимаем блокировку и показываем основной интерфейс только после полной инициализации входа
   document.getElementById("pin-screen").style.display = "none";
   setPosAuthLocked_(false);
+  if (typeof syncAndroidPwaInstallUi_ === "function") {
+    syncAndroidPwaInstallUi_();
+  }
 
   // === НЕБЛОКИРУЮЩАЯ ФОНОВАЯ СИНХРОНИЗАЦИЯ ПРИ ВХОДЕ ПО PIN ===
   // Мгновенно открываем кассу на локальном кэше и запускаем лёгкий ping -> delta/full
@@ -4648,6 +4683,9 @@ function logout() {
   window._staffJoinKeyEpoch = (window._staffJoinKeyEpoch || 0) + 1;
   window._currentStaffJoinKey = "";
   window._currentStaffJoinKeyApiKey = "";
+  if (typeof syncAndroidPwaInstallUi_ === "function") {
+    syncAndroidPwaInstallUi_();
+  }
   window._lastSyncWarning = null;
   if (typeof window.resetDriveBaseCache === "function") {
     window.resetDriveBaseCache();
@@ -7533,6 +7571,11 @@ function openSettings() {
   if (typeof window.renderSettingsBgSyncStatus === "function") {
     window.renderSettingsBgSyncStatus();
   }
+
+  // 6. Кнопка вывода иконки на рабочий стол (только Android, вне standalone PWA)
+  if (typeof syncAndroidPwaInstallUi_ === "function") {
+    syncAndroidPwaInstallUi_();
+  }
 }
 function closeSettings() {
   document.getElementById("settings-modal").style.display = "none";
@@ -9646,10 +9689,252 @@ function dismissIosInstallScreen() {
 }
 
 function shouldRequirePwaInstallScreen() {
+  if (typeof isAndroidDevice_ === "function" && isAndroidDevice_()) {
+    return false;
+  }
   if (isIosInstallDismissedInSession()) return false;
   const env = detectStaffInstallEnv();
   return Boolean(env.isMobile && !env.isStandalone && env.scenario !== "none");
 }
+
+// === ANDROID IN-APP PWA INSTALL (ТОЛЬКО ПОСЛЕ ВХОДА В МАГАЗИН) ===
+const ANDROID_PWA_BANNER_DISMISSED_KEY = "tc_android_pwa_banner_dismissed";
+let deferredInstallPrompt_ = window._deferredInstallPrompt || null;
+let androidPwaProgressTimer_ = null;
+let androidPwaProgressState_ = {
+  open: false,
+  done: false,
+  secLeft: 10,
+};
+
+function isStandalonePwa_() {
+  return (
+    Boolean(
+      window.matchMedia &&
+        window.matchMedia("(display-mode: standalone)").matches,
+    ) || window.navigator.standalone === true
+  );
+}
+window.isStandalonePwa_ = isStandalonePwa_;
+
+function isAndroidPwaBannerDismissed_() {
+  try {
+    return localStorage.getItem(ANDROID_PWA_BANNER_DISMISSED_KEY) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function syncAndroidPwaInstallUi_() {
+  if (!deferredInstallPrompt_ && window._deferredInstallPrompt) {
+    deferredInstallPrompt_ = window._deferredInstallPrompt;
+  }
+  const isAndroid =
+    typeof isAndroidDevice_ === "function" && isAndroidDevice_();
+  const isLoggedIn = Boolean(typeof currentUser !== "undefined" && currentUser);
+  const canInstall =
+    isAndroid &&
+    !isStandalonePwa_() &&
+    !window._staffAppInstalled &&
+    isLoggedIn;
+
+  const bannerEl = document.getElementById("android-pwa-install-banner");
+  if (bannerEl) {
+    const showBanner =
+      canInstall &&
+      Boolean(deferredInstallPrompt_) &&
+      !isAndroidPwaBannerDismissed_();
+    bannerEl.style.display = showBanner ? "flex" : "none";
+  }
+
+  const settingsGroupEl = document.getElementById("settings-android-pwa-group");
+  if (settingsGroupEl) {
+    settingsGroupEl.style.display = canInstall ? "block" : "none";
+  }
+}
+window.syncAndroidPwaInstallUi_ = syncAndroidPwaInstallUi_;
+
+function dismissAndroidPwaBanner_() {
+  window.safeLocalStorageSet(ANDROID_PWA_BANNER_DISMISSED_KEY, "1");
+  const bannerEl = document.getElementById("android-pwa-install-banner");
+  if (bannerEl) bannerEl.style.display = "none";
+}
+window.dismissAndroidPwaBanner_ = dismissAndroidPwaBanner_;
+
+function renderAndroidPwaProgressModal_() {
+  const modalEl = document.getElementById("android-pwa-progress-modal");
+  if (!modalEl || !androidPwaProgressState_.open) return;
+
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[lang === "kz" ? "kz" : "ru"] || translations.ru)) ||
+    {};
+
+  const icoEl = document.getElementById("android-pwa-progress-ico");
+  const titleEl = document.getElementById("android-pwa-progress-title");
+  const fillEl = document.getElementById("android-pwa-progress-fill");
+  const hintEl = document.getElementById("android-pwa-progress-hint");
+  const closeBtn = document.getElementById("btn-android-pwa-progress-close");
+
+  if (androidPwaProgressState_.done) {
+    if (icoEl) {
+      icoEl.textContent = "✅";
+      icoEl.classList.add("is-done");
+    }
+    if (titleEl) {
+      titleEl.textContent =
+        dict.android_pwa_installed_title ||
+        "Готово! Иконка Trade Control добавлена на рабочий стол";
+    }
+    if (fillEl) fillEl.style.width = "100%";
+    if (hintEl) {
+      hintEl.textContent =
+        dict.android_pwa_installed_hint ||
+        "Теперь вы можете запускать кассу прямо с рабочего стола.";
+    }
+    if (closeBtn) {
+      closeBtn.textContent = dict.help_close || "Понятно";
+      closeBtn.style.display = "block";
+    }
+  } else {
+    const sec = Math.max(1, Number(androidPwaProgressState_.secLeft) || 1);
+    const pct = Math.min(100, Math.max(0, Math.round(((10 - sec) / 10) * 100)));
+    if (icoEl) {
+      icoEl.textContent = "📲";
+      icoEl.classList.remove("is-done");
+    }
+    if (titleEl) {
+      titleEl.textContent = String(
+        dict.android_pwa_installing_status ||
+          "Создаём иконку на рабочем столе... {sec} сек",
+      ).replace("{sec}", String(sec));
+    }
+    if (fillEl) fillEl.style.width = pct + "%";
+    if (hintEl) {
+      hintEl.textContent =
+        dict.android_pwa_installing_hint ||
+        "Пожалуйста, подождите и не закрывайте окно — иконка скоро появится";
+    }
+    if (closeBtn) closeBtn.style.display = "none";
+  }
+}
+
+function closeAndroidPwaProgressModal_() {
+  if (androidPwaProgressTimer_) {
+    clearInterval(androidPwaProgressTimer_);
+    androidPwaProgressTimer_ = null;
+  }
+  androidPwaProgressState_.open = false;
+  const modalEl = document.getElementById("android-pwa-progress-modal");
+  if (modalEl) modalEl.style.display = "none";
+}
+window.closeAndroidPwaProgressModal_ = closeAndroidPwaProgressModal_;
+
+function startAndroidPwaInstallProgressModal_() {
+  if (androidPwaProgressTimer_) {
+    clearInterval(androidPwaProgressTimer_);
+    androidPwaProgressTimer_ = null;
+  }
+  androidPwaProgressState_ = {
+    open: true,
+    done: false,
+    secLeft: 10,
+  };
+  const modalEl = document.getElementById("android-pwa-progress-modal");
+  if (modalEl) modalEl.style.display = "flex";
+  renderAndroidPwaProgressModal_();
+
+  androidPwaProgressTimer_ = setInterval(() => {
+    androidPwaProgressState_.secLeft -= 1;
+    if (androidPwaProgressState_.secLeft <= 0) {
+      clearInterval(androidPwaProgressTimer_);
+      androidPwaProgressTimer_ = null;
+      androidPwaProgressState_.secLeft = 0;
+      androidPwaProgressState_.done = true;
+      window._staffAppInstalled = true;
+      syncAndroidPwaInstallUi_();
+    }
+    renderAndroidPwaProgressModal_();
+  }, 1000);
+}
+
+async function triggerInAppAndroidPwaInstall_() {
+  const promptEv = deferredInstallPrompt_ || window._deferredInstallPrompt;
+  const lang =
+    (typeof window.appCurrentLang === "string" && window.appCurrentLang) ||
+    (typeof currentLang === "string" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[lang === "kz" ? "kz" : "ru"] || translations.ru)) ||
+    {};
+
+  if (promptEv && typeof promptEv.prompt === "function") {
+    try {
+      promptEv.prompt();
+      const choice = await promptEv.userChoice;
+      deferredInstallPrompt_ = null;
+      window._deferredInstallPrompt = null;
+      if (choice && choice.outcome === "accepted") {
+        window._staffAppInstalled = true;
+        if (typeof closeSettings === "function") closeSettings();
+        syncAndroidPwaInstallUi_();
+        startAndroidPwaInstallProgressModal_();
+      } else {
+        syncAndroidPwaInstallUi_();
+      }
+      return;
+    } catch (e) {
+      deferredInstallPrompt_ = null;
+      window._deferredInstallPrompt = null;
+      syncAndroidPwaInstallUi_();
+    }
+  }
+
+  const hintTitle =
+    dict.android_pwa_manual_hint_title || "Вывести иконку на рабочий стол";
+  const hintText =
+    dict.android_pwa_manual_hint_text ||
+    "Нажмите ⋮ в правом верхнем углу браузера → «Установить приложение» (или «Добавить на главный экран»)";
+  const okText = dict.help_close || "Понятно";
+
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    const isLight =
+      document.body && document.body.classList.contains("light-theme");
+    Swal.fire({
+      icon: "info",
+      title: hintTitle,
+      text: hintText,
+      confirmButtonText: okText,
+      confirmButtonColor: "#2ecc71",
+      background: isLight ? "#ffffff" : "#1c1c1e",
+      color: isLight ? "#000000" : "#ffffff",
+    });
+  } else {
+    alert(hintText);
+  }
+}
+window.triggerInAppAndroidPwaInstall_ = triggerInAppAndroidPwaInstall_;
+
+window.addEventListener("beforeinstallprompt", function (ev) {
+  ev.preventDefault();
+  deferredInstallPrompt_ = ev;
+  window._deferredInstallPrompt = ev;
+  syncAndroidPwaInstallUi_();
+});
+
+window.addEventListener("appinstalled", function () {
+  deferredInstallPrompt_ = null;
+  window._deferredInstallPrompt = null;
+  window._staffAppInstalled = true;
+  syncAndroidPwaInstallUi_();
+});
 
 window._staffInstallState = {
   active: false,
@@ -10239,6 +10524,10 @@ window.setStaffInstallLang = function (lang) {
 };
 
 window.onStaffInstallPromptReady = function () {
+  if (window._deferredInstallPrompt) {
+    deferredInstallPrompt_ = window._deferredInstallPrompt;
+  }
+  syncAndroidPwaInstallUi_();
   if (
     window._staffInstallState &&
     window._staffInstallState.active &&
@@ -10255,6 +10544,9 @@ function showStaffInstalledSuccessScreen() {
 }
 
 window.onStaffAppInstalled = function () {
+  deferredInstallPrompt_ = null;
+  window._staffAppInstalled = true;
+  syncAndroidPwaInstallUi_();
   if (window._staffInstallState && window._staffInstallState.active) {
     showStaffInstalledSuccessScreen();
   }
@@ -13037,8 +13329,8 @@ function showInstallerForm(email) {
                     <span class="android-chrome-guide-chevron" aria-hidden="true">▾</span>
                 </summary>
                 <ol class="android-chrome-guide-list">
-                    <li data-i18n="android_chrome_step1">${window.escapeHtml(dict.android_chrome_step1 || "")}</li>
-                    <li data-i18n="android_chrome_step2">${window.escapeHtml(dict.android_chrome_step2 || "")}</li>
+                    <li data-i18n-html="android_chrome_step1">${dict.android_chrome_step1 || ""}</li>
+                    <li data-i18n-html="android_chrome_step2">${dict.android_chrome_step2 || ""}</li>
                     <li data-i18n="android_chrome_step3">${window.escapeHtml(dict.android_chrome_step3 || "")}</li>
                     <li data-i18n="android_chrome_step4_setup">${window.escapeHtml(dict.android_chrome_step4_setup || "")}</li>
                 </ol>

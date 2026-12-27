@@ -16,8 +16,39 @@
     <link rel="icon" type="image/png" href="icon-512.png" />
     <link rel="apple-touch-icon" href="icon.png" />
     <script>
+        function isAndroidDevice_() {
+            var ua = navigator.userAgent || "";
+            var uaPlatform =
+                (navigator.userAgentData && navigator.userAgentData.platform) || "";
+            if (/Android/i.test(ua) || /Android/i.test(uaPlatform)) {
+                return true;
+            }
+            if (
+                /Linux/i.test(ua) &&
+                !/CrOS|Windows|Macintosh|iPhone|iPad|iPod/i.test(ua)
+            ) {
+                var hasTouch =
+                    (Number(navigator.maxTouchPoints) || 0) > 0 ||
+                    (typeof window.matchMedia === "function" &&
+                        window.matchMedia("(pointer: coarse)").matches);
+                if (hasTouch) return true;
+            }
+            return false;
+        }
+
         (function initEarlyPwaListeners() {
             try {
+                var earlyStay = "";
+                try {
+                    earlyStay = new URLSearchParams(window.location.search).get("stay") || "";
+                } catch (stayErr) {}
+                if (isAndroidDevice_() && earlyStay !== "1") {
+                    window.location.replace(
+                        "./" + window.location.search + window.location.hash
+                    );
+                    return;
+                }
+
                 window._startDeferredInstallPrompt = null;
                 window._startAppInstalled = false;
                 window.addEventListener("beforeinstallprompt", function (ev) {
@@ -1063,8 +1094,9 @@
                 /iPhone|iPad|iPod/i.test(ua) ||
                 (maxTouch > 1 && /Macintosh/i.test(ua));
             var isAndroid =
-                /Android/i.test(ua) ||
-                (!isIOS && maxTouch > 1 && /Linux/i.test(ua));
+                typeof isAndroidDevice_ === "function"
+                    ? isAndroidDevice_()
+                    : /Android/i.test(ua) || (!isIOS && maxTouch > 1 && /Linux/i.test(ua));
 
             var isKnownWebView =
                 /Telegram|Instagram|FBAN|FBAV|FB_IAB|FBIOS|TikTok|BytedanceWebview|musical_ly|WhatsApp|Snapchat|Line\/|MicroMessenger|Viber|VKClient|OKApp/i.test(
