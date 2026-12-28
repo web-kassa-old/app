@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.72"
+      href="/icon-512.png?v=6.0.73"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.72" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.72" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.73" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.73" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -45,7 +45,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.72"></script>
+    <script src="config.js?v=6.0.73"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -228,7 +228,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.72" />
+    <link rel="stylesheet" href="style.css?v=6.0.73" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -1466,9 +1466,30 @@
             ✕
           </div>
         </div>
+        <div id="rep-metrics-bar" class="rep-metrics-bar" style="display: none">
+          <label class="rep-metric-chip is-checked" id="rep-chip-rev">
+            <input
+              type="checkbox"
+              id="rep-metric-rev"
+              checked
+              onchange="toggleReportMetric('revenue')"
+            />
+            <span class="rep-metric-box" aria-hidden="true"></span>
+            <span data-i18n="report_metric_revenue">Оборот</span>
+          </label>
+          <label class="rep-metric-chip" id="rep-chip-prof">
+            <input
+              type="checkbox"
+              id="rep-metric-prof"
+              onchange="toggleReportMetric('profit')"
+            />
+            <span class="rep-metric-box" aria-hidden="true"></span>
+            <span data-i18n="report_metric_profit">Прибыль</span>
+          </label>
+        </div>
       </div>
 
-      <div class="methods-scroll">
+      <div class="methods-scroll" id="rep-methods-scroll">
         <div
           class="method-card active-all"
           id="card-all"
@@ -1476,6 +1497,7 @@
         >
           <div class="m-title" data-i18n="cat_all">ВСЕ</div>
           <div class="m-sum" id="rep-sum-all">0 ₸</div>
+          <div class="m-profit" id="rep-prof-all"></div>
         </div>
         <div
           class="method-card"
@@ -1490,6 +1512,7 @@
             МАРКЕТЫ
           </div>
           <div class="m-sum" id="rep-sum-market">0 ₸</div>
+          <div class="m-profit" id="rep-prof-market"></div>
         </div>
         <div
           class="method-card"
@@ -1504,6 +1527,7 @@
             НАЛИЧНЫЕ
           </div>
           <div class="m-sum" id="rep-sum-cash">0 ₸</div>
+          <div class="m-profit" id="rep-prof-cash"></div>
         </div>
         <div
           class="method-card"
@@ -1512,6 +1536,7 @@
         >
           <div class="m-title" style="color: var(--pay-qr)">KASPI QR</div>
           <div class="m-sum" id="rep-sum-qr">0 ₸</div>
+          <div class="m-profit" id="rep-prof-qr"></div>
         </div>
         <div
           class="method-card"
@@ -1526,6 +1551,7 @@
             ТЕРМИНАЛ
           </div>
           <div class="m-sum" id="rep-sum-card">0 ₸</div>
+          <div class="m-profit" id="rep-prof-card"></div>
         </div>
         <div
           class="method-card"
@@ -1540,6 +1566,7 @@
             KASPI RED
           </div>
           <div class="m-sum" id="rep-sum-red">0 ₸</div>
+          <div class="m-profit" id="rep-prof-red"></div>
         </div>
         <div
           class="method-card"
@@ -1554,6 +1581,7 @@
             ПЕРЕВОД
           </div>
           <div class="m-sum" id="rep-sum-trans">0 ₸</div>
+          <div class="m-profit" id="rep-prof-trans"></div>
         </div>
       </div>
 
@@ -1598,13 +1626,17 @@
       </div>
 
       <div class="report-list-scroll">
-        <div class="list-header-v3">
-          <div style="flex: 1" data-i18n="report_name">Наименование</div>
-          <div style="width: 35px; text-align: center" data-i18n="report_qty">
-            Кол.
-          </div>
-          <div style="width: 85px; text-align: right" data-i18n="report_sum">
+        <div class="list-header-v3" id="rep-list-header">
+          <div class="rep-h-name" data-i18n="report_name">Наименование</div>
+          <div class="rep-h-qty" data-i18n="report_qty">Кол.</div>
+          <div class="rep-h-col-single" id="rep-h-single" data-i18n="report_sum">
             Сумма
+          </div>
+          <div class="rep-h-col-rev" id="rep-h-rev" data-i18n="report_col_revenue">
+            Оборот
+          </div>
+          <div class="rep-h-col-prof" id="rep-h-prof" data-i18n="report_col_profit">
+            Прибыль
           </div>
         </div>
         <div id="rep-list"></div>
@@ -4845,7 +4877,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.72";
+        const buildVersion = "6.0.73";
         const version = buildVersion;
 
         const localScripts = [

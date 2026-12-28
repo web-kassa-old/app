@@ -2707,7 +2707,13 @@ let itemHoldTimer = null;
 let isItemLongPress = false;
 
 // Состояние дашборда отчетов
-let reportState = { method: "all", type: "sale", view: "items" };
+let reportState = {
+  method: "all",
+  type: "sale",
+  view: "items",
+  showRevenue: true,
+  showProfit: false,
+};
 
 let failedAttempts = parseInt(localStorage.getItem("pos_fails")) || 0;
 let blockUntil = parseInt(localStorage.getItem("pos_block")) || 0;
@@ -8204,9 +8210,14 @@ function recordRecentlySyncedTransactions_(acceptedTasks) {
     ).substring(0, 5);
     const cleanCart = Array.isArray(task.cart)
       ? task.cart.map((c) => ({
+          item_id: (c && (c.item_id || c.id)) || "",
           name: (c && (c.item_name || c.name)) || "",
           qty: Number(c && c.qty) || 0,
           price: Number(c && c.price) || 0,
+          cost_price:
+            c && c.cost_price !== undefined && c.cost_price !== null
+              ? Number(c.cost_price) || 0
+              : 0,
         }))
       : [];
     const qTotal = cleanCart.reduce(
@@ -8371,7 +8382,172 @@ function syncReportFooterVisibility_() {
   footer.style.display = hasContent ? "block" : "none";
 }
 
+function safeReportNum_(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function roundReportInt_(v) {
+  const r = Math.round(safeReportNum_(v));
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function formatSignedAmount_(val, opts = {}) {
+  const num = roundReportInt_(val);
+  const cur = opts.withCurrency ? " ₸" : "";
+  if (num < 0) {
+    return "-" + Math.abs(num).toLocaleString("ru-RU") + cur;
+  }
+  return num.toLocaleString("ru-RU") + cur;
+}
+
+function formatProfitText_(val, opts = {}) {
+  const num = roundReportInt_(val);
+  const est = opts.estimated ? "~" : "";
+  const cur = opts.withCurrency ? " ₸" : "";
+  if (num > 0) {
+    return est + "+" + num.toLocaleString("ru-RU") + cur;
+  }
+  if (num < 0) {
+    return est + "-" + Math.abs(num).toLocaleString("ru-RU") + cur;
+  }
+  return est + "0" + cur;
+}
+
+function getProfitColorClass_(val) {
+  const num = roundReportInt_(val);
+  if (num > 0) return "rep-val-pos";
+  if (num < 0) return "rep-val-neg";
+  return "rep-val-zero";
+}
+
+function getEffectiveReportMetrics_(isManager) {
+  if (!isManager) {
+    return {
+      showRev: true,
+      showProf: false,
+      isDual: false,
+      isProfitOnly: false,
+    };
+  }
+  let showRev = reportState.showRevenue !== false;
+  let showProf = reportState.showProfit === true;
+  if (!showRev && !showProf) {
+    showRev = true;
+  }
+  return {
+    showRev: showRev,
+    showProf: showProf,
+    isDual: showRev && showProf,
+    isProfitOnly: !showRev && showProf,
+  };
+}
+
+function syncReportMetricsUI_(isManager) {
+  const metrics = getEffectiveReportMetrics_(isManager);
+  const bar = document.getElementById("rep-metrics-bar");
+  const cbRev = document.getElementById("rep-metric-rev");
+  const cbProf = document.getElementById("rep-metric-prof");
+  const chipRev = document.getElementById("rep-chip-rev");
+  const chipProf = document.getElementById("rep-chip-prof");
+  const modal = document.getElementById("report-modal");
+  const hSingle = document.getElementById("rep-h-single");
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+
+  if (bar) {
+    bar.style.display = isManager ? "flex" : "none";
+  }
+  if (cbRev) cbRev.checked = metrics.showRev;
+  if (cbProf) cbProf.checked = metrics.showProf;
+  if (chipRev) chipRev.classList.toggle("is-checked", metrics.showRev);
+  if (chipProf) chipProf.classList.toggle("is-checked", metrics.showProf);
+
+  if (modal) {
+    modal.classList.toggle("rep-mode-both", metrics.isDual);
+    modal.classList.toggle("rep-mode-prof", metrics.isProfitOnly);
+    modal.classList.toggle("rep-mode-rev", !metrics.isDual && !metrics.isProfitOnly);
+  }
+
+  if (hSingle) {
+    if (!isManager) {
+      hSingle.setAttribute("data-i18n", "report_sum");
+      hSingle.innerText = dict.report_sum || "СУММА";
+    } else if (metrics.isDual) {
+      hSingle.setAttribute("data-i18n", "report_sum");
+      hSingle.innerText = dict.report_sum || "СУММА";
+    } else if (metrics.isProfitOnly) {
+      hSingle.setAttribute("data-i18n", "report_col_profit");
+      hSingle.innerText = dict.report_col_profit || "ПРИБЫЛЬ";
+    } else {
+      hSingle.setAttribute("data-i18n", "report_col_revenue");
+      hSingle.innerText = dict.report_col_revenue || "ОБОРОТ";
+    }
+  }
+  return metrics;
+}
+
+function lookupCachedUnitCost_(itemId, itemName) {
+  if (!Array.isArray(db) || db.length === 0) return 0;
+  const cleanId = String(itemId || "").trim();
+  if (cleanId) {
+    const byId = db.find((it) => it && String(it.id || "").trim() === cleanId);
+    if (byId && safeReportNum_(byId.cost) > 0) {
+      return safeReportNum_(byId.cost);
+    }
+  }
+  const cleanName = String(itemName || "").trim().toLowerCase();
+  if (cleanName) {
+    const byName = db.find(
+      (it) => it && String(it.name || "").trim().toLowerCase() === cleanName,
+    );
+    if (byName && safeReportNum_(byName.cost) > 0) {
+      return safeReportNum_(byName.cost);
+    }
+  }
+  return 0;
+}
+
+function buildOfflineCartItem_(rawCartItem, isReturn, isManager) {
+  const q = Math.abs(safeReportNum_(rawCartItem && rawCartItem.qty));
+  const p = Math.abs(safeReportNum_(rawCartItem && rawCartItem.price));
+  const name =
+    (rawCartItem && (rawCartItem.item_name || rawCartItem.name)) || "Товар";
+  const base = {
+    name: name,
+    qty: q,
+    price: p,
+  };
+  if (isManager) {
+    const rawCost = safeReportNum_(rawCartItem && rawCartItem.cost_price);
+    const unitCost =
+      rawCost > 0
+        ? rawCost
+        : lookupCachedUnitCost_(
+            rawCartItem && (rawCartItem.item_id || rawCartItem.id),
+            name,
+          );
+    const sign = isReturn ? -1 : 1;
+    if (unitCost > 0) {
+      const costAmt = q * unitCost * sign;
+      const grossSigned = q * p * sign;
+      base.cost_price = unitCost;
+      base.cost_amount = costAmt;
+      base.profit = grossSigned - costAmt;
+    } else {
+      base.cost_price = 0;
+      base.cost_amount = 0;
+      base.profit = 0;
+    }
+    base._estimated = true;
+  }
+  return base;
+}
+
 function resetReportModalDom_(closeModal = false) {
+  window._lastReportRenderCtx = null;
   if (closeModal) {
     const modal = document.getElementById("report-modal");
     if (modal) modal.style.display = "none";
@@ -8386,7 +8562,25 @@ function resetReportModalDom_(closeModal = false) {
     "rep-sum-market",
   ].forEach((id) => {
     const el = document.getElementById(id);
-    if (el) el.innerText = "0 ₸";
+    if (el) {
+      el.innerText = "0 ₸";
+      el.classList.remove("rep-val-pos", "rep-val-neg", "rep-val-zero", "rep-val-neutral");
+    }
+  });
+  [
+    "rep-prof-all",
+    "rep-prof-cash",
+    "rep-prof-qr",
+    "rep-prof-card",
+    "rep-prof-red",
+    "rep-prof-trans",
+    "rep-prof-market",
+  ].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.innerText = "";
+      el.classList.remove("rep-val-pos", "rep-val-neg", "rep-val-zero", "rep-val-neutral");
+    }
   });
   const repList = document.getElementById("rep-list");
   if (repList) repList.innerHTML = "";
@@ -8679,6 +8873,11 @@ function openReport() {
   const controls = document.getElementById("date-range-controls");
   const titleEl = document.getElementById("rep-header-title");
 
+  // При каждом открытии отчёта всегда включён только Оборот (Прибыль выключена по умолчанию)
+  reportState.showRevenue = true;
+  reportState.showProfit = false;
+  syncReportMetricsUI_(isManager);
+
   const now = new Date();
   const offset = now.getTimezoneOffset() * 60000;
   const localISO = new Date(now - offset).toISOString().split("T")[0];
@@ -8763,7 +8962,25 @@ async function renderReport() {
       "rep-sum-market",
     ].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.innerText = "0 ₸";
+      if (el) {
+        el.innerText = "0 ₸";
+        el.classList.remove("rep-val-pos", "rep-val-neg", "rep-val-zero", "rep-val-neutral");
+      }
+    });
+    [
+      "rep-prof-all",
+      "rep-prof-cash",
+      "rep-prof-qr",
+      "rep-prof-card",
+      "rep-prof-red",
+      "rep-prof-trans",
+      "rep-prof-market",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.innerText = "";
+        el.classList.remove("rep-val-pos", "rep-val-neg", "rep-val-zero", "rep-val-neutral");
+      }
     });
     if (totalsBox) totalsBox.innerHTML = "";
     syncReportFooterVisibility_();
@@ -9095,24 +9312,29 @@ async function renderReport() {
       if (rTxId) serverTxIdSet.add(rTxId);
 
       const rDateDisplay = rDateISO.split("-").reverse().join(".");
+      const rTypeNorm = String(rTx.type || "sale").trim().toLowerCase();
+      const rIsRet = rTypeNorm === "return" || rTypeNorm === "refund";
       const rCart =
         Array.isArray(rTx.cart) && rTx.cart.length > 0
-          ? rTx.cart.map((c) => ({
-              name: (c && (c.name || c.item_name)) || "Товар",
-              qty: Number(c && c.qty) || 0,
-              price: Number(c && c.price) || 0,
-            }))
-          : (rTx.contributions || []).map((c) => ({
-              name: "Чек " + (rTxId || ""),
-              qty: 1,
-              price: Math.abs(Number(c && c.delta) || 0),
-            }));
+          ? rTx.cart.map((c) => buildOfflineCartItem_(c, rIsRet, scope.isManager))
+          : (rTx.contributions || []).map((c) =>
+              buildOfflineCartItem_(
+                {
+                  name: "Чек " + (rTxId || ""),
+                  qty: 1,
+                  price: Math.abs(Number(c && c.delta) || 0),
+                  cost_price: 0,
+                },
+                rIsRet,
+                scope.isManager,
+              ),
+            );
       const rTotal =
         rTx.total !== undefined && rTx.total !== null
           ? Math.abs(Number(rTx.total) || 0)
           : rCart.reduce((sum, c) => sum + Math.abs(c.qty) * Math.abs(c.price), 0);
 
-      reportDataToRender.push({
+      const rEntryObj = {
         tx_id: rTxId,
         type: rTx.type || "sale",
         total: rTotal,
@@ -9126,7 +9348,19 @@ async function renderReport() {
           " ✓",
         date: rDateDisplay,
         seller: rTx.seller_id || scope.uid,
-      });
+      };
+      if (scope.isManager) {
+        rEntryObj.cost_amount = rCart.reduce(
+          (sum, c) => sum + safeReportNum_(c.cost_amount),
+          0,
+        );
+        rEntryObj.profit = rCart.reduce(
+          (sum, c) => sum + safeReportNum_(c.profit),
+          0,
+        );
+        rEntryObj._estimated = true;
+      }
+      reportDataToRender.push(rEntryObj);
     });
   } catch (recentErr) {
     console.error("[Report] Ошибка подмешивания recentlySynced:", recentErr);
@@ -9173,182 +9407,44 @@ async function renderReport() {
         qDateISO <= reportEndISO
       ) {
         const qDateDisplay = qDateISO.split("-").reverse().join(".");
-        let qTotal = qTx.cart.reduce((sum, c) => sum + c.qty * c.price, 0);
-        reportDataToRender.push({
+        const qTypeNorm = String(qTx.tx_type || "sale").trim().toLowerCase();
+        const qIsRet = qTypeNorm === "return" || qTypeNorm === "refund";
+        const qCart = qTx.cart.map((c) =>
+          buildOfflineCartItem_(c, qIsRet, scope.isManager),
+        );
+        const qTotal = qCart.reduce((sum, c) => sum + c.qty * c.price, 0);
+        const qEntryObj = {
           tx_id: qTxId,
           type: qTx.tx_type,
           total: qTotal,
-          cart: qTx.cart.map((c) => ({
-            name: c.item_name,
-            qty: c.qty,
-            price: c.price,
-          })),
+          cart: qCart,
           methodCode: qTx.payment_method,
           payments: qTx.payments,
           split_payments: qTx.split_payments,
           time: qTime + " ⏳",
           date: qDateDisplay,
           seller: qTx.seller_id,
-        });
+        };
+        if (scope.isManager) {
+          qEntryObj.cost_amount = qCart.reduce(
+            (sum, c) => sum + safeReportNum_(c.cost_amount),
+            0,
+          );
+          qEntryObj.profit = qCart.reduce(
+            (sum, c) => sum + safeReportNum_(c.profit),
+            0,
+          );
+          qEntryObj._estimated = true;
+        }
+        reportDataToRender.push(qEntryObj);
       }
     });
   }
 
-  // Добавляем теги для конкретных маркетов внутри списка
-  const methodNames = {
-    cash: translations[currentLang].pay_cash,
-    qr_kaspi: "QR",
-    installment: "Red",
-    pos_terminal: translations[currentLang].pay_card,
-    transfer: translations[currentLang].pay_trans,
-    kaspi_market: "KASPI", // <-- Заготовка
-    halyk_market: "HALYK", // <-- Заготовка
-    ozon_market: "OZON", // <-- Заготовка
-    market: translations[currentLang].pay_market_full || "МАРКЕТЫ",
-  };
-
-  // Раскрашиваем теги в фирменные цвета площадок
-  const methodColors = {
-    cash: "var(--pay-cash)",
-    qr_kaspi: "var(--pay-qr)",
-    installment: "var(--pay-red)",
-    pos_terminal: "var(--pay-card)",
-    transfer: "var(--pay-trans)",
-    kaspi_market: "#f24e1e", // Красный Каспи
-    halyk_market: "#007054", // Зеленый Халык
-    ozon_market: "#005bff", // Синий Озон
-    market: "var(--pay-market)",
-  };
-  const uiStr = {
-    sale: translations[currentLang].report_sales,
-    ret: translations[currentLang].report_returns,
-    avg: translations[currentLang].report_avg || "ср:",
-  };
   // ОТСЕКАЕМ РЕЗЕРВЫ (Они еще не стали деньгами и не должны идти в отчет)
   reportDataToRender = reportDataToRender.filter(
     (tx) => tx.type !== "reserve" && tx.type !== "unreserve",
   );
-
-  // ==========================================
-  // ШАГ 1: ЖЕЛЕЗОБЕТОННАЯ МАТЕМАТИКА
-  // ==========================================
-  let cardSums = {
-    cash: 0,
-    qr_kaspi: 0,
-    pos_terminal: 0,
-    installment: 0,
-    transfer: 0,
-    market: 0,
-  };
-  let totalAllNet = 0;
-  let footSalesQty = 0,
-    footSalesSum = 0,
-    footRetQty = 0,
-    footRetSum = 0;
-
-  reportDataToRender.forEach((tx) => {
-    let isRet = tx.type === "return" || tx.type === "refund";
-    let m = String(tx.methodCode || "cash").trim();
-    let mGroup = m.toLowerCase().includes("market")
-      ? "market"
-      : normalizeBottomPaymentMethod_(m) || m; // Умная группировка всех маркетов и алиасов
-
-    let txSum = 0,
-      txQty = 0;
-    tx.cart.forEach((c) => {
-      let q = Math.abs(c.qty);
-      let s = q * Math.abs(c.price);
-      txQty += q;
-      txSum += s;
-    });
-
-    // Если это маркет, берем чистую выплату (или считаем её как страховку)
-    let txNet = txSum;
-    if (mGroup === "market") {
-      let tCom = tx.marketCommission || 0;
-      let tLog = tx.marketLogistics || 0;
-      txNet =
-        tx.netPayoutTotal !== undefined
-          ? tx.netPayoutTotal
-          : txSum - tCom - tLog;
-    }
-
-    let sign = isRet ? -1 : 1;
-    const splits = Array.isArray(tx.payments)
-      ? tx.payments
-      : Array.isArray(tx.split_payments)
-        ? tx.split_payments
-        : null;
-    if (splits && splits.length > 0) {
-      let splitTotal = 0;
-      splits.forEach((sp) => {
-        if (!sp || typeof sp !== "object") return;
-        const spMethod = String(
-          sp.payment_method || sp.methodCode || sp.method || sp.code || "cash",
-        ).trim();
-        const spGroup = spMethod.toLowerCase().includes("market")
-          ? "market"
-          : normalizeBottomPaymentMethod_(spMethod) || spMethod;
-        const spAmt = Math.abs(
-          Number(sp.amount !== undefined ? sp.amount : sp.sum) || 0,
-        );
-        if (!Number.isFinite(spAmt) || spAmt <= 0) return;
-        splitTotal += spAmt;
-        if (cardSums[spGroup] !== undefined) cardSums[spGroup] += spAmt * sign;
-        else cardSums[spGroup] = spAmt * sign;
-        if (reportState.method === spGroup) {
-          if (isRet) {
-            footRetSum += spAmt;
-          } else {
-            footSalesSum += spAmt;
-          }
-        }
-      });
-      totalAllNet += (splitTotal > 0 ? splitTotal : txNet) * sign;
-      if (reportState.method === "all") {
-        if (isRet) {
-          footRetQty += txQty;
-          footRetSum += splitTotal > 0 ? splitTotal : txNet;
-        } else {
-          footSalesQty += txQty;
-          footSalesSum += splitTotal > 0 ? splitTotal : txNet;
-        }
-      }
-    } else {
-      if (cardSums[mGroup] !== undefined) cardSums[mGroup] += txNet * sign;
-      else cardSums[mGroup] = txNet * sign;
-
-      totalAllNet += txNet * sign;
-
-      if (reportState.method === "all" || reportState.method === mGroup) {
-        if (isRet) {
-          footRetQty += txQty;
-          footRetSum += txNet;
-        } else {
-          footSalesQty += txQty;
-          footSalesSum += txNet;
-        }
-      }
-    }
-  });
-
-  document.getElementById("rep-sum-all").innerText =
-    totalAllNet.toLocaleString() + " ₸";
-  document.getElementById("rep-sum-cash").innerText =
-    (cardSums.cash || 0).toLocaleString() + " ₸";
-  document.getElementById("rep-sum-qr").innerText =
-    (cardSums.qr_kaspi || 0).toLocaleString() + " ₸";
-  document.getElementById("rep-sum-card").innerText =
-    (cardSums.pos_terminal || 0).toLocaleString() + " ₸";
-  document.getElementById("rep-sum-red").innerText =
-    (cardSums.installment || 0).toLocaleString() + " ₸";
-  document.getElementById("rep-sum-trans").innerText =
-    (cardSums.transfer || 0).toLocaleString() + " ₸";
-
-  // Обновляем новую карточку
-  const marketCardSum = document.getElementById("rep-sum-market");
-  if (marketCardSum)
-    marketCardSum.innerText = (cardSums.market || 0).toLocaleString() + " ₸";
 
   const offlineBannerHtml = (() => {
     if (serverReportErrorMsg) {
@@ -9391,17 +9487,323 @@ async function renderReport() {
     return;
   }
 
+  window._lastReportRenderCtx = {
+    epoch: reqEpoch,
+    start: start,
+    end: end,
+    scope: scope,
+    reportData: reportDataToRender,
+    offlineBannerHtml: offlineBannerHtml,
+  };
+
+  renderReportFromData_(window._lastReportRenderCtx);
+}
+
+function renderReportFromData_(ctx) {
+  if (!ctx || !ctx.scope) return;
+  const scope = ctx.scope;
+  const isManager = Boolean(scope.isManager);
+  const metrics = syncReportMetricsUI_(isManager);
+  const reportDataToRender = Array.isArray(ctx.reportData) ? ctx.reportData : [];
+  const offlineBannerHtml = ctx.offlineBannerHtml || "";
+  const repList = document.getElementById("rep-list");
+  const totalsBox = document.getElementById("rep-totals");
+  if (!repList || !totalsBox) return;
+
+  const dict =
+    (typeof translations !== "undefined" &&
+      (translations[currentLang] || translations.ru)) ||
+    {};
+
+  // Добавляем теги для конкретных маркетов внутри списка
+  const methodNames = {
+    cash: dict.pay_cash,
+    qr_kaspi: "QR",
+    installment: "Red",
+    pos_terminal: dict.pay_card,
+    transfer: dict.pay_trans,
+    kaspi_market: "KASPI",
+    halyk_market: "HALYK",
+    ozon_market: "OZON",
+    market: dict.pay_market_full || "МАРКЕТЫ",
+  };
+
+  // Раскрашиваем теги в фирменные цвета площадок
+  const methodColors = {
+    cash: "var(--pay-cash)",
+    qr_kaspi: "var(--pay-qr)",
+    installment: "var(--pay-red)",
+    pos_terminal: "var(--pay-card)",
+    transfer: "var(--pay-trans)",
+    kaspi_market: "#f24e1e",
+    halyk_market: "#007054",
+    ozon_market: "#005bff",
+    market: "var(--pay-market)",
+  };
+  const uiStr = {
+    sale: dict.report_sales || "ПРОДАЖИ",
+    ret: dict.report_returns || "ВОЗВРАТЫ",
+    avg: dict.report_avg || "ср:",
+    qty: dict.report_qty || "КОЛ.",
+    colRev: dict.report_col_revenue || "ОБОРОТ",
+    colProf: dict.report_col_profit || "ПРИБЫЛЬ",
+    totalLabel: dict.report_total_net || "Итого:",
+    saleSum: dict.report_sale_sum || "Сумма продажи",
+    returnSum: dict.report_return_sum || "Сумма возврата",
+    costAmount: dict.report_cost_amount || "Себестоимость (закуп)",
+    netProfit: dict.report_net_profit || "Чистая прибыль",
+    grossSum: dict.report_gross_sum || "Исходная сумма",
+    totalPayout: dict.report_total_payout || "Итого к выплате",
+    marketCom: dict.report_market_commission || "Комиссия маркета",
+    marketLog: dict.report_market_logistics || "Логистика",
+    marketNet: dict.report_market_net || "К выплате",
+  };
+
+  // ==========================================
+  // ШАГ 1: ЖЕЛЕЗОБЕТОННАЯ МАТЕМАТИКА (ОБОРОТ + ПРИБЫЛЬ)
+  // ==========================================
+  let cardSums = {
+    cash: 0,
+    qr_kaspi: 0,
+    pos_terminal: 0,
+    installment: 0,
+    transfer: 0,
+    market: 0,
+  };
+  let cardProfits = {
+    cash: 0,
+    qr_kaspi: 0,
+    pos_terminal: 0,
+    installment: 0,
+    transfer: 0,
+    market: 0,
+  };
+  let cardEst = {
+    all: false,
+    cash: false,
+    qr_kaspi: false,
+    pos_terminal: false,
+    installment: false,
+    transfer: false,
+    market: false,
+  };
+  let totalAllNet = 0;
+  let totalAllProfit = 0;
+  let footSalesQty = 0,
+    footSalesSum = 0,
+    footSalesProfit = 0,
+    footSalesEst = false;
+  let footRetQty = 0,
+    footRetSum = 0,
+    footRetProfit = 0,
+    footRetEst = false;
+
+  reportDataToRender.forEach((tx) => {
+    const isRet = tx.type === "return" || tx.type === "refund";
+    const m = String(tx.methodCode || "cash").trim();
+    const mGroup = m.toLowerCase().includes("market")
+      ? "market"
+      : normalizeBottomPaymentMethod_(m) || m;
+
+    let txSumAbs = 0;
+    let txQty = 0;
+    let txCartProfit = 0;
+    let txIsEst = Boolean(tx._estimated);
+    (tx.cart || []).forEach((c) => {
+      const q = Math.abs(safeReportNum_(c.qty));
+      const s = q * Math.abs(safeReportNum_(c.price));
+      txQty += q;
+      txSumAbs += s;
+      if (isManager) {
+        txCartProfit += safeReportNum_(c.profit);
+        if (c._estimated) txIsEst = true;
+      }
+    });
+
+    // Для маркета берём модуль чистой выплаты (без двойного минуса на возвратах)
+    let txNetAbs = txSumAbs;
+    if (mGroup === "market") {
+      if (tx.netPayoutTotal !== undefined && tx.netPayoutTotal !== null) {
+        txNetAbs = Math.abs(safeReportNum_(tx.netPayoutTotal));
+      } else {
+        const tComAbs = Math.abs(safeReportNum_(tx.marketCommission));
+        const tLogAbs = Math.abs(safeReportNum_(tx.marketLogistics));
+        txNetAbs = Math.max(0, txSumAbs - tComAbs - tLogAbs);
+      }
+    }
+
+    const txProfitSigned = isManager
+      ? tx.profit !== undefined && tx.profit !== null
+        ? safeReportNum_(tx.profit)
+        : txCartProfit
+      : 0;
+
+    const sign = isRet ? -1 : 1;
+    const splits = Array.isArray(tx.payments)
+      ? tx.payments
+      : Array.isArray(tx.split_payments)
+        ? tx.split_payments
+        : null;
+
+    if (splits && splits.length > 0) {
+      let splitTotal = 0;
+      const parsedSplits = [];
+      splits.forEach((sp) => {
+        if (!sp || typeof sp !== "object") return;
+        const spMethod = String(
+          sp.payment_method || sp.methodCode || sp.method || sp.code || "cash",
+        ).trim();
+        const spGroup = spMethod.toLowerCase().includes("market")
+          ? "market"
+          : normalizeBottomPaymentMethod_(spMethod) || spMethod;
+        const spAmt = Math.abs(
+          safeReportNum_(sp.amount !== undefined ? sp.amount : sp.sum),
+        );
+        if (spAmt <= 0) return;
+        splitTotal += spAmt;
+        parsedSplits.push({ group: spGroup, amt: spAmt });
+      });
+
+      const effectiveTotal = splitTotal > 0 ? splitTotal : txNetAbs;
+      parsedSplits.forEach((sp) => {
+        const ratio = splitTotal > 0 ? sp.amt / splitTotal : 0;
+        const spProfit = txProfitSigned * ratio;
+        if (cardSums[sp.group] !== undefined) cardSums[sp.group] += sp.amt * sign;
+        else cardSums[sp.group] = sp.amt * sign;
+
+        if (isManager) {
+          if (cardProfits[sp.group] !== undefined) cardProfits[sp.group] += spProfit;
+          else cardProfits[sp.group] = spProfit;
+          if (txIsEst) cardEst[sp.group] = true;
+        }
+
+        if (reportState.method === sp.group) {
+          if (isRet) {
+            footRetSum += sp.amt;
+            if (isManager) {
+              footRetProfit += spProfit;
+              if (txIsEst) footRetEst = true;
+            }
+          } else {
+            footSalesSum += sp.amt;
+            if (isManager) {
+              footSalesProfit += spProfit;
+              if (txIsEst) footSalesEst = true;
+            }
+          }
+        }
+      });
+
+      totalAllNet += effectiveTotal * sign;
+      if (isManager) {
+        totalAllProfit += txProfitSigned;
+        if (txIsEst) cardEst.all = true;
+      }
+
+      if (reportState.method === "all") {
+        if (isRet) {
+          footRetQty += txQty;
+          footRetSum += effectiveTotal;
+          if (isManager) {
+            footRetProfit += txProfitSigned;
+            if (txIsEst) footRetEst = true;
+          }
+        } else {
+          footSalesQty += txQty;
+          footSalesSum += effectiveTotal;
+          if (isManager) {
+            footSalesProfit += txProfitSigned;
+            if (txIsEst) footSalesEst = true;
+          }
+        }
+      }
+    } else {
+      if (cardSums[mGroup] !== undefined) cardSums[mGroup] += txNetAbs * sign;
+      else cardSums[mGroup] = txNetAbs * sign;
+      totalAllNet += txNetAbs * sign;
+
+      if (isManager) {
+        if (cardProfits[mGroup] !== undefined) cardProfits[mGroup] += txProfitSigned;
+        else cardProfits[mGroup] = txProfitSigned;
+        totalAllProfit += txProfitSigned;
+        if (txIsEst) {
+          cardEst[mGroup] = true;
+          cardEst.all = true;
+        }
+      }
+
+      if (reportState.method === "all" || reportState.method === mGroup) {
+        if (isRet) {
+          footRetQty += txQty;
+          footRetSum += txNetAbs;
+          if (isManager) {
+            footRetProfit += txProfitSigned;
+            if (txIsEst) footRetEst = true;
+          }
+        } else {
+          footSalesQty += txQty;
+          footSalesSum += txNetAbs;
+          if (isManager) {
+            footSalesProfit += txProfitSigned;
+            if (txIsEst) footSalesEst = true;
+          }
+        }
+      }
+    }
+  });
+
+  // Зона 1: Карточки способов оплаты
+  const updateMethodCardEl = (sumId, profId, revVal, profVal, isEst) => {
+    const sumEl = document.getElementById(sumId);
+    const profEl = document.getElementById(profId);
+    if (sumEl) {
+      sumEl.classList.remove("rep-val-pos", "rep-val-neg", "rep-val-zero", "rep-val-neutral");
+      if (metrics.isProfitOnly) {
+        sumEl.innerText = formatProfitText_(profVal, {
+          estimated: isEst,
+          withCurrency: true,
+        });
+        sumEl.classList.add(getProfitColorClass_(profVal));
+      } else {
+        sumEl.innerText = formatSignedAmount_(revVal, { withCurrency: true });
+        if (metrics.isDual) {
+          sumEl.classList.add("rep-val-neutral");
+        }
+      }
+    }
+    if (profEl) {
+      profEl.classList.remove("rep-val-pos", "rep-val-neg", "rep-val-zero", "rep-val-neutral");
+      if (metrics.isDual) {
+        profEl.innerText = formatProfitText_(profVal, {
+          estimated: isEst,
+          withCurrency: true,
+        });
+        profEl.classList.add(getProfitColorClass_(profVal));
+      } else {
+        profEl.innerText = "";
+      }
+    }
+  };
+
+  updateMethodCardEl("rep-sum-all", "rep-prof-all", totalAllNet, totalAllProfit, cardEst.all);
+  updateMethodCardEl("rep-sum-cash", "rep-prof-cash", cardSums.cash || 0, cardProfits.cash || 0, cardEst.cash);
+  updateMethodCardEl("rep-sum-qr", "rep-prof-qr", cardSums.qr_kaspi || 0, cardProfits.qr_kaspi || 0, cardEst.qr_kaspi);
+  updateMethodCardEl("rep-sum-card", "rep-prof-card", cardSums.pos_terminal || 0, cardProfits.pos_terminal || 0, cardEst.pos_terminal);
+  updateMethodCardEl("rep-sum-red", "rep-prof-red", cardSums.installment || 0, cardProfits.installment || 0, cardEst.installment);
+  updateMethodCardEl("rep-sum-trans", "rep-prof-trans", cardSums.transfer || 0, cardProfits.transfer || 0, cardEst.transfer);
+  updateMethodCardEl("rep-sum-market", "rep-prof-market", cardSums.market || 0, cardProfits.market || 0, cardEst.market);
+
   if (!reportDataToRender || reportDataToRender.length === 0) {
     repList.innerHTML =
       offlineBannerHtml +
-      `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size: 13px;">${translations[currentLang].msg_no_data}</div>`;
+      `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size: 13px;">${window.escapeHtml(dict.msg_no_data || "ОПЕРАЦИЙ НЕ НАЙДЕНО")}</div>`;
     totalsBox.innerHTML = "";
     syncReportFooterVisibility_();
     return;
   }
 
   // ==========================================
-  // ШАГ 2: НАРЕЗКА СПИСКА
+  // ШАГ 2: НАРЕЗКА СПИСКА (ЗОНЫ 2 И 3)
   // ==========================================
   let htmlString = "";
   let viewTx = reportDataToRender;
@@ -9409,34 +9811,83 @@ async function renderReport() {
   // Фильтр по способу оплаты с учетом группировки маркетов
   if (reportState.method !== "all") {
     viewTx = viewTx.filter((tx) => {
-      let grp = (tx.methodCode || "cash").includes("market")
+      const m = String(tx.methodCode || "cash").trim();
+      const grp = m.toLowerCase().includes("market")
         ? "market"
-        : tx.methodCode || "cash";
+        : normalizeBottomPaymentMethod_(m) || m;
       return grp === reportState.method;
     });
   }
 
-  let isSaleMode = reportState.type === "sale";
+  const isSaleMode = reportState.type === "sale";
   viewTx = viewTx.filter((tx) =>
     isSaleMode
       ? tx.type !== "return" && tx.type !== "refund"
       : tx.type === "return" || tx.type === "refund",
   );
 
-  let sumColor = isSaleMode ? "var(--accent-green)" : "var(--accent-red)";
-  let signPrefix = isSaleMode ? "" : "-";
+  const sumColor = isSaleMode ? "var(--accent-green)" : "var(--accent-red)";
+  // Лесенка себестоимости и прибыли показывается менеджеру ТОЛЬКО при включённом чекбоксе «Прибыль»
+  const showLadderProfit = isManager && metrics.showProf;
+
+  const formatRowRevenue = (absVal) => {
+    const num = roundReportInt_(Math.abs(absVal));
+    if (num === 0) return "0";
+    return (isSaleMode ? "" : "-") + num.toLocaleString("ru-RU");
+  };
+
+  const buildRowHeaderRightHtml = (absRev, signedProf, isEst) => {
+    const revDisplay = formatRowRevenue(absRev);
+    const profDisplay = formatProfitText_(signedProf, { estimated: isEst });
+    const profCls = getProfitColorClass_(signedProf);
+
+    if (metrics.isDual) {
+      return `<div class="acc-sum-col"><div class="acc-metrics-values"><span class="acc-val-rev">${revDisplay}</span><span class="acc-val-prof ${profCls}">${profDisplay}</span></div><span class="arr">▼</span></div>`;
+    }
+    if (metrics.isProfitOnly) {
+      return `<div class="acc-sum-col"><span class="acc-val-single ${profCls}">${profDisplay}</span><span class="arr">▼</span></div>`;
+    }
+    return `<div class="acc-sum-col" style="color:${sumColor}"><span class="acc-val-single">${revDisplay}</span><span class="arr">▼</span></div>`;
+  };
+
+  const buildCostLadderRowHtml = (costAmountRaw, isEst) => {
+    const costAbs = roundReportInt_(Math.abs(costAmountRaw));
+    const estPfx = isEst ? "~" : "";
+    let costText = estPfx + "0";
+    let costCls = "rep-val-zero";
+    if (costAbs > 0) {
+      if (isSaleMode) {
+        costText = estPfx + "-" + costAbs.toLocaleString("ru-RU");
+        costCls = "rep-val-neg";
+      } else {
+        // Возврат товара на склад — со знаком "+", без двойного минуса
+        costText = estPfx + "+" + costAbs.toLocaleString("ru-RU");
+        costCls = "rep-val-pos";
+      }
+    }
+    return `<div class="acc-detail-row acc-detail-row--step ${costCls}"><span>↳ ${window.escapeHtml(uiStr.costAmount)}</span><span>${costText}</span></div>`;
+  };
+
+  const buildNetProfitLadderRowHtml = (profitRaw, isEst) => {
+    const profText = formatProfitText_(profitRaw, { estimated: isEst });
+    const profCls = getProfitColorClass_(profitRaw);
+    return `<div class="acc-detail-row acc-detail-row--profit"><span>${window.escapeHtml(uiStr.netProfit)}:</span><span class="${profCls}">${profText}</span></div>`;
+  };
 
   if (reportState.view === "items") {
     let agg = {};
 
     viewTx.forEach((tx) => {
-      let mGroup = (tx.methodCode || "cash").includes("market")
+      const m = String(tx.methodCode || "cash").trim();
+      const mGroup = m.toLowerCase().includes("market")
         ? "market"
-        : tx.methodCode || "cash";
-      tx.cart.forEach((c) => {
-        let key = reportState.method === "all" ? `${c.name}_${mGroup}` : c.name;
+        : normalizeBottomPaymentMethod_(m) || m;
+      const txIsEst = Boolean(tx._estimated);
 
-        if (!agg[key])
+      (tx.cart || []).forEach((c) => {
+        const key = reportState.method === "all" ? `${c.name}_${mGroup}` : c.name;
+
+        if (!agg[key]) {
           agg[key] = {
             name: c.name,
             method: mGroup,
@@ -9446,73 +9897,116 @@ async function renderReport() {
             rawGross: 0,
             totalCom: 0,
             totalLog: 0,
+            costAmount: 0,
+            profit: 0,
+            isEst: false,
           };
-        if (!agg[key].sellers[tx.seller])
-          agg[key].sellers[tx.seller] = { qty: 0, sum: 0 };
+        }
+        if (!agg[key].sellers[tx.seller]) {
+          agg[key].sellers[tx.seller] = {
+            qty: 0,
+            sum: 0,
+            profit: 0,
+            isEst: false,
+          };
+        }
 
-        let q = Math.abs(c.qty);
-        let s = q * Math.abs(c.price);
-
-        let cCom = c.commission || 0;
-        let cLog = c.logistics || 0;
-        let cNet =
+        const q = Math.abs(safeReportNum_(c.qty));
+        const s = q * Math.abs(safeReportNum_(c.price));
+        const cComAbs = Math.abs(safeReportNum_(c.commission));
+        const cLogAbs = Math.abs(safeReportNum_(c.logistics));
+        const cNetAbs =
           mGroup === "market"
-            ? c.netPayout !== undefined
-              ? c.netPayout
-              : s - cCom - cLog
+            ? c.netPayout !== undefined && c.netPayout !== null
+              ? Math.abs(safeReportNum_(c.netPayout))
+              : Math.max(0, s - cComAbs - cLogAbs)
             : s;
 
         agg[key].qty += q;
-        agg[key].sum += cNet;
+        agg[key].sum += cNetAbs;
         agg[key].rawGross += s;
-        agg[key].totalCom += cCom;
-        agg[key].totalLog += cLog;
+        agg[key].totalCom += cComAbs;
+        agg[key].totalLog += cLogAbs;
+
+        if (isManager) {
+          const cCostAmt = safeReportNum_(c.cost_amount);
+          const cProf = safeReportNum_(c.profit);
+          const cEst = txIsEst || Boolean(c._estimated);
+          agg[key].costAmount += cCostAmt;
+          agg[key].profit += cProf;
+          if (cEst) agg[key].isEst = true;
+
+          agg[key].sellers[tx.seller].profit += cProf;
+          if (cEst) agg[key].sellers[tx.seller].isEst = true;
+        }
 
         agg[key].sellers[tx.seller].qty += q;
-        agg[key].sellers[tx.seller].sum += cNet;
+        agg[key].sellers[tx.seller].sum += cNetAbs;
       });
     });
 
-    let sorted = Object.values(agg).sort((a, b) => b.sum - a.sum);
+    const sorted = Object.values(agg).sort((a, b) => {
+      if (metrics.isProfitOnly) {
+        return isSaleMode
+          ? b.profit - a.profit
+          : Math.abs(b.profit) - Math.abs(a.profit);
+      }
+      return b.sum - a.sum;
+    });
 
     sorted.forEach((item) => {
-      let mColor = methodColors[item.method] || "var(--text-muted)";
-      let methodTag =
+      const mColor = methodColors[item.method] || "var(--text-muted)";
+      const methodTag =
         reportState.method === "all"
-          ? ` <span class="acc-method-tag" style="color:${mColor}; font-size:10px;">[${methodNames[item.method]}]</span>`
+          ? ` <span class="acc-method-tag" style="color:${mColor}; font-size:10px;">[${window.escapeHtml(methodNames[item.method] || item.method)}]</span>`
           : "";
 
       let detHtml = "";
 
-      // ВНЕДРЕНЫ ДИНАМИЧЕСКИЕ ПЕРЕВОДЫ ДЛЯ ТЕКСТА
       if (
         item.method === "market" &&
-        (item.totalCom > 0 || item.totalLog > 0)
+        (item.totalCom > 0 || item.totalLog > 0 || showLadderProfit)
       ) {
-        let strCom =
-          translations[currentLang].report_market_commission ||
-          "Комиссия маркета";
-        let strLog =
-          translations[currentLang].report_market_logistics || "Логистика";
-        let strNet = translations[currentLang].report_market_net || "К выплате";
+        const grossText = formatRowRevenue(item.rawGross);
+        const netText = formatRowRevenue(item.sum);
+        const comSign = isSaleMode ? "-" : "+";
+        const comCls = isSaleMode ? "rep-val-neg" : "rep-val-pos";
 
-        // Авто-перевод без добавления в словарь
-        let strGross =
-          currentLang === "kz" ? "Бастапқы сома" : "Исходная сумма";
-        let strTotal = currentLang === "kz" ? "Жиыны" : "Итого";
+        detHtml += `<div class="acc-detail-row acc-detail-row--step"><span>${window.escapeHtml(uiStr.grossSum)}:</span><span class="${isSaleMode ? "" : "rep-val-neg"}">${grossText}</span></div>`;
+        if (item.totalCom > 0) {
+          detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketCom)}</span><span>${comSign}${roundReportInt_(item.totalCom).toLocaleString("ru-RU")}</span></div>`;
+        }
+        if (item.totalLog > 0) {
+          detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketLog)}</span><span>${comSign}${roundReportInt_(item.totalLog).toLocaleString("ru-RU")}</span></div>`;
+        }
+        detHtml += `<div class="acc-detail-row acc-detail-row--subtotal"${showLadderProfit ? "" : ' style="margin-bottom:8px;"'}><span>${window.escapeHtml(uiStr.totalPayout)}:</span><span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${netText}</span></div>`;
 
-        detHtml += `<div class="acc-detail-row" style="color: var(--text-muted); font-size: 11px;"><span>${strGross}:</span><span>${item.rawGross.toLocaleString()}</span></div>`;
-        if (item.totalCom > 0)
-          detHtml += `<div class="acc-detail-row" style="color: var(--accent-red); font-size: 11px;"><span>↳ ${strCom}</span><span>-${item.totalCom.toLocaleString()}</span></div>`;
-        if (item.totalLog > 0)
-          detHtml += `<div class="acc-detail-row" style="color: var(--accent-red); font-size: 11px;"><span>↳ ${strLog}</span><span>-${item.totalLog.toLocaleString()}</span></div>`;
-        detHtml += `<div class="acc-detail-row" style="font-weight: bold; border-top: 1px dashed var(--border-main); margin-top: 4px; padding-top: 4px; margin-bottom: 8px;"><span>${strTotal} ${strNet.toLowerCase()}:</span><span style="color:${sumColor}">${item.sum.toLocaleString()}</span></div>`;
+        if (showLadderProfit) {
+          detHtml += buildCostLadderRowHtml(item.costAmount, item.isEst);
+          detHtml += buildNetProfitLadderRowHtml(item.profit, item.isEst);
+        }
+      } else if (showLadderProfit) {
+        const baseSumLbl = isSaleMode ? uiStr.saleSum : uiStr.returnSum;
+        const baseSumText = formatRowRevenue(item.sum);
+        detHtml += `<div class="acc-detail-row acc-detail-row--step"><span>${window.escapeHtml(baseSumLbl)}:</span><span class="${isSaleMode ? "rep-val-neutral" : "rep-val-neg"}">${baseSumText}</span></div>`;
+        detHtml += buildCostLadderRowHtml(item.costAmount, item.isEst);
+        detHtml += buildNetProfitLadderRowHtml(item.profit, item.isEst);
       }
 
       for (let seller in item.sellers) {
-        let s = item.sellers[seller];
-        let lbl = isSaleMode ? uiStr.sale : uiStr.ret;
-        detHtml += `<div class="acc-detail-row"><span>${window.escapeHtml(lbl)} (${s.qty}) 👤 ${window.escapeHtml(seller)} | ${window.escapeHtml(uiStr.avg)} ${Math.round(s.sum / s.qty).toLocaleString()} ₸</span><span style="color:${sumColor}">${signPrefix}${s.sum.toLocaleString()}</span></div>`;
+        const s = item.sellers[seller];
+        const lbl = isSaleMode ? uiStr.sale : uiStr.ret;
+        const avgPrice = s.qty > 0 ? Math.round(s.sum / s.qty) : 0;
+        let sellerRightHtml = "";
+        if (metrics.isProfitOnly) {
+          const sProfText = formatProfitText_(s.profit, { estimated: s.isEst });
+          const sProfCls = getProfitColorClass_(s.profit);
+          sellerRightHtml = `<span class="${sProfCls}">${sProfText}</span>`;
+        } else {
+          const sRevText = formatRowRevenue(s.sum);
+          sellerRightHtml = `<span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${sRevText}</span>`;
+        }
+        detHtml += `<div class="acc-detail-row"><span>${window.escapeHtml(lbl)} (${s.qty}) 👤 ${window.escapeHtml(seller)} | ${window.escapeHtml(uiStr.avg)} ${avgPrice.toLocaleString("ru-RU")} ₸</span>${sellerRightHtml}</div>`;
       }
 
       htmlString += `
@@ -9520,7 +10014,7 @@ async function renderReport() {
                     <div class="acc-header">
                         <div class="acc-title-col">${window.escapeHtml(item.name)}${methodTag}</div>
                         <div class="acc-qty-col">${item.qty}</div>
-                        <div class="acc-sum-col" style="color:${sumColor}">${signPrefix}${item.sum.toLocaleString()} <span class="arr">▼</span></div>
+                        ${buildRowHeaderRightHtml(item.sum, item.profit, item.isEst)}
                     </div>
                     <div class="acc-body">${detHtml}</div>
                 </div>`;
@@ -9528,49 +10022,79 @@ async function renderReport() {
   } else {
     // Режим "ЧЕКИ"
     viewTx.forEach((tx) => {
-      let txSum = 0;
+      let txSumAbs = 0;
       let txQty = 0;
-      let mGroup = (tx.methodCode || "cash").includes("market")
+      let txCostAmt = 0;
+      let txProfitFromCart = 0;
+      let txIsEst = Boolean(tx._estimated);
+      const m = String(tx.methodCode || "cash").trim();
+      const mGroup = m.toLowerCase().includes("market")
         ? "market"
-        : tx.methodCode || "cash";
-      let mColor = methodColors[mGroup] || "var(--text-muted)";
-      let methodTag =
+        : normalizeBottomPaymentMethod_(m) || m;
+      const mColor = methodColors[mGroup] || "var(--text-muted)";
+      const methodTag =
         reportState.method === "all"
-          ? ` <span style="color:${mColor}; font-size:10px;">[${window.escapeHtml(methodNames[mGroup] || mGroup)}]</span>`
+          ? ` <span class="acc-method-tag" style="color:${mColor}; font-size:10px;">[${window.escapeHtml(methodNames[mGroup] || mGroup)}]</span>`
           : "";
 
       let detHtml = "";
-      tx.cart.forEach((c) => {
-        let q = Math.abs(c.qty);
-        let s = q * Math.abs(c.price);
-        txSum += s;
+      (tx.cart || []).forEach((c) => {
+        const q = Math.abs(safeReportNum_(c.qty));
+        const p = Math.abs(safeReportNum_(c.price));
+        const s = q * p;
+        txSumAbs += s;
         txQty += q;
-        detHtml += `<div class="acc-detail-row"><span>${window.escapeHtml(c.name)}</span><span style="color:${sumColor}">${q} x ${Math.abs(c.price).toLocaleString()}</span></div>`;
+        if (isManager) {
+          txCostAmt += safeReportNum_(c.cost_amount);
+          txProfitFromCart += safeReportNum_(c.profit);
+          if (c._estimated) txIsEst = true;
+        }
+        detHtml += `<div class="acc-detail-row"><span>${window.escapeHtml(c.name)}</span><span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${q} x ${roundReportInt_(p).toLocaleString("ru-RU")}</span></div>`;
       });
 
+      const txCostTotal = isManager
+        ? tx.cost_amount !== undefined && tx.cost_amount !== null
+          ? safeReportNum_(tx.cost_amount)
+          : txCostAmt
+        : 0;
+      const txProfitTotal = isManager
+        ? tx.profit !== undefined && tx.profit !== null
+          ? safeReportNum_(tx.profit)
+          : txProfitFromCart
+        : 0;
+
+      let txEffectiveAbs = txSumAbs;
       if (mGroup === "market") {
-        let tCom = tx.marketCommission || 0;
-        let tLog = tx.marketLogistics || 0;
-        let tNet =
-          tx.netPayoutTotal !== undefined
-            ? tx.netPayoutTotal
-            : txSum - tCom - tLog;
+        const tComAbs = Math.abs(safeReportNum_(tx.marketCommission));
+        const tLogAbs = Math.abs(safeReportNum_(tx.marketLogistics));
+        txEffectiveAbs =
+          tx.netPayoutTotal !== undefined && tx.netPayoutTotal !== null
+            ? Math.abs(safeReportNum_(tx.netPayoutTotal))
+            : Math.max(0, txSumAbs - tComAbs - tLogAbs);
 
-        let strCom =
-          translations[currentLang].report_market_commission ||
-          "Комиссия маркета";
-        let strLog =
-          translations[currentLang].report_market_logistics || "Логистика";
-        let strNet = translations[currentLang].report_market_net || "К выплате";
+        const comSign = isSaleMode ? "-" : "+";
+        const comCls = isSaleMode ? "rep-val-neg" : "rep-val-pos";
 
-        if (tCom > 0)
-          detHtml += `<div class="acc-detail-row" style="color: var(--accent-red); font-size: 11px;"><span>↳ ${window.escapeHtml(strCom)}</span><span>-${tCom.toLocaleString()}</span></div>`;
-        if (tLog > 0)
-          detHtml += `<div class="acc-detail-row" style="color: var(--accent-red); font-size: 11px;"><span>↳ ${window.escapeHtml(strLog)}</span><span>-${tLog.toLocaleString()}</span></div>`;
+        if (showLadderProfit) {
+          detHtml += `<div class="acc-detail-row acc-detail-row--step" style="border-top: 1px dashed var(--border-main); margin-top: 4px; padding-top: 4px;"><span>${window.escapeHtml(uiStr.grossSum)}:</span><span class="${isSaleMode ? "" : "rep-val-neg"}">${formatRowRevenue(txSumAbs)}</span></div>`;
+        }
+        if (tComAbs > 0) {
+          detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketCom)}</span><span>${comSign}${roundReportInt_(tComAbs).toLocaleString("ru-RU")}</span></div>`;
+        }
+        if (tLogAbs > 0) {
+          detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketLog)}</span><span>${comSign}${roundReportInt_(tLogAbs).toLocaleString("ru-RU")}</span></div>`;
+        }
+        detHtml += `<div class="acc-detail-row acc-detail-row--subtotal"><span>${window.escapeHtml(uiStr.totalPayout)}:</span><span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${formatRowRevenue(txEffectiveAbs)}</span></div>`;
 
-        detHtml += `<div class="acc-detail-row" style="font-weight: bold; border-top: 1px dashed var(--border-main); margin-top: 4px; padding-top: 4px;"><span>${window.escapeHtml(strNet)}</span><span style="color:${sumColor}">${tNet.toLocaleString()}</span></div>`;
-
-        txSum = tNet;
+        if (showLadderProfit) {
+          detHtml += buildCostLadderRowHtml(txCostTotal, txIsEst);
+          detHtml += buildNetProfitLadderRowHtml(txProfitTotal, txIsEst);
+        }
+      } else if (showLadderProfit) {
+        const baseSumLbl = isSaleMode ? uiStr.saleSum : uiStr.returnSum;
+        detHtml += `<div class="acc-detail-row acc-detail-row--step" style="border-top: 1px dashed var(--border-main); margin-top: 4px; padding-top: 4px;"><span>${window.escapeHtml(baseSumLbl)}:</span><span class="${isSaleMode ? "rep-val-neutral" : "rep-val-neg"}">${formatRowRevenue(txEffectiveAbs)}</span></div>`;
+        detHtml += buildCostLadderRowHtml(txCostTotal, txIsEst);
+        detHtml += buildNetProfitLadderRowHtml(txProfitTotal, txIsEst);
       }
 
       const safeDate = window.escapeHtml(tx.date);
@@ -9581,7 +10105,7 @@ async function renderReport() {
                     <div class="acc-header">
                         <div class="acc-title-col">${safeDate} ${safeTime}${methodTag} <span style="font-size:10px; font-weight:normal; color:var(--text-muted); display:block;">👤 ${safeSeller}</span></div>
                         <div class="acc-qty-col">${txQty}</div>
-                        <div class="acc-sum-col" style="color:${sumColor}">${signPrefix}${txSum.toLocaleString()} <span class="arr">▼</span></div>
+                        ${buildRowHeaderRightHtml(txEffectiveAbs, txProfitTotal, txIsEst)}
                     </div>
                     <div class="acc-body">${detHtml}</div>
                 </div>`;
@@ -9589,36 +10113,144 @@ async function renderReport() {
   }
 
   if (htmlString === "") {
-    htmlString = `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size:13px;">${window.escapeHtml((translations[currentLang] && translations[currentLang].msg_no_data) || "ОПЕРАЦИЙ НЕ НАЙДЕНО")}</div>`;
+    htmlString = `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size:13px;">${window.escapeHtml(dict.msg_no_data || "ОПЕРАЦИЙ НЕ НАЙДЕНО")}</div>`;
   }
   repList.innerHTML = offlineBannerHtml + htmlString;
 
   // ==========================================
-  // ШАГ 3: ОБНОВЛЕНИЕ ПОДВАЛА
+  // ШАГ 3: ОБНОВЛЕНИЕ ЗАКРЕПЛЁННОГО ПОДВАЛА (ЗОНА 4)
   // ==========================================
-  totalsBox.innerHTML = `
-        <div class="tot-row">
-            <span>${uiStr.sale}:</span>
-            <div style="display:flex; width: 130px; justify-content: space-between;">
-                <span>${footSalesQty}</span><span>${footSalesSum.toLocaleString()}</span>
-            </div>
+  const totalNetQty = footSalesQty - footRetQty;
+  const totalNetRev = footSalesSum - footRetSum;
+  const totalNetProf = footSalesProfit + footRetProfit;
+  const totalNetEst = footSalesEst || footRetEst;
+
+  if (metrics.isDual) {
+    const salesProfTxt = formatProfitText_(footSalesProfit, { estimated: footSalesEst });
+    const retProfTxt = formatProfitText_(footRetProfit, { estimated: footRetEst });
+    const netProfTxt = formatProfitText_(totalNetProf, {
+      estimated: totalNetEst,
+      withCurrency: true,
+    });
+    totalsBox.innerHTML = `
+        <div class="tot-head tot-grid-dual">
+            <span></span>
+            <span class="tot-num-qty">${window.escapeHtml(uiStr.qty)}</span>
+            <span class="tot-num-val">${window.escapeHtml(uiStr.colRev)}</span>
+            <span class="tot-num-val">${window.escapeHtml(uiStr.colProf)}</span>
         </div>
-        <div class="tot-row" style="color: var(--accent-red);">
-            <span>${uiStr.ret}:</span>
-            <div style="display:flex; width: 130px; justify-content: space-between;">
-                <span>${footRetQty > 0 ? "-" + footRetQty : "0"}</span><span>${footRetSum > 0 ? "-" + footRetSum.toLocaleString() : "0"}</span>
-            </div>
+        <div class="tot-row tot-grid-dual">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.sale)}:</span>
+            <span class="tot-num-qty">${footSalesQty}</span>
+            <span class="tot-num-val rep-val-neutral">${roundReportInt_(footSalesSum).toLocaleString("ru-RU")}</span>
+            <span class="tot-num-val ${getProfitColorClass_(footSalesProfit)}">${salesProfTxt}</span>
         </div>
-        <div class="tot-main">
-            <span>${translations[currentLang].report_total_net}</span>
-            <div style="display:flex; width: 130px; justify-content: space-between; align-items:center;">
-                <span style="font-size: 12px; color: var(--text-muted); font-weight: normal;">${footSalesQty - footRetQty}</span>
-                <span>${(footSalesSum - footRetSum).toLocaleString()} ₸</span>
-            </div>
+        <div class="tot-row tot-row--return tot-grid-dual" style="color: var(--accent-red);">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.ret)}:</span>
+            <span class="tot-num-qty">${footRetQty > 0 ? "-" + footRetQty : "0"}</span>
+            <span class="tot-num-val">${footRetSum > 0 ? "-" + roundReportInt_(footRetSum).toLocaleString("ru-RU") : "0"}</span>
+            <span class="tot-num-val ${getProfitColorClass_(footRetProfit)}">${retProfTxt}</span>
+        </div>
+        <div class="tot-main tot-grid-dual">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.totalLabel)}</span>
+            <span class="tot-num-qty">${totalNetQty}</span>
+            <span class="tot-num-val rep-val-neutral">${formatSignedAmount_(totalNetRev, { withCurrency: true })}</span>
+            <span class="tot-num-val ${getProfitColorClass_(totalNetProf)}">${netProfTxt}</span>
         </div>`;
+  } else if (metrics.isProfitOnly) {
+    const salesProfTxt = formatProfitText_(footSalesProfit, { estimated: footSalesEst });
+    const retProfTxt = formatProfitText_(footRetProfit, { estimated: footRetEst });
+    const netProfTxt = formatProfitText_(totalNetProf, {
+      estimated: totalNetEst,
+      withCurrency: true,
+    });
+    totalsBox.innerHTML = `
+        <div class="tot-head tot-grid-single">
+            <span></span>
+            <span class="tot-num-qty">${window.escapeHtml(uiStr.qty)}</span>
+            <span class="tot-num-val">${window.escapeHtml(uiStr.colProf)}</span>
+        </div>
+        <div class="tot-row tot-grid-single">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.sale)}:</span>
+            <span class="tot-num-qty">${footSalesQty}</span>
+            <span class="tot-num-val ${getProfitColorClass_(footSalesProfit)}">${salesProfTxt}</span>
+        </div>
+        <div class="tot-row tot-row--return tot-grid-single" style="color: var(--accent-red);">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.ret)}:</span>
+            <span class="tot-num-qty">${footRetQty > 0 ? "-" + footRetQty : "0"}</span>
+            <span class="tot-num-val ${getProfitColorClass_(footRetProfit)}">${retProfTxt}</span>
+        </div>
+        <div class="tot-main tot-grid-single">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.totalLabel)}</span>
+            <span class="tot-num-qty">${totalNetQty}</span>
+            <span class="tot-num-val ${getProfitColorClass_(totalNetProf)}">${netProfTxt}</span>
+        </div>`;
+  } else {
+    totalsBox.innerHTML = `
+        <div class="tot-row tot-grid-single">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.sale)}:</span>
+            <span class="tot-num-qty">${footSalesQty}</span>
+            <span class="tot-num-val">${roundReportInt_(footSalesSum).toLocaleString("ru-RU")}</span>
+        </div>
+        <div class="tot-row tot-row--return tot-grid-single" style="color: var(--accent-red);">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.ret)}:</span>
+            <span class="tot-num-qty">${footRetQty > 0 ? "-" + footRetQty : "0"}</span>
+            <span class="tot-num-val">${footRetSum > 0 ? "-" + roundReportInt_(footRetSum).toLocaleString("ru-RU") : "0"}</span>
+        </div>
+        <div class="tot-main tot-grid-single">
+            <span class="tot-lbl">${window.escapeHtml(uiStr.totalLabel)}</span>
+            <span class="tot-num-qty">${totalNetQty}</span>
+            <span class="tot-num-val">${formatSignedAmount_(totalNetRev, { withCurrency: true })}</span>
+        </div>`;
+  }
   syncReportFooterVisibility_();
 
   filterReport();
+}
+
+function canReuseLastReportCtx_() {
+  const ctx = window._lastReportRenderCtx;
+  if (!ctx || !ctx.scope) return false;
+  if (ctx.epoch !== (window._userSessionEpoch || 0)) return false;
+  const startEl = document.getElementById("rep-date-start");
+  const endEl = document.getElementById("rep-date-end");
+  if (!startEl || !endEl) return false;
+  return ctx.start === startEl.value && ctx.end === endEl.value;
+}
+
+function toggleReportMetric(metric) {
+  const scope = getActiveUserScope_();
+  const isManager = scope ? scope.isManager : localStorage.getItem("user_role") === "manager";
+  if (!isManager) {
+    reportState.showRevenue = true;
+    reportState.showProfit = false;
+    syncReportMetricsUI_(false);
+    return;
+  }
+
+  // Защита от пустого экрана: при попытке снять последнюю активную галочку переключаемся на второй чекбокс
+  if (metric === "revenue") {
+    if (reportState.showRevenue && !reportState.showProfit) {
+      reportState.showRevenue = false;
+      reportState.showProfit = true;
+    } else {
+      reportState.showRevenue = !reportState.showRevenue;
+    }
+  } else if (metric === "profit") {
+    if (reportState.showProfit && !reportState.showRevenue) {
+      reportState.showProfit = false;
+      reportState.showRevenue = true;
+    } else {
+      reportState.showProfit = !reportState.showProfit;
+    }
+  }
+
+  syncReportMetricsUI_(true);
+  if (canReuseLastReportCtx_()) {
+    renderReportFromData_(window._lastReportRenderCtx);
+  } else {
+    renderReport();
+  }
 }
 
 function closeReport() {
@@ -9639,7 +10271,11 @@ function setReportMethod(method, element, activeClass) {
   if (toggles) toggles.style.display = "flex";
 
   clearReportSearch();
-  renderReport();
+  if (canReuseLastReportCtx_()) {
+    renderReportFromData_(window._lastReportRenderCtx);
+  } else {
+    renderReport();
+  }
 }
 
 function setReportType(type) {
@@ -9648,7 +10284,11 @@ function setReportType(type) {
   document
     .getElementById("t-return")
     .classList.toggle("active", type === "return");
-  renderReport();
+  if (canReuseLastReportCtx_()) {
+    renderReportFromData_(window._lastReportRenderCtx);
+  } else {
+    renderReport();
+  }
 }
 
 function setReportView(view) {
@@ -9659,7 +10299,11 @@ function setReportView(view) {
   document
     .getElementById("t-date")
     .classList.toggle("active", view === "dates");
-  renderReport();
+  if (canReuseLastReportCtx_()) {
+    renderReportFromData_(window._lastReportRenderCtx);
+  } else {
+    renderReport();
+  }
 }
 
 function displayAppVersion() {
