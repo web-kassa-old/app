@@ -9548,15 +9548,11 @@ function renderReportFromData_(ctx) {
     colRev: dict.report_col_revenue || "ОБОРОТ",
     colProf: dict.report_col_profit || "ПРИБЫЛЬ",
     totalLabel: dict.report_total_net || "Итого:",
-    saleSum: dict.report_sale_sum || "Сумма продажи",
-    returnSum: dict.report_return_sum || "Сумма возврата",
     costAmount: dict.report_cost_amount || "Себестоимость (закуп)",
     netProfit: dict.report_net_profit || "Чистая прибыль",
     grossSum: dict.report_gross_sum || "Исходная сумма",
-    totalPayout: dict.report_total_payout || "Итого к выплате",
     marketCom: dict.report_market_commission || "Комиссия маркета",
     marketLog: dict.report_market_logistics || "Логистика",
-    marketNet: dict.report_market_net || "К выплате",
   };
 
   // ==========================================
@@ -9850,7 +9846,7 @@ function renderReportFromData_(ctx) {
     return `<div class="acc-sum-col" style="color:${sumColor}"><span class="acc-val-single">${revDisplay}</span><span class="arr">▼</span></div>`;
   };
 
-  const buildCostLadderRowHtml = (costAmountRaw, isEst) => {
+  const buildCostLadderRowHtml = (costAmountRaw, isEst, extraClass = "") => {
     const costAbs = roundReportInt_(Math.abs(costAmountRaw));
     const estPfx = isEst ? "~" : "";
     let costText = estPfx + "0";
@@ -9865,7 +9861,8 @@ function renderReportFromData_(ctx) {
         costCls = "rep-val-pos";
       }
     }
-    return `<div class="acc-detail-row acc-detail-row--step ${costCls}"><span>↳ ${window.escapeHtml(uiStr.costAmount)}</span><span>${costText}</span></div>`;
+    const cls = extraClass ? ` ${extraClass}` : "";
+    return `<div class="acc-detail-row acc-detail-row--step ${costCls}${cls}"><span>↳ ${window.escapeHtml(uiStr.costAmount)}</span><span>${costText}</span></div>`;
   };
 
   const buildNetProfitLadderRowHtml = (profitRaw, isEst) => {
@@ -9968,7 +9965,6 @@ function renderReportFromData_(ctx) {
         (item.totalCom > 0 || item.totalLog > 0 || showLadderProfit)
       ) {
         const grossText = formatRowRevenue(item.rawGross);
-        const netText = formatRowRevenue(item.sum);
         const comSign = isSaleMode ? "-" : "+";
         const comCls = isSaleMode ? "rep-val-neg" : "rep-val-pos";
 
@@ -9979,16 +9975,14 @@ function renderReportFromData_(ctx) {
         if (item.totalLog > 0) {
           detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketLog)}</span><span>${comSign}${roundReportInt_(item.totalLog).toLocaleString("ru-RU")}</span></div>`;
         }
-        detHtml += `<div class="acc-detail-row acc-detail-row--subtotal"${showLadderProfit ? "" : ' style="margin-bottom:8px;"'}><span>${window.escapeHtml(uiStr.totalPayout)}:</span><span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${netText}</span></div>`;
 
         if (showLadderProfit) {
           detHtml += buildCostLadderRowHtml(item.costAmount, item.isEst);
           detHtml += buildNetProfitLadderRowHtml(item.profit, item.isEst);
+        } else {
+          detHtml += `<div class="acc-detail-sep"></div>`;
         }
       } else if (showLadderProfit) {
-        const baseSumLbl = isSaleMode ? uiStr.saleSum : uiStr.returnSum;
-        const baseSumText = formatRowRevenue(item.sum);
-        detHtml += `<div class="acc-detail-row acc-detail-row--step"><span>${window.escapeHtml(baseSumLbl)}:</span><span class="${isSaleMode ? "rep-val-neutral" : "rep-val-neg"}">${baseSumText}</span></div>`;
         detHtml += buildCostLadderRowHtml(item.costAmount, item.isEst);
         detHtml += buildNetProfitLadderRowHtml(item.profit, item.isEst);
       }
@@ -10001,16 +9995,16 @@ function renderReportFromData_(ctx) {
         if (metrics.isProfitOnly) {
           const sProfText = formatProfitText_(s.profit, { estimated: s.isEst });
           const sProfCls = getProfitColorClass_(s.profit);
-          sellerRightHtml = `<span class="${sProfCls}">${sProfText}</span>`;
+          sellerRightHtml = `<span class="acc-detail-right ${sProfCls}">${sProfText}</span>`;
         } else {
           const sRevText = formatRowRevenue(s.sum);
-          sellerRightHtml = `<span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${sRevText}</span>`;
+          sellerRightHtml = `<span class="acc-detail-right" style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${sRevText}</span>`;
         }
-        detHtml += `<div class="acc-detail-row"><span>${window.escapeHtml(lbl)} (${s.qty}) 👤 ${window.escapeHtml(seller)} | ${window.escapeHtml(uiStr.avg)} ${avgPrice.toLocaleString("ru-RU")} ₸</span>${sellerRightHtml}</div>`;
+        detHtml += `<div class="acc-detail-row"><span class="acc-detail-meta">${window.escapeHtml(lbl)} (${s.qty}) 👤 ${window.escapeHtml(seller)} | ${window.escapeHtml(uiStr.avg)} ${avgPrice.toLocaleString("ru-RU")} ₸</span>${sellerRightHtml}</div>`;
       }
 
       htmlString += `
-                <div class="acc-item" data-name="${window.escapeHtml(String(item.name || "").toLowerCase())}" style="border-left: 3px solid ${mColor};" onclick="this.classList.toggle('open')">
+                <div class="acc-item" data-name="${window.escapeHtml(String(item.name || "").toLowerCase())}" style="border-left: 3px solid ${mColor};">
                     <div class="acc-header">
                         <div class="acc-title-col">${window.escapeHtml(item.name)}${methodTag}</div>
                         <div class="acc-qty-col">${item.qty}</div>
@@ -10049,7 +10043,7 @@ function renderReportFromData_(ctx) {
           txProfitFromCart += safeReportNum_(c.profit);
           if (c._estimated) txIsEst = true;
         }
-        detHtml += `<div class="acc-detail-row"><span>${window.escapeHtml(c.name)}</span><span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${q} x ${roundReportInt_(p).toLocaleString("ru-RU")}</span></div>`;
+        detHtml += `<div class="acc-detail-row"><span class="acc-detail-name">${window.escapeHtml(c.name)}</span><span class="acc-detail-right" style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${q} x ${roundReportInt_(p).toLocaleString("ru-RU")}</span></div>`;
       });
 
       const txCostTotal = isManager
@@ -10072,28 +10066,29 @@ function renderReportFromData_(ctx) {
             ? Math.abs(safeReportNum_(tx.netPayoutTotal))
             : Math.max(0, txSumAbs - tComAbs - tLogAbs);
 
-        const comSign = isSaleMode ? "-" : "+";
-        const comCls = isSaleMode ? "rep-val-neg" : "rep-val-pos";
+        if (tComAbs > 0 || tLogAbs > 0 || showLadderProfit) {
+          const comSign = isSaleMode ? "-" : "+";
+          const comCls = isSaleMode ? "rep-val-neg" : "rep-val-pos";
 
-        if (showLadderProfit) {
-          detHtml += `<div class="acc-detail-row acc-detail-row--step" style="border-top: 1px dashed var(--border-main); margin-top: 4px; padding-top: 4px;"><span>${window.escapeHtml(uiStr.grossSum)}:</span><span class="${isSaleMode ? "" : "rep-val-neg"}">${formatRowRevenue(txSumAbs)}</span></div>`;
-        }
-        if (tComAbs > 0) {
-          detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketCom)}</span><span>${comSign}${roundReportInt_(tComAbs).toLocaleString("ru-RU")}</span></div>`;
-        }
-        if (tLogAbs > 0) {
-          detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketLog)}</span><span>${comSign}${roundReportInt_(tLogAbs).toLocaleString("ru-RU")}</span></div>`;
-        }
-        detHtml += `<div class="acc-detail-row acc-detail-row--subtotal"><span>${window.escapeHtml(uiStr.totalPayout)}:</span><span style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${formatRowRevenue(txEffectiveAbs)}</span></div>`;
+          detHtml += `<div class="acc-detail-row acc-detail-row--step acc-detail-row--divider"><span>${window.escapeHtml(uiStr.grossSum)}:</span><span class="${isSaleMode ? "" : "rep-val-neg"}">${formatRowRevenue(txSumAbs)}</span></div>`;
+          if (tComAbs > 0) {
+            detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketCom)}</span><span>${comSign}${roundReportInt_(tComAbs).toLocaleString("ru-RU")}</span></div>`;
+          }
+          if (tLogAbs > 0) {
+            detHtml += `<div class="acc-detail-row acc-detail-row--step ${comCls}"><span>↳ ${window.escapeHtml(uiStr.marketLog)}</span><span>${comSign}${roundReportInt_(tLogAbs).toLocaleString("ru-RU")}</span></div>`;
+          }
 
-        if (showLadderProfit) {
-          detHtml += buildCostLadderRowHtml(txCostTotal, txIsEst);
-          detHtml += buildNetProfitLadderRowHtml(txProfitTotal, txIsEst);
+          if (showLadderProfit) {
+            detHtml += buildCostLadderRowHtml(txCostTotal, txIsEst);
+            detHtml += buildNetProfitLadderRowHtml(txProfitTotal, txIsEst);
+          }
         }
       } else if (showLadderProfit) {
-        const baseSumLbl = isSaleMode ? uiStr.saleSum : uiStr.returnSum;
-        detHtml += `<div class="acc-detail-row acc-detail-row--step" style="border-top: 1px dashed var(--border-main); margin-top: 4px; padding-top: 4px;"><span>${window.escapeHtml(baseSumLbl)}:</span><span class="${isSaleMode ? "rep-val-neutral" : "rep-val-neg"}">${formatRowRevenue(txEffectiveAbs)}</span></div>`;
-        detHtml += buildCostLadderRowHtml(txCostTotal, txIsEst);
+        detHtml += buildCostLadderRowHtml(
+          txCostTotal,
+          txIsEst,
+          "acc-detail-row--divider",
+        );
         detHtml += buildNetProfitLadderRowHtml(txProfitTotal, txIsEst);
       }
 
@@ -10101,7 +10096,7 @@ function renderReportFromData_(ctx) {
       const safeTime = window.escapeHtml(tx.time);
       const safeSeller = window.escapeHtml(tx.seller);
       htmlString += `
-                <div class="acc-item" data-name="${safeDate} ${safeTime}" style="border-left: 3px solid ${mColor};" onclick="this.classList.toggle('open')">
+                <div class="acc-item" data-name="${safeDate} ${safeTime}" style="border-left: 3px solid ${mColor};">
                     <div class="acc-header">
                         <div class="acc-title-col">${safeDate} ${safeTime}${methodTag} <span style="font-size:10px; font-weight:normal; color:var(--text-muted); display:block;">👤 ${safeSeller}</span></div>
                         <div class="acc-qty-col">${txQty}</div>
@@ -10116,6 +10111,7 @@ function renderReportFromData_(ctx) {
     htmlString = `<div style="text-align:center; color:var(--text-muted); margin-top:30px; font-size:13px;">${window.escapeHtml(dict.msg_no_data || "ОПЕРАЦИЙ НЕ НАЙДЕНО")}</div>`;
   }
   repList.innerHTML = offlineBannerHtml + htmlString;
+  bindReportListInteraction_(repList);
 
   // ==========================================
   // ШАГ 3: ОБНОВЛЕНИЕ ЗАКРЕПЛЁННОГО ПОДВАЛА (ЗОНА 4)
@@ -10206,6 +10202,146 @@ function renderReportFromData_(ctx) {
   syncReportFooterVisibility_();
 
   filterReport();
+}
+
+function bindReportListInteraction_(repList) {
+  if (!repList || repList._repInteractBound) return;
+  repList._repInteractBound = true;
+
+  const SCROLL_SEL = ".acc-title-col, .acc-detail-name";
+  let suppressClickUntil = 0;
+
+  // Отслеживание сенсорного свайпа по прокручиваемому названию
+  let touchTarget = null;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchStartScrollLeft = 0;
+  let touchMovedHoriz = false;
+
+  repList.addEventListener(
+    "touchstart",
+    (e) => {
+      const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
+      if (!el || !e.touches || e.touches.length !== 1) {
+        touchTarget = null;
+        return;
+      }
+      touchTarget = el;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchStartScrollLeft = el.scrollLeft;
+      touchMovedHoriz = false;
+    },
+    { passive: true },
+  );
+
+  repList.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!touchTarget || !e.touches || e.touches.length !== 1) return;
+      const dx = Math.abs(e.touches[0].clientX - touchStartX);
+      const dy = Math.abs(e.touches[0].clientY - touchStartY);
+      if (
+        (dx > 6 && dx >= dy) ||
+        Math.abs(touchTarget.scrollLeft - touchStartScrollLeft) > 2
+      ) {
+        touchMovedHoriz = true;
+      }
+    },
+    { passive: true },
+  );
+
+  repList.addEventListener(
+    "touchend",
+    () => {
+      if (
+        touchTarget &&
+        (touchMovedHoriz ||
+          Math.abs(touchTarget.scrollLeft - touchStartScrollLeft) > 2)
+      ) {
+        suppressClickUntil = Date.now() + 380;
+      }
+      touchTarget = null;
+      touchMovedHoriz = false;
+    },
+    { passive: true },
+  );
+
+  repList.addEventListener(
+    "touchcancel",
+    () => {
+      touchTarget = null;
+      touchMovedHoriz = false;
+    },
+    { passive: true },
+  );
+
+  // Реальный горизонтальный скролл (тач, трекпад, скроллбар) также блокирует случайный клик
+  repList.addEventListener(
+    "scroll",
+    (e) => {
+      const el = e.target;
+      if (el && el.matches && el.matches(SCROLL_SEL)) {
+        suppressClickUntil = Date.now() + 300;
+      }
+    },
+    true,
+  );
+
+  // ПК: курсор grab только при реальном переполнении (scrollWidth > clientWidth)
+  repList.addEventListener("mouseover", (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
+    if (!el) return;
+    const isOverflowing = el.scrollWidth > el.clientWidth + 1;
+    el.classList.toggle("is-scrollable", isOverflowing);
+  });
+
+  // ПК: перетаскивание мышью (drag-to-scroll) только для переполненных названий
+  let dragEl = null;
+  let dragStartX = 0;
+  let dragStartScrollLeft = 0;
+  let dragMoved = false;
+
+  repList.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    dragEl = el;
+    dragStartX = e.clientX;
+    dragStartScrollLeft = el.scrollLeft;
+    dragMoved = false;
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!dragEl) return;
+    const dx = e.clientX - dragStartX;
+    if (!dragMoved && Math.abs(dx) > 4) {
+      dragMoved = true;
+      dragEl.classList.add("is-dragging");
+    }
+    if (dragMoved) {
+      dragEl.scrollLeft = dragStartScrollLeft - dx;
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!dragEl) return;
+    dragEl.classList.remove("is-dragging");
+    if (dragMoved || Math.abs(dragEl.scrollLeft - dragStartScrollLeft) > 2) {
+      suppressClickUntil = Date.now() + 320;
+    }
+    dragEl = null;
+    dragMoved = false;
+  });
+
+  // Единый клик для раскрытия/сворачивания строки (не срабатывает после горизонтального свайпа/перетаскивания)
+  repList.addEventListener("click", (e) => {
+    if (Date.now() < suppressClickUntil) return;
+    const item = e.target && e.target.closest ? e.target.closest(".acc-item") : null;
+    if (!item || !repList.contains(item)) return;
+    item.classList.toggle("open");
+  });
 }
 
 function canReuseLastReportCtx_() {
