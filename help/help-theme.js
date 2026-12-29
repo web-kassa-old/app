@@ -102,6 +102,24 @@
         }
     }
 
+    function syncCtaLinks(theme) {
+        var pageLang = detectPageLang() || "ru";
+        var ctaAnchors = document.querySelectorAll("a.cta-btn[href]");
+        for (var i = 0; i < ctaAnchors.length; i++) {
+            var a = ctaAnchors[i];
+            var rawHref = (a.getAttribute("href") || "").trim();
+            if (!rawHref) continue;
+            try {
+                var u = new URL(rawHref, window.location.href);
+                if (u.hostname === "tc-hub.cc") {
+                    u.searchParams.set("lang", pageLang);
+                    u.searchParams.set("theme", theme);
+                    a.setAttribute("href", u.toString());
+                }
+            } catch (e) {}
+        }
+    }
+
     function syncInternalLinks(theme) {
         var anchors = document.querySelectorAll("a[href]");
         for (var i = 0; i < anchors.length; i++) {
@@ -119,6 +137,7 @@
                 }
             } catch (e) {}
         }
+        syncCtaLinks(theme);
     }
 
     function detectPageLang() {
