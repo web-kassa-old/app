@@ -3068,6 +3068,9 @@ window.navigateIncomeStep = function (stepNumber, isBack = false) {
     step3.style.display = "flex";
     if (tabs) tabs.style.display = "none";
     if (currency) currency.style.display = "none";
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(step3);
+    }
   }
 };
 
@@ -6729,7 +6732,7 @@ window.renderPreviewTableRowsOnly = function () {
         "padding:12px 8px 4px 8px; vertical-align: top; border-bottom: none;";
 
       const nameDiv = document.createElement("div");
-      nameDiv.style.cssText = "font-weight:bold; font-size:13px; line-height:1.2;";
+      nameDiv.className = "preview-item-name hscroll-text";
       nameDiv.textContent = String(item.item_name || item.name || "");
 
       const metaSub = document.createElement("div");
@@ -6804,7 +6807,7 @@ window.renderPreviewTableRowsOnly = function () {
       const tdMin = document.createElement("td");
       tdMin.className = "col-min";
       tdMin.style.cssText =
-        "padding:12px 8px 4px 8px; vertical-align: top; text-align:right; width: 70px; border-bottom: none;";
+        "padding:12px 8px 4px 8px; vertical-align: top; text-align:right; border-bottom: none;";
 
       const qtyDiv = document.createElement("div");
       qtyDiv.style.cssText =
@@ -6933,6 +6936,9 @@ window.renderPreviewTableRowsOnly = function () {
   window._exportVisibleIndices = visibleIndices;
   if (isExportBranch) {
     window.updateExportSelectionUI(dictIssues, visibleIndices);
+  }
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(tableContainerEl);
   }
 };
 
@@ -7670,7 +7676,7 @@ window.renderEditorMainUI = function (item) {
                 <span onclick="event.stopPropagation(); window.saveAllEdits();" class="editor-action-save" data-i18n="inc_ready">${t.inc_ready || "ГОТОВО"}</span>
             </div>
             <div class="kaspi-modal-subheader">
-                <div class="editor-subheader-name"></div>
+                <div class="editor-subheader-name hscroll-text"></div>
             </div>
             <div class="editor-modal-body">
                 ${finalHtml || `<div class="editor-empty-state" data-i18n="inc_no_params">${t.inc_no_params || "Нет доступных параметров"}</div>`}
@@ -7681,6 +7687,7 @@ window.renderEditorMainUI = function (item) {
   const subheaderNameEl = modalContainer.querySelector(".editor-subheader-name");
   if (subheaderNameEl) {
     subheaderNameEl.textContent = String((item && (item.item_name || item.name)) || "");
+    subheaderNameEl.scrollLeft = 0;
   }
   const subheaderEl = modalContainer.querySelector(".kaspi-modal-subheader");
   if (subheaderEl && item) {
@@ -7689,6 +7696,9 @@ window.renderEditorMainUI = function (item) {
     if (rawHintEl) {
       subheaderEl.appendChild(rawHintEl);
     }
+  }
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(modalContainer);
   }
 };
 
@@ -9292,7 +9302,7 @@ window.renderExportModalView = function () {
       topRow.className = "exp-full-cat-top";
 
       const nameEl = document.createElement("span");
-      nameEl.className = "exp-full-cat-name";
+      nameEl.className = "exp-full-cat-name hscroll-text";
       nameEl.textContent =
         targetSummary.template_name || tr("exp_unknown_template");
 
@@ -9367,7 +9377,7 @@ window.renderExportModalView = function () {
     topRow.className = "exp-batch-top";
 
     const titleEl = document.createElement("div");
-    titleEl.className = "exp-batch-title";
+    titleEl.className = "exp-batch-title hscroll-text";
     titleEl.textContent = batch.template_name || tr("exp_unknown_template");
 
     const datesEl = document.createElement("div");
@@ -9406,7 +9416,7 @@ window.renderExportModalView = function () {
     if (batch.file_name) metaParts.push(String(batch.file_name).trim());
     if (metaParts.length > 0) {
       const metaText = document.createElement("span");
-      metaText.className = "exp-batch-meta-text";
+      metaText.className = "exp-batch-meta-text hscroll-text";
       metaText.textContent = metaParts.join(" · ");
       metaText.title = metaParts.join(" · ");
       metaRow.appendChild(metaText);
@@ -9490,6 +9500,9 @@ window.renderExportModalView = function () {
   });
 
   container.appendChild(frag);
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(document.getElementById("export-modal"));
+  }
 };
 
 // 1. Открытие модалки экспорта и загрузка партий по контракту Этапа 1
@@ -12247,7 +12260,7 @@ window.checkMapperReadiness = function () {
     box.appendChild(lbl);
 
     const nm = document.createElement("div");
-    nm.className = "kpi-pair-name";
+    nm.className = "kpi-pair-name hscroll-text";
     nm.textContent = String(dbItem.name || "");
     box.appendChild(nm);
 
@@ -12321,7 +12334,7 @@ window.checkMapperReadiness = function () {
         body.className = "kpi-row-body";
 
         const titleRow = document.createElement("div");
-        titleRow.className = "kpi-row-title";
+        titleRow.className = "kpi-row-title hscroll-text";
         titleRow.textContent = rec.row.model;
         body.appendChild(titleRow);
 
@@ -12369,7 +12382,7 @@ window.checkMapperReadiness = function () {
         kaspiBox.appendChild(kLbl);
 
         const kName = document.createElement("div");
-        kName.className = "kpi-pair-name";
+        kName.className = "kpi-pair-name hscroll-text";
         kName.textContent = rec.row.model;
         kaspiBox.appendChild(kName);
 
@@ -12458,7 +12471,7 @@ window.checkMapperReadiness = function () {
         body.className = "kpi-row-body";
 
         const titleRow = document.createElement("div");
-        titleRow.className = "kpi-row-title";
+        titleRow.className = "kpi-row-title hscroll-text";
         titleRow.textContent = rec.row.model;
         body.appendChild(titleRow);
 
@@ -12481,6 +12494,9 @@ window.checkMapperReadiness = function () {
     });
 
     container.appendChild(frag);
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(container);
+    }
   }
 
   function renderKaspiPriceImportStep2() {
@@ -12908,10 +12924,14 @@ window.checkMapperReadiness = function () {
 
     if (srcEl) {
       srcEl.textContent = `${rec.row.sku} · ${rec.row.model}${rec.row.brand ? ` (${rec.row.brand})` : ""}`;
+      srcEl.scrollLeft = 0;
     }
     if (input) input.value = "";
     if (overlay) overlay.style.display = "flex";
     window.renderKaspiItemPickerList("");
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(overlay);
+    }
     if (input) setTimeout(() => input.focus(), 50);
   };
 
@@ -12963,7 +12983,7 @@ window.checkMapperReadiness = function () {
       btn.className = "kpi-picker-item";
 
       const nm = document.createElement("div");
-      nm.className = "kpi-picker-item-name";
+      nm.className = "kpi-picker-item-name hscroll-text";
       nm.textContent = String(it.name || "");
       btn.appendChild(nm);
 
@@ -13002,6 +13022,9 @@ window.checkMapperReadiness = function () {
     }
 
     listEl.appendChild(frag);
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(listEl);
+    }
   };
 
   // --- Шаг 3: Применение синхронизации ---

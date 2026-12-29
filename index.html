@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.77"
+      href="/icon-512.png?v=6.0.78"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.77" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.77" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.78" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.78" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -45,7 +45,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.77"></script>
+    <script src="config.js?v=6.0.78"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -228,7 +228,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.77" />
+    <link rel="stylesheet" href="style.css?v=6.0.78" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -1988,7 +1988,7 @@
             </label>
             <span
               id="kaspi-file-name"
-              class="kaspi-file-name"
+              class="kaspi-file-name hscroll-text"
               data-i18n="kaspiNoFile"
             >
               Файл не выбран
@@ -2063,6 +2063,7 @@
         </div>
         <div
           id="markup-category-name"
+          class="hscroll-text hscroll-text--center-when-fits"
           style="
             text-align: center;
             color: var(--accent-green);
@@ -2169,6 +2170,7 @@
         </h3>
         <div
           id="action-menu-category-name"
+          class="hscroll-text hscroll-text--center-when-fits"
           style="
             color: var(--primary);
             text-align: center;
@@ -2393,7 +2395,7 @@
       <div class="settings-box" onclick="event.stopPropagation()">
         <div
           id="menu-item-name"
-          class="r-title"
+          class="r-title hscroll-text hscroll-text--center-when-fits"
           style="font-size: 14px; margin-bottom: 20px"
         >
           Название товара
@@ -3271,6 +3273,7 @@
               "
             >
               <table
+                class="invoice-preview-table"
                 style="
                   width: 100%;
                   border-collapse: collapse;
@@ -4811,7 +4814,7 @@
             ×
           </button>
         </div>
-        <div id="kpiPickerSourceInfo" class="kpi-picker-source"></div>
+        <div id="kpiPickerSourceInfo" class="kpi-picker-source hscroll-text"></div>
         <input
           type="text"
           id="kpiPickerSearchInput"
@@ -4878,7 +4881,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.77";
+        const buildVersion = "6.0.78";
         const version = buildVersion;
 
         const localScripts = [

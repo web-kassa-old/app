@@ -5648,7 +5648,7 @@ function render() {
                     <div class="i-name" style="display:flex; align-items:center; flex: 1; min-width: 0;">
                         ${photoBadge} 
                         
-                        <div style="display: flex; align-items: center; gap: 6px; flex: 1; overflow-x: auto; white-space: nowrap; scrollbar-width: none;">
+                        <div class="hscroll-text hscroll-text--flex">
                             <span style="color: var(--text-main); font-size: 13px;">${safeName}</span>
                             <span style="color: var(--text-muted); font-size: 11px; font-family: 'Roboto', sans-serif; font-weight: normal;">#${safeId}</span>
                         </div>
@@ -5755,6 +5755,9 @@ function filter() {
       r.el.style.setProperty("display", "none", "important");
     }
   });
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(document.getElementById("catalog"));
+  }
 }
 window.filter = filter;
 
@@ -6369,8 +6372,8 @@ function update() {
       return `
                 <div class="cart-row" id="r-${safeId}" style="background: ${rowBgColor}; border: ${rowBorder}; padding: 5px 8px; display: flex; flex-direction: column; gap: 4px; border-radius: 4px; margin-bottom: 3px; color: var(--text-main);">
                     
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <div style="display: flex; align-items: center; gap: 6px; flex: 1; overflow-x: auto; white-space: nowrap; scrollbar-width: none;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0;">
+                        <div class="hscroll-text hscroll-text--flex">
                             <span style="color: var(--text-main); font-size: 13px; font-weight: bold;">${safeName}</span>
                             <span style="color: var(--text-muted); font-size: 11px; font-family: 'Roboto', sans-serif; font-weight: normal;">#${safeId}</span>
                         </div>
@@ -6406,6 +6409,9 @@ function update() {
     })
     .join("");
   total();
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(document.getElementById("cart-list"));
+  }
 }
 
 async function checkKaspiFromCart(itemId, btnElem) {
@@ -7147,7 +7153,7 @@ function initPay(methodCode, methodName) {
   document.getElementById("r-items-list").innerHTML = cart
     .map(
       (c) =>
-        `<div class="r-item"><span>${window.escapeHtml(c.name)}</span><b>${c.qty} x ${c.price.toLocaleString()}</b></div>`,
+        `<div class="r-item"><span class="r-item-name hscroll-text">${window.escapeHtml(c.name)}</span><b>${c.qty} x ${c.price.toLocaleString()}</b></div>`,
     )
     .join("");
   document.getElementById("r-total").innerText =
@@ -7155,7 +7161,13 @@ function initPay(methodCode, methodName) {
     cart.reduce((a, b) => a + b.price * b.qty, 0).toLocaleString() +
     " ₸";
   renderReceiptKaspiWarning_();
-  document.getElementById("receipt-modal").style.display = "flex";
+  const receiptModal = document.getElementById("receipt-modal");
+  if (receiptModal) {
+    receiptModal.style.display = "flex";
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(receiptModal);
+    }
+  }
 }
 
 function cancelTx() {
@@ -10018,7 +10030,7 @@ function renderReportFromData_(ctx) {
       htmlString += `
                 <div class="acc-item" data-name="${window.escapeHtml(String(item.name || "").toLowerCase())}" style="border-left: 3px solid ${mColor};">
                     <div class="acc-header">
-                        <div class="acc-title-col">${window.escapeHtml(item.name)}${methodTag}</div>
+                        <div class="acc-title-col hscroll-text">${window.escapeHtml(item.name)}${methodTag}</div>
                         <div class="acc-qty-col">${item.qty}</div>
                         ${buildRowHeaderRightHtml(item.sum, item.profit, item.isEst)}
                     </div>
@@ -10055,7 +10067,7 @@ function renderReportFromData_(ctx) {
           txProfitFromCart += safeReportNum_(c.profit);
           if (c._estimated) txIsEst = true;
         }
-        detHtml += `<div class="acc-detail-row"><span class="acc-detail-name">${window.escapeHtml(c.name)}</span><span class="acc-detail-right" style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${q} x ${roundReportInt_(p).toLocaleString("ru-RU")}</span></div>`;
+        detHtml += `<div class="acc-detail-row"><span class="acc-detail-name hscroll-text">${window.escapeHtml(c.name)}</span><span class="acc-detail-right" style="color:${metrics.isDual ? "var(--text-main)" : sumColor}">${q} x ${roundReportInt_(p).toLocaleString("ru-RU")}</span></div>`;
       });
 
       const txCostTotal = isManager
@@ -10110,7 +10122,7 @@ function renderReportFromData_(ctx) {
       htmlString += `
                 <div class="acc-item" data-name="${safeDate} ${safeTime}" style="border-left: 3px solid ${mColor};">
                     <div class="acc-header">
-                        <div class="acc-title-col">${safeDate} ${safeTime}${methodTag} <span style="font-size:10px; font-weight:normal; color:var(--text-muted); display:block;">👤 ${safeSeller}</span></div>
+                        <div class="acc-title-col hscroll-text">${safeDate} ${safeTime}${methodTag} <span style="font-size:10px; font-weight:normal; color:var(--text-muted); display:block;">👤 ${safeSeller}</span></div>
                         <div class="acc-qty-col">${txQty}</div>
                         ${buildRowHeaderRightHtml(txEffectiveAbs, txProfitTotal, txIsEst)}
                     </div>
@@ -10124,6 +10136,9 @@ function renderReportFromData_(ctx) {
   }
   repList.innerHTML = offlineBannerHtml + htmlString;
   bindReportListInteraction_(repList);
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(repList);
+  }
 
   // ==========================================
   // ШАГ 3: ОБНОВЛЕНИЕ ЗАКРЕПЛЁННОГО ПОДВАЛА (ЗОНА 4)
@@ -10216,9 +10231,17 @@ function renderReportFromData_(ctx) {
   filterReport();
 }
 
-function updateReportScrollFade_(el) {
-  if (!el) return;
-  const maxScroll = el.scrollWidth - el.clientWidth;
+// ==========================================
+// ЕДИНЫЙ ГОРИЗОНТАЛЬНЫЙ СКРОЛЛ ДЛИННЫХ НАЗВАНИЙ (.hscroll-text)
+// ==========================================
+window.updateHScrollFade = function (el) {
+  if (!el || !el.classList) return;
+  const clientW = el.clientWidth;
+  if (clientW <= 0) {
+    el.classList.remove("is-scrollable", "is-fade-left", "is-fade-right");
+    return;
+  }
+  const maxScroll = el.scrollWidth - clientW;
   const hasOverflow = maxScroll > 1;
   el.classList.toggle("is-scrollable", hasOverflow);
   el.classList.toggle("is-fade-left", hasOverflow && el.scrollLeft > 2);
@@ -10226,35 +10249,174 @@ function updateReportScrollFade_(el) {
     "is-fade-right",
     hasOverflow && el.scrollLeft < maxScroll - 2,
   );
-}
+};
 
-function refreshReportScrollFades_(rootEl) {
-  const scope = rootEl || document.getElementById("rep-list");
-  if (!scope) return;
-  scope
-    .querySelectorAll(".acc-title-col, .acc-detail-name")
-    .forEach(updateReportScrollFade_);
-}
+window.refreshHScrollFades = function (rootEl) {
+  const scope = rootEl || document;
+  if (scope.matches && scope.matches(".hscroll-text")) {
+    window.updateHScrollFade(scope);
+  }
+  if (scope.querySelectorAll) {
+    scope.querySelectorAll(".hscroll-text").forEach(window.updateHScrollFade);
+  }
+};
 
-function bindReportListInteraction_(repList) {
-  if (!repList || repList._repInteractBound) return;
-  repList._repInteractBound = true;
+window.scheduleHScrollRefresh = function (rootEl) {
+  requestAnimationFrame(() => {
+    window.refreshHScrollFades(rootEl);
+  });
+};
 
-  const SCROLL_SEL = ".acc-title-col, .acc-detail-name";
+window.resetHScrollEl = function (el) {
+  if (!el) return;
+  el.scrollLeft = 0;
+  window.updateHScrollFade(el);
+};
+
+function initGlobalHScroll_() {
+  if (window._globalHScrollBound) return;
+  window._globalHScrollBound = true;
+
+  const SCROLL_SEL = ".hscroll-text";
+  const DRAG_THRESHOLD_PX = 5;
+  const SUPPRESS_CLICK_MS = 280;
+
   let suppressClickUntil = 0;
 
-  // Отслеживание сенсорного свайпа по прокручиваемому названию
+  const isFormControl = (node) => {
+    if (!node || !node.tagName) return false;
+    const tag = node.tagName.toUpperCase();
+    return (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      tag === "OPTION"
+    );
+  };
+
+  // Перехват click в capture-фазе: подавляет клики (addEventListener и inline onclick) сразу после drag/swipe
+  // и автоматически сбрасывается либо при первом пойманном click, либо по истечении окна SUPPRESS_CLICK_MS
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (Date.now() < suppressClickUntil) {
+        suppressClickUntil = 0;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
+
+  // Реальный горизонтальный скролл (capture-фаза, т.к. scroll не всплывает)
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      const el = e.target;
+      if (el && el.matches && el.matches(SCROLL_SEL)) {
+        window.updateHScrollFade(el);
+      }
+    },
+    true,
+  );
+
+  // ПК: ленивая актуализация переполнения и курсора grab при наведении
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
+    if (el) window.updateHScrollFade(el);
+  });
+
+  // ПК: drag-to-scroll зажатой ЛКМ (только при реальном переполнении)
+  let dragEl = null;
+  let dragStartX = 0;
+  let dragStartScrollLeft = 0;
+  let dragMoved = false;
+
+  const finishMouseDrag = () => {
+    if (!dragEl) return;
+    const el = dragEl;
+    const didMove =
+      dragMoved || Math.abs(el.scrollLeft - dragStartScrollLeft) > 2;
+    el.classList.remove("is-dragging");
+    if (document.body) document.body.classList.remove("hscroll-dragging");
+    if (didMove) {
+      suppressClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+      if (typeof window.cancelItemHold === "function") {
+        window.cancelItemHold();
+      }
+      window.isItemLongPress = false;
+    }
+    window.updateHScrollFade(el);
+    dragEl = null;
+    dragMoved = false;
+  };
+
+  document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    if (isFormControl(e.target)) return;
+    const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
+    if (!el) return;
+    window.updateHScrollFade(el);
+    // Строгий ранний выход, если текст полностью помещается — не затрагиваем обычные клики и startItemHold()
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    dragEl = el;
+    dragStartX = e.clientX;
+    dragStartScrollLeft = el.scrollLeft;
+    dragMoved = false;
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!dragEl) return;
+    if ((e.buttons & 1) === 0) {
+      finishMouseDrag();
+      return;
+    }
+    const dx = e.clientX - dragStartX;
+    if (!dragMoved && Math.abs(dx) >= DRAG_THRESHOLD_PX) {
+      dragMoved = true;
+      dragEl.classList.add("is-dragging");
+      if (document.body) document.body.classList.add("hscroll-dragging");
+      if (typeof window.cancelItemHold === "function") {
+        window.cancelItemHold();
+      }
+      window.isItemLongPress = false;
+    }
+    if (dragMoved) {
+      dragEl.scrollLeft = dragStartScrollLeft - dx;
+      window.updateHScrollFade(dragEl);
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener("mouseup", finishMouseDrag);
+  window.addEventListener("blur", finishMouseDrag);
+  document.addEventListener("dragstart", (e) => {
+    if (dragEl) e.preventDefault();
+  });
+
+  // Мобильные: отслеживание горизонтального свайпа пальцем (passive, без конфликта с вертикальным скроллом)
   let touchTarget = null;
   let touchStartX = 0;
   let touchStartY = 0;
   let touchStartScrollLeft = 0;
   let touchMovedHoriz = false;
 
-  repList.addEventListener(
+  document.addEventListener(
     "touchstart",
     (e) => {
-      const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
-      if (!el || !e.touches || e.touches.length !== 1) {
+      if (!e.touches || e.touches.length !== 1 || isFormControl(e.target)) {
+        touchTarget = null;
+        return;
+      }
+      const el =
+        e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
+      if (!el) {
+        touchTarget = null;
+        return;
+      }
+      window.updateHScrollFade(el);
+      if (el.scrollWidth <= el.clientWidth + 1) {
         touchTarget = null;
         return;
       }
@@ -10267,31 +10429,37 @@ function bindReportListInteraction_(repList) {
     { passive: true },
   );
 
-  repList.addEventListener(
+  document.addEventListener(
     "touchmove",
     (e) => {
       if (!touchTarget || !e.touches || e.touches.length !== 1) return;
       const dx = Math.abs(e.touches[0].clientX - touchStartX);
       const dy = Math.abs(e.touches[0].clientY - touchStartY);
       if (
-        (dx > 6 && dx >= dy) ||
+        (dx >= DRAG_THRESHOLD_PX && dx >= dy) ||
         Math.abs(touchTarget.scrollLeft - touchStartScrollLeft) > 2
       ) {
         touchMovedHoriz = true;
+        if (typeof window.cancelItemHold === "function") {
+          window.cancelItemHold();
+        }
+        window.isItemLongPress = false;
       }
     },
     { passive: true },
   );
 
-  repList.addEventListener(
+  document.addEventListener(
     "touchend",
     () => {
-      if (
-        touchTarget &&
-        (touchMovedHoriz ||
-          Math.abs(touchTarget.scrollLeft - touchStartScrollLeft) > 2)
-      ) {
-        suppressClickUntil = Date.now() + 380;
+      if (touchTarget) {
+        if (
+          touchMovedHoriz ||
+          Math.abs(touchTarget.scrollLeft - touchStartScrollLeft) > 2
+        ) {
+          suppressClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+        }
+        window.updateHScrollFade(touchTarget);
       }
       touchTarget = null;
       touchMovedHoriz = false;
@@ -10299,7 +10467,7 @@ function bindReportListInteraction_(repList) {
     { passive: true },
   );
 
-  repList.addEventListener(
+  document.addEventListener(
     "touchcancel",
     () => {
       touchTarget = null;
@@ -10308,87 +10476,44 @@ function bindReportListInteraction_(repList) {
     { passive: true },
   );
 
-  // Реальный горизонтальный скролл (capture-фаза, т.к. scroll не всплывает): обновляет затухание и блокирует случайный клик
-  repList.addEventListener(
-    "scroll",
-    (e) => {
-      const el = e.target;
-      if (el && el.matches && el.matches(SCROLL_SEL)) {
-        suppressClickUntil = Date.now() + 300;
-        updateReportScrollFade_(el);
-      }
-    },
-    true,
-  );
-
-  // ПК: курсор grab и затухание только при реальном переполнении (scrollWidth > clientWidth)
-  repList.addEventListener("mouseover", (e) => {
-    const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
-    if (!el) return;
-    updateReportScrollFade_(el);
-  });
-
-  // ПК: перетаскивание мышью (drag-to-scroll) только для переполненных названий
-  let dragEl = null;
-  let dragStartX = 0;
-  let dragStartScrollLeft = 0;
-  let dragMoved = false;
-
-  repList.addEventListener("mousedown", (e) => {
-    if (e.button !== 0) return;
-    const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
-    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
-    dragEl = el;
-    dragStartX = e.clientX;
-    dragStartScrollLeft = el.scrollLeft;
-    dragMoved = false;
-  });
-
-  window.addEventListener("mousemove", (e) => {
-    if (!dragEl) return;
-    const dx = e.clientX - dragStartX;
-    if (!dragMoved && Math.abs(dx) > 4) {
-      dragMoved = true;
-      dragEl.classList.add("is-dragging");
-    }
-    if (dragMoved) {
-      dragEl.scrollLeft = dragStartScrollLeft - dx;
-      updateReportScrollFade_(dragEl);
-      e.preventDefault();
-    }
-  });
-
-  window.addEventListener("mouseup", () => {
-    if (!dragEl) return;
-    dragEl.classList.remove("is-dragging");
-    if (dragMoved || Math.abs(dragEl.scrollLeft - dragStartScrollLeft) > 2) {
-      suppressClickUntil = Date.now() + 320;
-    }
-    updateReportScrollFade_(dragEl);
-    dragEl = null;
-    dragMoved = false;
-  });
-
-  // Обновление затухания при изменении размера окна (только когда отчёт открыт)
+  // Пересчёт затухания при изменении размера окна
   let resizeFadeRaf = 0;
   window.addEventListener("resize", () => {
-    const modal = document.getElementById("report-modal");
-    if (!modal || modal.style.display === "none") return;
     if (resizeFadeRaf) cancelAnimationFrame(resizeFadeRaf);
     resizeFadeRaf = requestAnimationFrame(() => {
       resizeFadeRaf = 0;
-      refreshReportScrollFades_(repList);
+      window.refreshHScrollFades(document);
     });
   });
+}
 
-  // Единый клик для раскрытия/сворачивания строки (не срабатывает после горизонтального свайпа/перетаскивания)
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initGlobalHScroll_, {
+    once: true,
+  });
+} else {
+  initGlobalHScroll_();
+}
+
+function updateReportScrollFade_(el) {
+  window.updateHScrollFade(el);
+}
+
+function refreshReportScrollFades_(rootEl) {
+  window.refreshHScrollFades(rootEl || document.getElementById("rep-list"));
+}
+
+function bindReportListInteraction_(repList) {
+  if (!repList || repList._repInteractBound) return;
+  repList._repInteractBound = true;
+
+  // Единый клик для раскрытия/сворачивания строки (клики после drag/swipe подавляются глобально в initGlobalHScroll_)
   repList.addEventListener("click", (e) => {
-    if (Date.now() < suppressClickUntil) return;
     const item = e.target && e.target.closest ? e.target.closest(".acc-item") : null;
     if (!item || !repList.contains(item)) return;
     const isNowOpen = item.classList.toggle("open");
     if (isNowOpen) {
-      requestAnimationFrame(() => refreshReportScrollFades_(item));
+      window.scheduleHScrollRefresh(item);
     }
   });
 }
@@ -12876,7 +13001,11 @@ function openItemMenu(id) {
     console.error("openItemMenu: товар не найден в db по id:", id);
     return;
   }
-  document.getElementById("menu-item-name").innerText = item.name;
+  const menuNameEl = document.getElementById("menu-item-name");
+  if (menuNameEl) {
+    menuNameEl.innerText = item.name;
+    menuNameEl.scrollLeft = 0;
+  }
   const preview = document.getElementById("photo-preview");
   document.getElementById("btn-add-cart").style.display = "block";
   document.getElementById("btn-save-db").style.display = "none";
@@ -12975,7 +13104,13 @@ function openItemMenu(id) {
   }
   document.getElementById("btn-cancel-modal").innerText =
     translations[currentLang].btn_close;
-  document.getElementById("item-menu-modal").style.display = "flex";
+  const itemMenuModal = document.getElementById("item-menu-modal");
+  if (itemMenuModal) {
+    itemMenuModal.style.display = "flex";
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(itemMenuModal);
+    }
+  }
 }
 
 function handleCancelModal() {
@@ -13811,14 +13946,24 @@ function handleCatClick(catName) {
 function openCategoryMarkup(catName) {
   targetMarkupCategory = catName;
   const dict = translations[currentLang] || translations.ru || {};
-  document.getElementById("markup-category-name").innerText =
-    catName === "all"
-      ? dict.cat_all || "Все"
-      : catName === "Без категории"
-        ? dict.cat_uncategorized || "Без категории"
-        : catName;
+  const markupNameEl = document.getElementById("markup-category-name");
+  if (markupNameEl) {
+    markupNameEl.innerText =
+      catName === "all"
+        ? dict.cat_all || "Все"
+        : catName === "Без категории"
+          ? dict.cat_uncategorized || "Без категории"
+          : catName;
+    markupNameEl.scrollLeft = 0;
+  }
   document.getElementById("catMarkupValue").value = "";
-  document.getElementById("category-markup-modal").style.display = "flex";
+  const markupModal = document.getElementById("category-markup-modal");
+  if (markupModal) {
+    markupModal.style.display = "flex";
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(markupModal);
+    }
+  }
 }
 
 function closeCategoryMarkup() {
@@ -13897,8 +14042,12 @@ function openCategoryActionMenu(catName) {
   const t = typeof translations !== 'undefined' && translations[currentLang] ? translations[currentLang] : {};
   
   // 1. Имя категории
-  document.getElementById("action-menu-category-name").innerText = 
-    catName === "all" ? (t.cat_all || "Все") : catName;
+  const actionCatNameEl = document.getElementById("action-menu-category-name");
+  if (actionCatNameEl) {
+    actionCatNameEl.innerText =
+      catName === "all" ? t.cat_all || "Все" : catName;
+    actionCatNameEl.scrollLeft = 0;
+  }
     
   // 2. Переводим заголовок окна
   const title = document.getElementById("action-menu-title");
@@ -13917,7 +14066,13 @@ function openCategoryActionMenu(catName) {
   if (cancelBtn) cancelBtn.innerText = t.cat_manage_cancel || "ОТМЕНА";
     
   document.getElementById("btn-action-rename").style.display = catName === "all" ? "none" : "block";
-  document.getElementById("category-action-menu-modal").style.display = "flex";
+  const actionMenuModal = document.getElementById("category-action-menu-modal");
+  if (actionMenuModal) {
+    actionMenuModal.style.display = "flex";
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(actionMenuModal);
+    }
+  }
 }
 
 function closeCategoryActionMenu() {
@@ -14911,13 +15066,16 @@ window.filterFullscreenSuppliers = function () {
   const htmlStr = filtered
     .map((s) => {
       const safeStr = window.escapeHtml(s);
-      return `<div class="supp-list-item" data-val="${safeStr}" onclick="window.selectFullscreenSupplier(this.dataset.val, false)" style="padding: 12px 0; font-size: 15px; cursor: pointer;">${safeStr}</div>`;
+      return `<div class="supp-list-item hscroll-text" data-val="${safeStr}" onclick="window.selectFullscreenSupplier(this.dataset.val, false)" style="padding: 12px 0; font-size: 15px; cursor: pointer;">${safeStr}</div>`;
     })
     .join("");
 
   // Вставляем список во ВСЕ контейнеры
   listContainers.forEach((container) => {
     container.innerHTML = htmlStr;
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(container);
+    }
   });
 
   // Настраиваем ВСЕ кнопки добавления нового поставщика
@@ -15792,7 +15950,7 @@ window.renderKaspiManagerList = function (isLoading = false) {
     row.className = "kaspi-tpl-row";
 
     const nameSpan = document.createElement("span");
-    nameSpan.className = "kaspi-tpl-row-name";
+    nameSpan.className = "kaspi-tpl-row-name hscroll-text";
     nameSpan.textContent = tpl.name;
     nameSpan.title = tpl.name;
 
@@ -15826,6 +15984,9 @@ window.renderKaspiManagerList = function (isLoading = false) {
     row.appendChild(actions);
     listEl.appendChild(row);
   });
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(listEl);
+  }
 };
 
 window.triggerKaspiTemplateUpdate = function (tpl) {
@@ -16158,6 +16319,10 @@ function updateKaspiFileNameUI(file) {
     fileNameEl.title = "";
     fileNameEl.classList.remove("has-file");
   }
+  fileNameEl.scrollLeft = 0;
+  if (typeof window.scheduleHScrollRefresh === "function") {
+    window.scheduleHScrollRefresh(fileNameEl);
+  }
 }
 
 window.openKaspiManager = function () {
@@ -16314,7 +16479,15 @@ window.openKaspiManager = function () {
   }
 
   // Показываем окно и сразу рендерим список шаблонов + обновляем его с сервера
-  document.getElementById("kaspi-modal").style.display = "flex";
+  const kaspiModal = document.getElementById("kaspi-modal");
+  if (kaspiModal) {
+    kaspiModal.style.display = "flex";
+    const kaspiFileNameEl = document.getElementById("kaspi-file-name");
+    if (kaspiFileNameEl) kaspiFileNameEl.scrollLeft = 0;
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(kaspiModal);
+    }
+  }
   const hasLocalTemplates = getKaspiTemplatesSnapshot().length > 0;
   window.renderKaspiManagerList(!hasLocalTemplates);
   if (typeof window.loadKaspiTemplatesFromServer === "function") {
