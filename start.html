@@ -848,7 +848,7 @@
                         aria-label="Смена темы"
                         title="Смена темы"
                     ></button>
-                    <div class="staff-install-lang-switch" role="group" aria-label="Language">
+                    <div id="start-lang-switch" class="staff-install-lang-switch" role="group" aria-label="Выбор языка">
                         <button type="button" id="start-lang-ru" class="staff-install-lang-btn">RU</button>
                         <button type="button" id="start-lang-kz" class="staff-install-lang-btn">KZ</button>
                     </div>
@@ -916,6 +916,7 @@
                     pageTitle: "Вход и установка — Trade Control",
                     badge: "Вход и установка",
                     themeToggle: "Смена темы (светлая / тёмная)",
+                    langGroupAria: "Выбор языка",
 
                     // 2. iOS + WebView
                     iosWvTitle: "Откройте в Safari",
@@ -965,6 +966,7 @@
                     pageTitle: "Кіру және орнату — Trade Control",
                     badge: "Кіру және орнату",
                     themeToggle: "Тақырыпты ауыстыру (жарық / қараңғы)",
+                    langGroupAria: "Тілді таңдау",
 
                     // 2. iOS + WebView
                     iosWvTitle: "Safari-де ашыңыз",
@@ -1032,12 +1034,15 @@
             var urlTheme = (urlParams.get("theme") || "").trim().toLowerCase();
 
             var currentLang = "ru";
-            if (urlLang === "kz" || urlLang === "ru") {
-                currentLang = urlLang;
+            if (urlLang === "kz" || urlLang === "kk") {
+                currentLang = "kz";
+                safeSetStorage("pos_lang", currentLang);
+            } else if (urlLang === "ru") {
+                currentLang = "ru";
                 safeSetStorage("pos_lang", currentLang);
             } else {
                 var savedLang = safeGetStorage("pos_lang").trim().toLowerCase();
-                currentLang = savedLang === "kz" ? "kz" : "ru";
+                currentLang = savedLang === "kz" || savedLang === "kk" ? "kz" : "ru";
             }
 
             var currentTheme = "dark";
@@ -1045,7 +1050,9 @@
                 currentTheme = urlTheme;
                 safeSetStorage("pos_theme", currentTheme);
             } else {
-                var savedTheme = safeGetStorage("pos_theme").trim().toLowerCase();
+                var savedTheme =
+                    safeGetStorage("pos_theme").trim().toLowerCase() ||
+                    safeGetStorage("tc_help_theme").trim().toLowerCase();
                 if (savedTheme === "light" || savedTheme === "dark") {
                     currentTheme = savedTheme;
                 } else if (
@@ -1156,6 +1163,7 @@
             var isCopiedState = false;
 
             var themeBtn = document.getElementById("start-theme-btn");
+            var langSwitchEl = document.getElementById("start-lang-switch");
             var langRuBtn = document.getElementById("start-lang-ru");
             var langKzBtn = document.getElementById("start-lang-kz");
             var badgeEl = document.getElementById("start-badge");
@@ -1375,9 +1383,10 @@
                 var tr = DICT[currentLang] || DICT.ru;
                 var targetHref = buildTargetAppUrl();
 
-                document.documentElement.lang = currentLang;
+                document.documentElement.lang = currentLang === "kz" ? "kk" : "ru";
                 document.title = tr.pageTitle;
 
+                if (langSwitchEl) langSwitchEl.setAttribute("aria-label", tr.langGroupAria);
                 if (langRuBtn) langRuBtn.classList.toggle("active", currentLang === "ru");
                 if (langKzBtn) langKzBtn.classList.toggle("active", currentLang === "kz");
                 if (badgeEl) {
