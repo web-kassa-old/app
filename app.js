@@ -8878,6 +8878,15 @@ function openReport() {
   reportState.showProfit = false;
   syncReportMetricsUI_(isManager);
 
+  const repSearchEl = document.getElementById("rep-search");
+  if (repSearchEl) {
+    const trDict =
+      (typeof translations !== "undefined" &&
+        (translations[currentLang] || translations.ru)) ||
+      {};
+    repSearchEl.placeholder = trDict.search_placeholder || "ПОИСК...";
+  }
+
   const now = new Date();
   const offset = now.getTimezoneOffset() * 60000;
   const localISO = new Date(now - offset).toISOString().split("T")[0];
@@ -8922,6 +8931,9 @@ function filterReport() {
     const name = (el.getAttribute("data-name") || "").toLowerCase();
     el.style.display = name.includes(q) ? "block" : "none";
   });
+  if (typeof refreshReportScrollFades_ === "function") {
+    requestAnimationFrame(() => refreshReportScrollFades_());
+  }
 }
 
 // --- ГЛАВНЫЙ ДВИЖОК ДАШБОРДА (МАТРИЦА 2x2) ---
@@ -10204,6 +10216,26 @@ function renderReportFromData_(ctx) {
   filterReport();
 }
 
+function updateReportScrollFade_(el) {
+  if (!el) return;
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  const hasOverflow = maxScroll > 1;
+  el.classList.toggle("is-scrollable", hasOverflow);
+  el.classList.toggle("is-fade-left", hasOverflow && el.scrollLeft > 2);
+  el.classList.toggle(
+    "is-fade-right",
+    hasOverflow && el.scrollLeft < maxScroll - 2,
+  );
+}
+
+function refreshReportScrollFades_(rootEl) {
+  const scope = rootEl || document.getElementById("rep-list");
+  if (!scope) return;
+  scope
+    .querySelectorAll(".acc-title-col, .acc-detail-name")
+    .forEach(updateReportScrollFade_);
+}
+
 function bindReportListInteraction_(repList) {
   if (!repList || repList._repInteractBound) return;
   repList._repInteractBound = true;
@@ -10276,24 +10308,24 @@ function bindReportListInteraction_(repList) {
     { passive: true },
   );
 
-  // Реальный горизонтальный скролл (тач, трекпад, скроллбар) также блокирует случайный клик
+  // Реальный горизонтальный скролл (capture-фаза, т.к. scroll не всплывает): обновляет затухание и блокирует случайный клик
   repList.addEventListener(
     "scroll",
     (e) => {
       const el = e.target;
       if (el && el.matches && el.matches(SCROLL_SEL)) {
         suppressClickUntil = Date.now() + 300;
+        updateReportScrollFade_(el);
       }
     },
     true,
   );
 
-  // ПК: курсор grab только при реальном переполнении (scrollWidth > clientWidth)
+  // ПК: курсор grab и затухание только при реальном переполнении (scrollWidth > clientWidth)
   repList.addEventListener("mouseover", (e) => {
     const el = e.target && e.target.closest ? e.target.closest(SCROLL_SEL) : null;
     if (!el) return;
-    const isOverflowing = el.scrollWidth > el.clientWidth + 1;
-    el.classList.toggle("is-scrollable", isOverflowing);
+    updateReportScrollFade_(el);
   });
 
   // ПК: перетаскивание мышью (drag-to-scroll) только для переполненных названий
@@ -10321,6 +10353,7 @@ function bindReportListInteraction_(repList) {
     }
     if (dragMoved) {
       dragEl.scrollLeft = dragStartScrollLeft - dx;
+      updateReportScrollFade_(dragEl);
       e.preventDefault();
     }
   });
@@ -10331,8 +10364,21 @@ function bindReportListInteraction_(repList) {
     if (dragMoved || Math.abs(dragEl.scrollLeft - dragStartScrollLeft) > 2) {
       suppressClickUntil = Date.now() + 320;
     }
+    updateReportScrollFade_(dragEl);
     dragEl = null;
     dragMoved = false;
+  });
+
+  // Обновление затухания при изменении размера окна (только когда отчёт открыт)
+  let resizeFadeRaf = 0;
+  window.addEventListener("resize", () => {
+    const modal = document.getElementById("report-modal");
+    if (!modal || modal.style.display === "none") return;
+    if (resizeFadeRaf) cancelAnimationFrame(resizeFadeRaf);
+    resizeFadeRaf = requestAnimationFrame(() => {
+      resizeFadeRaf = 0;
+      refreshReportScrollFades_(repList);
+    });
   });
 
   // Единый клик для раскрытия/сворачивания строки (не срабатывает после горизонтального свайпа/перетаскивания)
@@ -10340,7 +10386,10 @@ function bindReportListInteraction_(repList) {
     if (Date.now() < suppressClickUntil) return;
     const item = e.target && e.target.closest ? e.target.closest(".acc-item") : null;
     if (!item || !repList.contains(item)) return;
-    item.classList.toggle("open");
+    const isNowOpen = item.classList.toggle("open");
+    if (isNowOpen) {
+      requestAnimationFrame(() => refreshReportScrollFades_(item));
+    }
   });
 }
 

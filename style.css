@@ -973,43 +973,25 @@ body.light-theme #rep-chip-prof.is-checked .rep-metric-box::after {
 .acc-detail-row--profit { font-weight: bold; border-top: 1px dashed var(--border-main); margin-top: 4px; padding-top: 4px; margin-bottom: 7px; font-size: 11.5px; color: var(--text-main); }
 .acc-detail-row--profit:last-child { margin-bottom: 0; }
 
-/* ПК: стабильная высота без скачка (прозрачный 3px скроллбар в покое, проявление при :hover) и grab только для переполненных названий */
+/* Мягкое затухание краёв переполненных названий (универсально для тёмной и светлой тем) */
+.acc-title-col.is-fade-right,
+.acc-detail-name.is-fade-right {
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+}
+.acc-title-col.is-fade-left,
+.acc-detail-name.is-fade-left {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+}
+.acc-title-col.is-fade-left.is-fade-right,
+.acc-detail-name.is-fade-left.is-fade-right {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 20px), transparent 100%);
+}
+
+/* ПК: без системной полосы прокрутки (ровная высота строк), grab/grabbing только для переполненных названий */
 @media (hover: hover) and (pointer: fine) {
-    .acc-title-col,
-    .acc-detail-name {
-        scrollbar-width: thin;
-        scrollbar-color: transparent transparent;
-    }
-    .acc-title-col::-webkit-scrollbar,
-    .acc-detail-name::-webkit-scrollbar {
-        display: block;
-        height: 3px;
-    }
-    .acc-title-col::-webkit-scrollbar-track,
-    .acc-detail-name::-webkit-scrollbar-track {
-        background: transparent;
-    }
-    .acc-title-col::-webkit-scrollbar-thumb,
-    .acc-detail-name::-webkit-scrollbar-thumb {
-        background: transparent;
-        border-radius: 3px;
-    }
-    .acc-item:hover .acc-title-col,
-    .acc-item:hover .acc-detail-name {
-        scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
-    }
-    .acc-item:hover .acc-title-col::-webkit-scrollbar-thumb,
-    .acc-item:hover .acc-detail-name::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.28);
-    }
-    body.light-theme .acc-item:hover .acc-title-col,
-    body.light-theme .acc-item:hover .acc-detail-name {
-        scrollbar-color: rgba(0, 0, 0, 0.24) transparent;
-    }
-    body.light-theme .acc-item:hover .acc-title-col::-webkit-scrollbar-thumb,
-    body.light-theme .acc-item:hover .acc-detail-name::-webkit-scrollbar-thumb {
-        background: rgba(0, 0, 0, 0.24);
-    }
     .acc-title-col.is-scrollable,
     .acc-detail-name.is-scrollable {
         cursor: grab;
