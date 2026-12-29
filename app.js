@@ -9527,17 +9527,17 @@ function renderReportFromData_(ctx) {
       (translations[currentLang] || translations.ru)) ||
     {};
 
-  // Добавляем теги для конкретных маркетов внутри списка
+  // Локализованные бейджи способов оплаты внутри строк отчёта (ТОВАРЫ и ЧЕКИ)
   const methodNames = {
-    cash: dict.pay_cash,
-    qr_kaspi: "QR",
-    installment: "Red",
-    pos_terminal: dict.pay_card,
-    transfer: dict.pay_trans,
-    kaspi_market: "KASPI",
-    halyk_market: "HALYK",
-    ozon_market: "OZON",
-    market: dict.pay_market_full || "МАРКЕТЫ",
+    cash: dict.report_badge_cash || "Нал",
+    qr_kaspi: dict.report_badge_qr || "QR",
+    installment: dict.report_badge_installment || "Рассрочка",
+    pos_terminal: dict.report_badge_card || "Терминал",
+    transfer: dict.report_badge_transfer || "Перевод",
+    kaspi_market: dict.report_badge_market || "Маркет",
+    halyk_market: dict.report_badge_market || "Маркет",
+    ozon_market: dict.report_badge_market || "Маркет",
+    market: dict.report_badge_market || "Маркет",
   };
 
   // Раскрашиваем теги в фирменные цвета площадок
