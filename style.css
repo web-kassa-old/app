@@ -2592,6 +2592,31 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     opacity: 0.8; 
 }
 
+.complex-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 20px;
+    flex-shrink: 0;
+}
+
+.tokenizer-dist-question {
+    margin-top: 20px;
+}
+
+.invoice-meta-box {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    padding: 10px;
+    background: var(--bg-panel);
+    border-radius: 8px;
+    border: 1px solid var(--border-light);
+}
+
 /* =========================================
    ТОКЕНИЗАТОР 2.0 (ACTIVE-MATCH)
    ========================================= */
@@ -2619,6 +2644,7 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     padding: 4px 2px;
 }
 
+/* 1. Свободный (ещё не распределённый) токен */
 .active-token {
     background: var(--bg-card);
     color: var(--accent-green);
@@ -2628,7 +2654,10 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     cursor: pointer;
     font-weight: bold;
     font-family: monospace;
-    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 
 .active-token:hover {
@@ -2637,18 +2666,46 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     box-shadow: 0 4px 10px rgba(46, 204, 113, 0.2);
 }
 
-.active-token.selected {
-    background: var(--accent-green);
-    color: #000;
-    box-shadow: 0 0 0 3px rgba(46, 204, 113, 0.4);
+/* 2. Уже распределённый токен — приглушён, уходит на задний план */
+.active-token.assigned {
+    background: var(--bg-panel);
+    color: var(--text-muted);
+    border: 1px solid var(--border-light);
+    padding: 7px 13px;
+    box-shadow: none;
+    opacity: 0.48;
+    font-weight: 500;
 }
 
-.active-token.assigned {
-    background: var(--bg-success-dim);
+.active-token.assigned::before {
+    content: "✓";
+    font-size: 0.85em;
     color: var(--accent-green);
+    line-height: 1;
+}
+
+.active-token.assigned:hover {
+    background: var(--bg-hover);
+    opacity: 0.78;
+    transform: none;
+    box-shadow: none;
+}
+
+/* 3. Активно выбранный сейчас токен (объявлен НИЖЕ .assigned, перебивает его при переназначении) */
+.active-token.selected,
+.active-token.assigned.selected {
+    background: var(--accent-green);
+    color: #000000;
     border: 2px solid var(--accent-green);
-    box-shadow: 0 0 0 2px var(--accent-green);
+    padding: 6px 12px;
+    font-weight: bold;
     opacity: 1;
+    transform: none;
+    box-shadow: 0 0 0 3px rgba(46, 204, 113, 0.42);
+}
+
+.active-token.assigned.selected::before {
+    color: #000000;
 }
 
 .params-match-grid {
@@ -3343,12 +3400,20 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
 }
 
+.kaspi-manual-card--multiline {
+    max-width: 480px;
+}
+
 .kaspi-manual-body {
     padding: 16px;
     display: flex;
     flex-direction: column;
     gap: 12px;
     box-sizing: border-box;
+    max-height: calc(100vh - 52px);
+    max-height: calc(100dvh - 52px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .kaspi-manual-head {
@@ -3356,6 +3421,27 @@ body.light-theme #kaspi-modal .cancel-btn:hover {
     flex-direction: column;
     gap: 3px;
     text-align: center;
+}
+
+.kaspi-manual-title {
+    white-space: normal;
+    line-height: 1.25;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: break-word;
+}
+
+.kaspi-manual-char-counter {
+    margin-top: 2px;
+}
+
+.kaspi-manual-textarea {
+    min-height: 130px;
+    max-height: 42dvh;
+    resize: vertical;
+    line-height: 1.45;
+    font-family: inherit;
+    white-space: pre-wrap;
 }
 
 .kaspi-manual-subtitle {
@@ -9934,5 +10020,533 @@ body.light-theme .gperms-btn-cancel {
     .ip-reset-btn {
         padding: 0 8px;
         font-size: 11.5px;
+    }
+}
+
+/* =========================================
+   МОБИЛЬНАЯ ОПТИМИЗАЦИЯ МОДАЛОК (<= 640px, v6.0.82)
+   Убирает чёрные поля вокруг модалок, устраняет двойной safe-area
+   и отдаёт максимум высоты таблицам и спискам данных (iOS / Android)
+   ========================================= */
+@media (max-width: 640px) {
+    /* 1. Разметка накладной (#sheet-selector-overlay / .ip-layout-modal) */
+    .sheet-selector-overlay.ip-layout-overlay {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+
+    .sheet-preview-modal.ip-layout-modal {
+        width: 100%;
+        max-width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100vh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+    }
+
+    .ip-layout-modal .sheet-preview-header {
+        padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px;
+        gap: 6px;
+    }
+
+    .ip-layout-modal .sheet-preview-title {
+        font-size: 13px;
+    }
+
+    .ip-layout-modal .ip-reset-btn {
+        height: 30px;
+        padding: 0 8px;
+        font-size: 11.5px;
+    }
+
+    .ip-layout-modal .modal-close-btn {
+        width: 32px;
+        height: 32px;
+        font-size: 19px;
+    }
+
+    .ip-layout-modal .ip-multisheet-note {
+        padding: 3px 8px 0;
+        font-size: 10px;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ip-layout-modal .ip-sheet-tabs {
+        padding: 4px 8px 5px;
+        gap: 5px;
+    }
+
+    .ip-layout-modal .ip-sheet-tab {
+        padding: 4px 7px;
+        font-size: 11.5px;
+    }
+
+    .ip-layout-modal .ip-dup-banner {
+        padding: 4px 8px;
+        gap: 3px;
+        font-size: 11px;
+        line-height: 1.25;
+    }
+
+    .ip-layout-modal .ip-skip-imp-toggle {
+        font-size: 11px;
+        gap: 6px;
+    }
+
+    .ip-layout-modal .ip-tools-bar {
+        padding: 5px 8px 4px;
+        gap: 4px;
+    }
+
+    .ip-layout-modal .ip-tool-chip {
+        padding: 4px 7px;
+        gap: 1px;
+        border-radius: 6px;
+    }
+
+    .ip-layout-modal .ip-tool-chip-label {
+        font-size: 9.5px;
+        gap: 4px;
+    }
+
+    .ip-layout-modal .ip-tool-chip-val {
+        font-size: 11.5px;
+    }
+
+    .ip-layout-modal .ip-context-bar {
+        padding: 5px 8px;
+        gap: 3px;
+    }
+
+    .ip-layout-modal .ip-ctx-input,
+    .ip-layout-modal .ip-ctx-btn {
+        height: 30px;
+        font-size: 12px;
+    }
+
+    .ip-layout-modal .ip-range-num {
+        height: 28px;
+        width: 54px;
+        font-size: 12px;
+    }
+
+    .ip-layout-modal .ip-ctx-hint {
+        font-size: 10.5px;
+        line-height: 1.2;
+    }
+
+    .ip-layout-modal .ip-meta-bar {
+        padding: 4px 8px;
+        gap: 2px;
+        font-size: 11px;
+    }
+
+    .ip-layout-modal .ip-meta-legend {
+        font-size: 10px;
+        gap: 2px;
+    }
+
+    .ip-layout-modal .sheet-preview-actions {
+        padding: 6px 8px max(8px, env(safe-area-inset-bottom, 0px));
+        gap: 8px;
+    }
+
+    .ip-layout-modal .sheet-preview-btn {
+        min-height: 38px;
+        padding: 8px 10px;
+        font-size: 13px;
+    }
+
+    /* 2. Маппер 2.0, Сверка и предпросмотр «Выгрузка в Kaspi» (#income-modal) */
+    .income-modal-overlay {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+
+    .income-modal-card {
+        width: 100%;
+        max-width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100vh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px max(8px, env(safe-area-inset-bottom, 0px));
+    }
+
+    .income-modal-header-actions {
+        top: calc(6px + env(safe-area-inset-top, 0px));
+        right: 10px;
+        gap: 6px;
+    }
+
+    .income-modal-title {
+        min-height: 32px;
+        margin-bottom: 6px;
+        padding-right: 84px;
+        font-size: 15px;
+    }
+
+    .mapper2-heading {
+        margin-bottom: 6px;
+        font-size: 13px;
+    }
+
+    .mapper2-cards-list {
+        margin-bottom: 6px;
+    }
+
+    .mapper2-footer {
+        padding-top: 6px;
+        gap: 8px;
+    }
+
+    #invoiceMetadata {
+        margin-bottom: 5px !important;
+    }
+
+    .invoice-meta-box {
+        padding: 5px 8px;
+        gap: 4px 8px;
+        font-size: 11px;
+        border-radius: 6px;
+    }
+
+    .preview-reopen-layout-btn {
+        margin-bottom: 5px;
+        padding: 5px 10px;
+        font-size: 11.5px;
+    }
+
+    .exp-preview-toolbar {
+        padding: 6px 8px;
+        gap: 5px;
+        margin-bottom: 6px;
+        border-radius: 6px;
+    }
+
+    .exp-preview-search-input {
+        padding: 6px 28px 6px 8px;
+        font-size: 12.5px;
+    }
+
+    .exp-stock-toggle-row {
+        padding: 4px 7px;
+        gap: 6px;
+    }
+
+    .exp-stock-toggle-label {
+        font-size: 11.5px;
+    }
+
+    .exp-selection-bar {
+        gap: 5px;
+    }
+
+    .exp-selected-counter {
+        font-size: 11.5px;
+    }
+
+    .exp-quick-btn {
+        padding: 4px 7px;
+        font-size: 11px;
+    }
+
+    #kaspiDictWarnBanner {
+        padding: 6px 8px;
+        margin-bottom: 6px;
+        font-size: 11.5px;
+        line-height: 1.25;
+    }
+
+    #invoiceTableContainer {
+        margin-bottom: 6px !important;
+    }
+
+    #exportActionButtons {
+        gap: 6px !important;
+    }
+
+    #kaspiBackToMapperBtn,
+    #generateExportBtn,
+    #kaspiRevertExportBtn,
+    #kaspiResetExportBtn {
+        min-height: 36px !important;
+        padding: 8px 10px !important;
+        font-size: 12.5px !important;
+    }
+
+    .invoice-preview-actions {
+        gap: 8px !important;
+        padding-bottom: 0 !important;
+    }
+
+    .invoice-preview-actions button {
+        padding: 10px !important;
+    }
+
+    /* 3. Выбор сложных колонок (#complexColsOverlay) и Сито (#smartMapperContainer) */
+    .complex-overlay {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+
+    .complex-modal {
+        width: 100%;
+        max-width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100vh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 12px max(10px, env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .complex-title {
+        font-size: 17px;
+        margin-bottom: 4px;
+        flex-shrink: 0;
+    }
+
+    .complex-desc {
+        font-size: 12.5px;
+        margin-bottom: 10px;
+        line-height: 1.3;
+        flex-shrink: 0;
+    }
+
+    .complex-list {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+        margin-bottom: 0;
+        padding-right: 4px;
+        gap: 8px;
+    }
+
+    .complex-label {
+        padding: 10px 12px;
+        gap: 10px;
+    }
+
+    .complex-actions {
+        margin-top: 10px;
+        gap: 8px;
+    }
+
+    .complex-btn {
+        padding: 10px 14px;
+        font-size: 13px;
+    }
+
+    .smart-mapper-overlay {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+        overflow: hidden;
+    }
+
+    .smart-modal-content,
+    .smart-modal-content.tokenizer-modal {
+        width: 100%;
+        max-width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100vh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+    }
+
+    .smart-modal-header {
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+        font-size: 15px;
+        flex-shrink: 0;
+    }
+
+    .smart-modal-body {
+        padding: 10px 12px max(10px, env(safe-area-inset-bottom, 0px));
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    .smart-col-info {
+        padding: 9px 11px;
+        margin-bottom: 10px;
+    }
+
+    .smart-col-info strong {
+        font-size: 15px;
+        margin-top: 3px;
+    }
+
+    .smart-col-example {
+        margin-top: 5px;
+        font-size: 12.5px;
+    }
+
+    .smart-col-example-val {
+        font-size: 14px;
+    }
+
+    .tokens-visual-container {
+        padding: 10px;
+        gap: 6px;
+        margin-top: 6px;
+        font-size: 14px;
+    }
+
+    .tokenizer-dist-question {
+        margin-top: 12px;
+        margin-bottom: 8px;
+    }
+
+    .params-match-grid {
+        gap: 8px;
+    }
+
+    .match-row {
+        padding: 8px 10px;
+        gap: 10px;
+    }
+
+    .match-dropzone {
+        padding: 8px;
+    }
+
+    .smart-modal-footer {
+        padding: 10px 0 4px;
+    }
+
+    /* 4. «Постоянное значение» (#kaspiManualConstModal) и Справочник (#kaspiDictModal) */
+    .kaspi-dict-backdrop {
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 8px max(8px, env(safe-area-inset-bottom, 0px));
+    }
+
+    .kaspi-dict-card {
+        max-width: 100%;
+        height: calc(100vh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        max-height: 100dvh;
+        border-radius: 10px;
+    }
+
+    .kaspi-dict-inner {
+        padding: 10px 12px;
+    }
+
+    .kaspi-dict-header {
+        margin-bottom: 10px;
+    }
+
+    #kaspiManualConstModal.kaspi-dict-backdrop {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .kaspi-manual-card,
+    .kaspi-manual-card--multiline {
+        max-width: 100%;
+        height: auto;
+        max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
+
+    .kaspi-manual-body {
+        padding: 12px;
+        gap: 9px;
+        max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
+
+    .kaspi-manual-textarea {
+        min-height: 104px;
+        max-height: 36dvh;
+    }
+
+    /* 5. Журнал выгрузки (#export-modal) и импорт прайса (#kaspi-price-import-modal) */
+    .exp-modal-overlay {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+
+    .exp-modal-card {
+        width: 100%;
+        max-width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100vh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px max(8px, env(safe-area-inset-bottom, 0px));
+        gap: 7px;
+    }
+
+    .exp-modal-title {
+        font-size: 14.5px;
+    }
+
+    .exp-tab-btn {
+        padding: 7px 6px;
+        font-size: 12px;
+    }
+
+    .exp-full-cat-box {
+        padding: 7px 10px;
+        gap: 5px;
+    }
+
+    .exp-full-cat-btn {
+        padding: 8px 10px;
+        font-size: 12.5px;
+    }
+
+    .exp-batch-card {
+        padding: 10px;
+        gap: 6px;
+    }
+
+    .kpi-modal-overlay {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+
+    .kpi-modal-card {
+        width: 100%;
+        max-width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100vh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px max(8px, env(safe-area-inset-bottom, 0px));
+        gap: 7px;
+    }
+
+    .kpi-modal-title {
+        font-size: 14px;
+    }
+
+    .kpi-footer-bar {
+        gap: 6px;
+        padding-top: 6px;
     }
 }

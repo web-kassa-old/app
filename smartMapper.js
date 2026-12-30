@@ -1986,8 +1986,7 @@ window.startTokenizerQueue = function() {
     const paramsSection = document.createElement("div");
     paramsSection.className = "tokenizer-section";
     const distDiv = document.createElement("div");
-    distDiv.className = "smart-question";
-    distDiv.style.marginTop = "20px";
+    distDiv.className = "smart-question tokenizer-dist-question";
     distDiv.textContent = tDistribute;
     paramsSection.appendChild(distDiv);
 

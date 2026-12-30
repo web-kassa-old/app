@@ -407,9 +407,7 @@ window.showComplexColumnSelector = function (headers, rows, templateData) {
   modal.appendChild(listEl);
 
   const actionsDiv = document.createElement("div");
-  actionsDiv.style.display = "flex";
-  actionsDiv.style.justifyContent = "space-between";
-  actionsDiv.style.marginTop = "20px";
+  actionsDiv.className = "complex-actions";
 
   const backBtn = document.createElement("button");
   backBtn.type = "button";
@@ -5050,7 +5048,7 @@ function openInvoiceLayoutPreviewModal(options) {
           userSwitchedSheet = true;
           activeIdx = idx;
           rangeTapAnchor = null;
-          renderAll({ keepScroll: false });
+          renderAll({ keepScroll: false, scrollToData: true });
         });
 
         tabsBar.appendChild(tabBtn);
@@ -5436,7 +5434,21 @@ function openInvoiceLayoutPreviewModal(options) {
       }
     };
 
-    const renderTableAndMeta = (keepScroll) => {
+    const scrollViewportToDataStart = (lay) => {
+      if (!lay || lay.dataStartRow < 0) return;
+      const targetRow = Math.max(0, lay.dataStartRow - 2);
+      const rowEl =
+        viewport.querySelector(`tr[data-excel-row="${targetRow}"]`) ||
+        viewport.querySelector(`tr[data-excel-row="${lay.dataStartRow}"]`) ||
+        viewport.querySelector(".ip-collapsed-row");
+      if (!rowEl) return;
+      const thead = viewport.querySelector("thead");
+      const headH = thead ? thead.offsetHeight : 0;
+      viewport.scrollTop = Math.max(0, rowEl.offsetTop - headH - 2);
+      viewport.scrollLeft = 0;
+    };
+
+    const renderTableAndMeta = (keepScroll, scrollToData) => {
       const sh = getActiveSheet();
       const lay = getActiveLayout();
       const analysis = getActiveAnalysis();
@@ -5568,7 +5580,9 @@ function openInvoiceLayoutPreviewModal(options) {
       );
 
       viewport.appendChild(built.element);
-      if (keepScroll) {
+      if (scrollToData) {
+        scrollViewportToDataStart(lay);
+      } else if (keepScroll) {
         viewport.scrollTop = prevTop;
         viewport.scrollLeft = prevLeft;
       } else {
@@ -5601,7 +5615,7 @@ function openInvoiceLayoutPreviewModal(options) {
       renderStatusBanner();
       renderToolsBar();
       renderContextBar();
-      renderTableAndMeta(Boolean(opts.keepScroll));
+      renderTableAndMeta(Boolean(opts.keepScroll), Boolean(opts.scrollToData));
     };
 
     // Если индекс Shipments уже передан (например, при reopen), применяем его сразу
@@ -5610,12 +5624,18 @@ function openInvoiceLayoutPreviewModal(options) {
     }
 
     document.body.appendChild(overlay);
-    renderAll({ keepScroll: false });
+    renderAll({ keepScroll: false, scrollToData: true });
 
     // Неблокирующий фоновый запрос getShipmentsIndex (1 раз на открытие файла)
     if (!Array.isArray(shipmentsIndex)) {
       fetchShipmentsIndexSafe().then((list) => {
         if (isSettled || !Array.isArray(list)) return;
+        const prevActiveIdx = activeIdx;
+        const prevLayBeforeShipments = getActiveLayout();
+        const prevDataStart = prevLayBeforeShipments
+          ? prevLayBeforeShipments.dataStartRow
+          : -1;
+
         shipmentsIndex = list;
         recomputeSheetAnalyses(true);
 
@@ -5652,7 +5672,18 @@ function openInvoiceLayoutPreviewModal(options) {
           }
         }
 
-        renderAll({ keepScroll: true });
+        const curLayAfterShipments = getActiveLayout();
+        const curDataStart = curLayAfterShipments
+          ? curLayAfterShipments.dataStartRow
+          : -1;
+        const shouldScrollToData =
+          activeIdx !== prevActiveIdx ||
+          (curDataStart >= 0 && curDataStart !== prevDataStart);
+
+        renderAll({
+          keepScroll: !shouldScrollToData,
+          scrollToData: shouldScrollToData,
+        });
       });
     }
   });
@@ -7482,6 +7513,7 @@ window.clearMapper2FieldAliases = function (sysKey) {
 };
 
 window.setManualConstantValue = function (sysKey, reqName) {
+  const tr = getSheetPreviewTranslator();
   const lang = window.currentLang || localStorage.getItem("pos_lang") || "ru";
   const t =
     typeof translations !== "undefined" && translations[lang]
@@ -7503,6 +7535,22 @@ window.setManualConstantValue = function (sysKey, reqName) {
       ? window.mapper2State.dictValues[sysKey].trim()
       : "";
 
+  const reqTitleStr = String(reqName || "");
+  const sysKeyStr = String(sysKey || "");
+
+  // Парсинг лимитов символов (идентично openEditorField)
+  let minChars = 0;
+  let maxChars = 0;
+  const minMatch = reqTitleStr.match(/мин[^\d]*(\d[\d\s]*)/i);
+  if (minMatch) minChars = parseInt(minMatch[1].replace(/\s/g, ""), 10) || 0;
+  const maxMatch = reqTitleStr.match(/макс[^\d]*(\d[\d\s]*)/i);
+  if (maxMatch) maxChars = parseInt(maxMatch[1].replace(/\s/g, ""), 10) || 0;
+
+  const isDescriptionField =
+    /описание|description/i.test(reqTitleStr) ||
+    /описание|description/i.test(sysKeyStr);
+  const useTextarea = minChars > 0 || maxChars > 0 || isDescriptionField;
+
   const prevModal = document.getElementById("kaspiManualConstModal");
   if (prevModal) prevModal.remove();
   if (window._manualConstEscHandler) {
@@ -7523,9 +7571,46 @@ window.setManualConstantValue = function (sysKey, reqName) {
     if (m) m.remove();
   };
 
+  const updateManualCharCount = () => {
+    if (!useTextarea) return;
+    const inputEl = document.getElementById("manualConstInput");
+    const counter = document.getElementById("manualConstCharCounter");
+    if (!inputEl || !counter) return;
+
+    const len = inputEl.value.trim().length;
+    counter.classList.remove(
+      "editor-char-counter--error",
+      "editor-char-counter--ok",
+    );
+
+    if (
+      (minChars > 0 && len > 0 && len < minChars) ||
+      (maxChars > 0 && len > maxChars)
+    ) {
+      counter.classList.add("editor-char-counter--error");
+    } else if (len > 0) {
+      counter.classList.add("editor-char-counter--ok");
+    }
+
+    counter.textContent = len + (maxChars > 0 ? " / " + maxChars : "");
+  };
+
   const confirmManualValue = () => {
     const inputEl = document.getElementById("manualConstInput");
     const val = inputEl ? inputEl.value.trim() : "";
+
+    if (val.length > 0 && (minChars > 0 || maxChars > 0)) {
+      if (minChars > 0 && val.length < minChars) {
+        return window.showKaspiNotice(tr("err_min_chars") + minChars, {
+          type: "warning",
+        });
+      }
+      if (maxChars > 0 && val.length > maxChars) {
+        return window.showKaspiNotice(tr("err_max_chars") + maxChars, {
+          type: "warning",
+        });
+      }
+    }
 
     window.mapper2State = window.mapper2State || {};
     window.mapper2State.colMap = window.mapper2State.colMap || {};
@@ -7560,18 +7645,30 @@ window.setManualConstantValue = function (sysKey, reqName) {
     t.inc_dict_mapper_hint ||
     "Значение применится ко всем товарам. Отдельные позиции можно поправить на следующем шаге через «Изменить параметры».";
   const subtitleText = t.inc_manual_const_title || "Постоянное значение";
-  const placeholderText =
-    t.inc_manual_const_placeholder || "Введите значение...";
+  const placeholderText = useTextarea
+    ? t.inc_enter_text || t.inc_manual_const_placeholder || "Введите текст..."
+    : t.inc_manual_const_placeholder || "Введите значение...";
+  const placeholderI18nKey = useTextarea
+    ? "inc_enter_text"
+    : "inc_manual_const_placeholder";
   const clearText = t.inc_clear_selection || "Очистить выбор";
   const cancelText = t.inc_cancel || "ОТМЕНА";
   const saveText = t.inc_save || "ОК";
 
+  const counterHtml = useTextarea
+    ? `<div id="manualConstCharCounter" class="editor-char-counter kaspi-manual-char-counter">0</div>`
+    : "";
+  const inputHtml = useTextarea
+    ? `<textarea id="manualConstInput" class="kaspi-dict-search kaspi-manual-textarea" rows="5" data-i18n-placeholder="${placeholderI18nKey}" placeholder="${placeholderText}"></textarea>`
+    : `<input type="text" id="manualConstInput" class="kaspi-dict-search" data-i18n-placeholder="${placeholderI18nKey}" placeholder="${placeholderText}">`;
+
   modal.innerHTML = `
-      <div class="kaspi-manual-card" role="dialog" aria-modal="true">
+      <div class="kaspi-manual-card${useTextarea ? " kaspi-manual-card--multiline" : ""}" role="dialog" aria-modal="true">
           <div class="kaspi-manual-body">
               <div class="kaspi-manual-head">
                   <span class="kaspi-manual-subtitle" data-i18n="inc_manual_const_title">${subtitleText}</span>
-                  <b class="kaspi-dict-title">${reqName}</b>
+                  <b id="manualConstTitle" class="kaspi-dict-title kaspi-manual-title"></b>
+                  ${counterHtml}
               </div>
 
               <div class="dict-scope-hint" role="note">
@@ -7585,10 +7682,7 @@ window.setManualConstantValue = function (sysKey, reqName) {
                   <span class="dict-scope-hint-text" data-i18n="inc_dict_mapper_hint">${hintText}</span>
               </div>
 
-              <input type="text" id="manualConstInput" class="kaspi-dict-search"
-                  value="${existingVal.replace(/"/g, "&quot;")}"
-                  data-i18n-placeholder="inc_manual_const_placeholder"
-                  placeholder="${placeholderText}">
+              ${inputHtml}
 
               <div id="manualConstClearBtn" class="kaspi-dict-clear-btn">
                   <span>✖</span> <span data-i18n="inc_clear_selection">${clearText}</span>
@@ -7608,15 +7702,26 @@ window.setManualConstantValue = function (sysKey, reqName) {
 
   document.body.appendChild(modal);
 
+  const titleEl = document.getElementById("manualConstTitle");
+  if (titleEl) titleEl.textContent = reqTitleStr;
+
   const inputEl = document.getElementById("manualConstInput");
   const clearBtn = document.getElementById("manualConstClearBtn");
   const cancelBtn = document.getElementById("manualConstCancelBtn");
   const okBtn = document.getElementById("manualConstOkBtn");
 
+  if (inputEl) {
+    inputEl.value = existingVal;
+  }
+  if (useTextarea) {
+    updateManualCharCount();
+  }
+
   if (clearBtn) {
     clearBtn.addEventListener("click", () => {
       if (inputEl) {
         inputEl.value = "";
+        updateManualCharCount();
         inputEl.focus();
       }
     });
@@ -7626,16 +7731,33 @@ window.setManualConstantValue = function (sysKey, reqName) {
   if (okBtn) okBtn.addEventListener("click", confirmManualValue);
 
   if (inputEl) {
-    inputEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        confirmManualValue();
-      }
-    });
-    setTimeout(() => {
-      inputEl.focus();
-      inputEl.select();
-    }, 30);
+    if (useTextarea) {
+      inputEl.addEventListener("input", updateManualCharCount);
+      inputEl.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          confirmManualValue();
+        }
+      });
+      setTimeout(() => {
+        inputEl.focus();
+        const len = inputEl.value.length;
+        if (typeof inputEl.setSelectionRange === "function") {
+          inputEl.setSelectionRange(len, len);
+        }
+      }, 30);
+    } else {
+      inputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          confirmManualValue();
+        }
+      });
+      setTimeout(() => {
+        inputEl.focus();
+        inputEl.select();
+      }, 30);
+    }
   }
 
   window._manualConstEscHandler = function (e) {
@@ -10296,8 +10418,7 @@ window.renderPreviewTable = function () {
   if (metaContainer) {
     metaContainer.textContent = "";
     const metaBox = document.createElement("div");
-    metaBox.style.cssText =
-      "display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; padding: 10px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-light);";
+    metaBox.className = "invoice-meta-box";
 
     const addMetaItem = (labelKey, fallbackLabel, valText, valI18nKey) => {
       const wrap = document.createElement("div");
