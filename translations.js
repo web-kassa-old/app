@@ -1194,6 +1194,23 @@ const translations = {
       "Выбрано несколько полей: колонка пойдёт как сложная через SmartMapper — характеристики извлекутся точечно, а не скопируются целиком.",
     layout_col_group_pos: "Базовые поля POS",
     layout_col_group_kaspi: "Поля шаблона Kaspi",
+    layout_row_imported_tip: "Проведено: {doc} ({date})",
+    layout_tab_imported_done: "✓ Принят",
+    layout_tab_imported_partial: "ост. {count}",
+    layout_dup_banner_full: "✓ Лист полностью оприходован ({doc}, {date})",
+    layout_dup_banner_partial:
+      "Частично принят: проведено {imported}, осталось {remaining} стр. (последний: {doc}, {date})",
+    layout_dup_banner_fuzzy:
+      "⚠️ Накладная / файл уже проводились ({doc}, {date}) — проверьте перед повторным оприходованием",
+    layout_skip_imported_rows: "Пропускать уже оприходованные строки",
+    layout_err_all_rows_imported:
+      "Все выбранные строки уже оприходованы. Выберите другой диапазон или снимите галочку «Пропускать уже оприходованные строки».",
+    layout_dup_confirm_title: "Повторное оприходование строк",
+    layout_dup_confirm_desc:
+      "В выбранный диапазон попали уже оприходованные строки ({count} шт.): стр. {rows}. Продолжить повторную загрузку?",
+    layout_dup_confirm_tip_new:
+      "Чтобы загрузить только новые строки ({count} шт.), нажмите «Отмена» и включите галочку пропуска.",
+    layout_dup_confirm_proceed: "Всё равно продолжить",
   },
   kz: {
     btn_sale: "САТУ",
@@ -2392,5 +2409,22 @@ const translations = {
       "Бірнеше өріс таңдалды: баған SmartMapper арқылы күрделі ретінде бөлінеді — сипаттамалар толық жолмен көшірілмей, дәл алынады.",
     layout_col_group_pos: "POS негізгі өрістері",
     layout_col_group_kaspi: "Kaspi шаблонының өрістері",
+    layout_row_imported_tip: "Өткізілген: {doc} ({date})",
+    layout_tab_imported_done: "✓ Қабылданды",
+    layout_tab_imported_partial: "қалд. {count}",
+    layout_dup_banner_full: "✓ Парақ толық кіріске алынған ({doc}, {date})",
+    layout_dup_banner_partial:
+      "Ішінара қабылданған: өткізілді {imported}, қалды {remaining} жол (соңғысы: {doc}, {date})",
+    layout_dup_banner_fuzzy:
+      "⚠️ Жүкқұжат / файл бұрын өткізілген ({doc}, {date}) — қайта кіріске алмас бұрын тексеріңіз",
+    layout_skip_imported_rows: "Бұрын кіріске алынған жолдарды өткізіп жіберу",
+    layout_err_all_rows_imported:
+      "Таңдалған барлық жолдар бұрын кіріске алынған. Басқа аралықты таңдаңыз немесе «Бұрын кіріске алынған жолдарды өткізіп жіберу» құсбелгісін алып тастаңыз.",
+    layout_dup_confirm_title: "Жолдарды қайта кіріске алу",
+    layout_dup_confirm_desc:
+      "Таңдалған аралыққа бұрын кіріске алынған жолдар ({count} дана) кірді: {rows}-жолдар. Қайта жүктеуді жалғастырасыз ба?",
+    layout_dup_confirm_tip_new:
+      "Тек жаңа жолдарды ({count} дана) жүктеу үшін «Бас тарту» басып, өткізіп жіберу құсбелгісін қосыңыз.",
+    layout_dup_confirm_proceed: "Бәрібір жалғастыру",
   },
 };

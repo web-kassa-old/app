@@ -1536,6 +1536,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "resolveJoinKey",
     "getJoinKey",
     "regenerateJoinKey",
+    "getShipmentsIndex",
   ]);
 
   const normalizedCacheKey =

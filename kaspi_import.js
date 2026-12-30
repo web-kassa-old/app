@@ -3114,6 +3114,10 @@ function autoDetectInvoiceLayout(model, dict, fileName, templateData, sheetName)
     nonEmptyCols: nonEmptyCols.slice(),
     colTagAssignments: {},
     estimatedDataRows,
+    skipImportedRows: true,
+    _rangeEditedManually: false,
+    _docNoEditedManually: false,
+    _autoAppliedShipments: false,
   };
 }
 
@@ -3150,6 +3154,10 @@ function cloneInvoiceLayout(layout) {
     nonEmptyCols: Array.isArray(layout.nonEmptyCols) ? layout.nonEmptyCols.slice() : [],
     colTagAssignments: clonedTags,
     estimatedDataRows: layout.estimatedDataRows || 0,
+    skipImportedRows: layout.skipImportedRows !== false,
+    _rangeEditedManually: Boolean(layout._rangeEditedManually),
+    _docNoEditedManually: Boolean(layout._docNoEditedManually),
+    _autoAppliedShipments: Boolean(layout._autoAppliedShipments),
   };
 }
 
@@ -3176,12 +3184,432 @@ function computeLayoutStructureKey(sheetIdx, layout) {
     nr: layout.numberingRow,
     ds: layout.dataStartRow,
     de: layout.dataEndRow,
+    sk: layout.skipImportedRows !== false,
     cols: sortedCols,
     tags: tagParts,
   });
 }
 
-function evaluateWorkbookSheets(workbook, dict, fileName, templateData, processedSheets) {
+function computeSheetContentSignature(model) {
+  if (!model || model.isEmpty || !model.rawSheet) return "";
+  const rawSheet = model.rawSheet;
+  const entries = [];
+  const keys = Object.keys(rawSheet);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!k || k[0] === "!") continue;
+    let coord = null;
+    try {
+      coord = XLSX.utils.decode_cell(k);
+    } catch (_) {
+      continue;
+    }
+    if (!coord || coord.r < 0 || coord.c < 0 || coord.c >= 200) continue;
+    const txt = cleanInvoiceCellText(formatSheetCellForPreview(rawSheet[k]));
+    if (!txt) continue;
+    entries.push({ r: coord.r, c: coord.c, txt });
+  }
+  if (entries.length === 0) return "";
+
+  entries.sort((a, b) => a.r - b.r || a.c - b.c);
+
+  // Двойной 32-битный FNV-1a (64-битная подпись) по всему нормализованному содержимому листа
+  let h1 = 0x811c9dc5;
+  let h2 = 0x050c5d1f;
+  for (let i = 0; i < entries.length; i++) {
+    const line = `${entries[i].r}:${entries[i].c}=${entries[i].txt}\n`;
+    for (let j = 0; j < line.length; j++) {
+      const ch = line.charCodeAt(j);
+      h1 ^= ch;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= ch ^ ((i + j + 1) & 0xff);
+      h2 = Math.imul(h2, 0x01000193);
+    }
+  }
+  return (
+    "ssig_" +
+    (h1 >>> 0).toString(16).padStart(8, "0") +
+    (h2 >>> 0).toString(16).padStart(8, "0")
+  );
+}
+
+function compressRowNumsToRanges(rowNums1Based) {
+  if (!Array.isArray(rowNums1Based) || rowNums1Based.length === 0) return [];
+  const uniq = new Set();
+  for (let i = 0; i < rowNums1Based.length; i++) {
+    const n = Number(rowNums1Based[i]);
+    if (Number.isInteger(n) && n >= 1) uniq.add(n);
+  }
+  if (uniq.size === 0) return [];
+  const sorted = Array.from(uniq).sort((a, b) => a - b);
+  const ranges = [];
+  let start = sorted[0];
+  let end = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === end + 1) {
+      end = sorted[i];
+    } else {
+      ranges.push([start, end]);
+      start = sorted[i];
+      end = sorted[i];
+    }
+  }
+  ranges.push([start, end]);
+  return ranges;
+}
+
+function formatRowRangesSummary(ranges, maxParts = 6) {
+  if (!Array.isArray(ranges) || ranges.length === 0) return "";
+  const parts = ranges.slice(0, maxParts).map((pair) => {
+    const a = Number(pair[0]);
+    const b = Number(pair[1]);
+    return a === b ? String(a) : `${a}–${b}`;
+  });
+  if (ranges.length > maxParts) parts.push("…");
+  return parts.join(", ");
+}
+
+async function fetchShipmentsIndexSafe() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return null;
+  }
+  const targetUrl =
+    typeof GATEWAY_URL !== "undefined" && GATEWAY_URL
+      ? GATEWAY_URL
+      : typeof APPS_SCRIPT_URL !== "undefined" && APPS_SCRIPT_URL
+        ? APPS_SCRIPT_URL
+        : "";
+  const apiKey =
+    typeof CLIENT_API_KEY !== "undefined" && CLIENT_API_KEY
+      ? CLIENT_API_KEY
+      : "";
+  if (!targetUrl || !apiKey || typeof window.smartFetch !== "function") {
+    return null;
+  }
+
+  try {
+    const fetchPromise = window.smartFetch(
+      targetUrl,
+      { action: "getShipmentsIndex", api_key: apiKey },
+      null,
+      1,
+    );
+    const timeoutPromise = new Promise((resolve) =>
+      setTimeout(() => resolve(null), 10000),
+    );
+    const res = await Promise.race([fetchPromise, timeoutPromise]);
+    if (res && res.success && Array.isArray(res.shipments)) {
+      return res.shipments;
+    }
+  } catch (e) {
+    console.warn("getShipmentsIndex silent fallback:", e);
+  }
+  return null;
+}
+
+function analyzeSheetAgainstShipments(sheet, layout, fileName, shipments) {
+  const emptyRes = {
+    mode: "none",
+    importedRowMap: new Map(),
+    matchedShipments: [],
+    latestShipment: null,
+    totalDataRows: 0,
+    importedDataRowsCount: 0,
+    remainingDataRowsCount: 0,
+    isFullyImported: false,
+    isPartiallyImported: false,
+    suggestedTailRange: null,
+    suggestedDocNo: "",
+    fuzzyMatch: null,
+  };
+  if (
+    !sheet ||
+    !sheet.model ||
+    sheet.model.isEmpty ||
+    !Array.isArray(shipments) ||
+    shipments.length === 0
+  ) {
+    return emptyRes;
+  }
+
+  const normDoc = (v) =>
+    String(v || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "");
+  const normFile = (v) => String(v || "").trim().toLowerCase();
+
+  const existingDocNoSet = new Set();
+  for (let i = 0; i < shipments.length; i++) {
+    const d = normDoc(shipments[i] && shipments[i].docNo);
+    if (d) existingDocNoSet.add(d);
+  }
+
+  const suggestFreeDocNo = (rawDoc) => {
+    const clean = String(rawDoc || "").trim();
+    if (!clean) return "";
+    if (!existingDocNoSet.has(normDoc(clean))) return "";
+    const base = clean.replace(/-\d+$/, "").trim() || clean;
+    for (let n = 2; n <= 99; n++) {
+      const cand = `${base}-${n}`;
+      if (!existingDocNoSet.has(normDoc(cand))) return cand;
+    }
+    return `${base}-2`;
+  };
+
+  // Сценарий А: точное совпадение подписи содержимого листа (sheet_sig)
+  const sig = String(sheet.sheetSig || "").trim();
+  const exactMatches = sig
+    ? shipments.filter(
+        (s) =>
+          s &&
+          s.source &&
+          typeof s.source === "object" &&
+          String(s.source.sheet_sig || "").trim() === sig,
+      )
+    : [];
+
+  if (exactMatches.length > 0) {
+    const importedRowMap = new Map();
+    const maxRow1 = sheet.model.rowCount;
+    for (let i = 0; i < exactMatches.length; i++) {
+      const m = exactMatches[i];
+      const ranges =
+        m.source && Array.isArray(m.source.row_ranges)
+          ? m.source.row_ranges
+          : [];
+      const info = {
+        docNo: String(m.docNo || "").trim(),
+        date: String(m.date || "").trim(),
+      };
+      for (let j = 0; j < ranges.length; j++) {
+        const pair = ranges[j];
+        if (!Array.isArray(pair) || pair.length < 2) continue;
+        const a = Math.max(1, Math.min(maxRow1, Math.floor(Number(pair[0]) || 0)));
+        const b = Math.max(1, Math.min(maxRow1, Math.floor(Number(pair[1]) || 0)));
+        if (a < 1 || b < 1) continue;
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        for (let r1 = lo; r1 <= hi; r1++) {
+          importedRowMap.set(r1, info);
+        }
+      }
+    }
+
+    const latestShipment = exactMatches[exactMatches.length - 1];
+    const baseLay = sheet.initialLayout || layout;
+    const dStart = baseLay ? Math.max(0, baseLay.dataStartRow) : 0;
+    const dEnd = baseLay
+      ? Math.min(sheet.model.rowCount - 1, baseLay.dataEndRow)
+      : -1;
+
+    const importedInData = [];
+    const unimportedInData = [];
+    if (dEnd >= dStart) {
+      for (let r = dStart; r <= dEnd; r++) {
+        if (baseLay && baseLay.numberingRow !== null && r === baseLay.numberingRow) {
+          continue;
+        }
+        const rowVals = sheet.model.getRowArray(r);
+        let hasAny = false;
+        for (let c = 0; c < rowVals.length; c++) {
+          if (cleanInvoiceCellText(rowVals[c]) !== "") {
+            hasAny = true;
+            break;
+          }
+        }
+        if (!hasAny) continue;
+        if (importedRowMap.has(r + 1)) {
+          importedInData.push(r);
+        } else {
+          unimportedInData.push(r);
+        }
+      }
+    }
+
+    const totalDataRows = importedInData.length + unimportedInData.length;
+    const importedDataRowsCount = importedInData.length;
+    const remainingDataRowsCount = unimportedInData.length;
+    const isFullyImported =
+      (totalDataRows > 0 && remainingDataRowsCount === 0) ||
+      (totalDataRows === 0 && importedRowMap.size > 0);
+    const isPartiallyImported =
+      importedDataRowsCount > 0 && remainingDataRowsCount > 0;
+
+    let suggestedTailRange = null;
+    if (isPartiallyImported && unimportedInData.length > 0) {
+      const firstUnimp = unimportedInData[0];
+      const lastUnimp = unimportedInData[unimportedInData.length - 1];
+      // Автоподстановка хвоста, если верхний блок данных уже принят
+      if (firstUnimp > dStart) {
+        suggestedTailRange = [firstUnimp, lastUnimp];
+      }
+    }
+
+    const baseDocForSuggest = String(
+      (layout && layout.docNo) ||
+        (baseLay && baseLay.docNo) ||
+        (latestShipment && latestShipment.docNo) ||
+        "",
+    ).trim();
+    const suggestedDocNo = isPartiallyImported
+      ? suggestFreeDocNo(baseDocForSuggest)
+      : "";
+
+    return {
+      mode: "exact_sig",
+      importedRowMap,
+      matchedShipments: exactMatches,
+      latestShipment,
+      totalDataRows,
+      importedDataRowsCount,
+      remainingDataRowsCount,
+      isFullyImported,
+      isPartiallyImported,
+      suggestedTailRange,
+      suggestedDocNo,
+      fuzzyMatch: null,
+    };
+  }
+
+  // Сценарий Б: sheet_sig отсутствует или изменился, но совпал docNo или fileName
+  const curDocNorm = normDoc(layout && layout.docNo);
+  const curFileNorm = normFile(fileName);
+  let fuzzyMatch = null;
+
+  if (curDocNorm) {
+    for (let i = shipments.length - 1; i >= 0; i--) {
+      const s = shipments[i];
+      if (s && normDoc(s.docNo) === curDocNorm) {
+        fuzzyMatch = {
+          docNo: String(s.docNo || "").trim(),
+          date: String(s.date || "").trim(),
+          reason: "docNo",
+        };
+        break;
+      }
+    }
+  }
+  if (!fuzzyMatch && curFileNorm) {
+    for (let i = shipments.length - 1; i >= 0; i--) {
+      const s = shipments[i];
+      if (s && normFile(s.fileName) === curFileNorm) {
+        fuzzyMatch = {
+          docNo: String(s.docNo || "").trim(),
+          date: String(s.date || "").trim(),
+          reason: "fileName",
+        };
+        break;
+      }
+    }
+  }
+
+  if (fuzzyMatch) {
+    return Object.assign({}, emptyRes, {
+      mode: "fuzzy_warn",
+      latestShipment: fuzzyMatch,
+      fuzzyMatch,
+    });
+  }
+
+  return emptyRes;
+}
+
+function openImportedRowsConfirmModal(overlappingRows1Based, newRowsCount, tr) {
+  return new Promise((resolve) => {
+    const existing = document.getElementById("layout-dup-confirm-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    const overlay = document.createElement("div");
+    overlay.id = "layout-dup-confirm-overlay";
+    overlay.className = "ip-submodal-overlay ip-submodal-overlay--dup";
+
+    const cleanup = () => {
+      document.removeEventListener("keydown", onKey);
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    };
+    const finish = (val) => {
+      cleanup();
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) finish(false);
+    });
+
+    const card = document.createElement("div");
+    card.className = "ip-submodal-card ip-submodal-card--dup";
+
+    const hdr = document.createElement("div");
+    hdr.className = "ip-submodal-header";
+    const title = document.createElement("div");
+    title.className = "ip-submodal-title";
+    title.textContent = "⚠️ " + tr("layout_dup_confirm_title");
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "modal-close-btn";
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => finish(false));
+    hdr.appendChild(title);
+    hdr.appendChild(closeBtn);
+
+    const body = document.createElement("div");
+    body.className = "ip-dup-confirm-body";
+
+    const rangesText = formatRowRangesSummary(
+      compressRowNumsToRanges(overlappingRows1Based),
+      8,
+    );
+    const desc = document.createElement("div");
+    desc.className = "ip-dup-confirm-desc";
+    desc.textContent = tr("layout_dup_confirm_desc", {
+      count: overlappingRows1Based.length,
+      rows: rangesText,
+    });
+    body.appendChild(desc);
+
+    if (newRowsCount > 0) {
+      const tip = document.createElement("div");
+      tip.className = "ip-dup-confirm-tip";
+      tip.textContent = tr("layout_dup_confirm_tip_new", {
+        count: newRowsCount,
+      });
+      body.appendChild(tip);
+    }
+
+    const footer = document.createElement("div");
+    footer.className = "ip-submodal-footer";
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "sheet-preview-btn sheet-preview-btn--secondary";
+    cancelBtn.textContent = tr("btn_cancel");
+    cancelBtn.addEventListener("click", () => finish(false));
+
+    const proceedBtn = document.createElement("button");
+    proceedBtn.type = "button";
+    proceedBtn.className = "sheet-preview-btn sheet-preview-btn--warn";
+    proceedBtn.textContent = tr("layout_dup_confirm_proceed");
+    proceedBtn.addEventListener("click", () => finish(true));
+
+    footer.appendChild(cancelBtn);
+    footer.appendChild(proceedBtn);
+
+    card.appendChild(hdr);
+    card.appendChild(body);
+    card.appendChild(footer);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  });
+}
+
+function evaluateWorkbookSheets(workbook, dict, fileName, templateData) {
   const sheets = [];
   const names = Array.isArray(workbook.SheetNames) ? workbook.SheetNames : [];
 
@@ -3189,11 +3617,13 @@ function evaluateWorkbookSheets(workbook, dict, fileName, templateData, processe
     const sName = names[i];
     const rawSheet = workbook.Sheets[sName];
     const model = createSheetMergeModel(rawSheet);
+    const sheetSig = computeSheetContentSignature(model);
     if (model.isEmpty) {
       sheets.push({
         name: sName,
         rawSheet,
         model,
+        sheetSig: "",
         evalKind: "empty",
         estimatedRows: 0,
         initialLayout: autoDetectInvoiceLayout(model, dict, fileName, templateData, sName),
@@ -3209,6 +3639,7 @@ function evaluateWorkbookSheets(workbook, dict, fileName, templateData, processe
       name: sName,
       rawSheet,
       model,
+      sheetSig,
       evalKind: hasTable ? "table" : "summary",
       estimatedRows: autoLayout.estimatedDataRows || 0,
       initialLayout: cloneInvoiceLayout(autoLayout),
@@ -3216,19 +3647,16 @@ function evaluateWorkbookSheets(workbook, dict, fileName, templateData, processe
     });
   }
 
-  // Автовыбор лучшего листа: приоритет необработанному листу с таблицей и макс. числом строк
+  // Автовыбор лучшего листа: приоритет листу с таблицей и макс. числом строк
   let recommendedIdx = 0;
   let bestScore = -1;
-  const processedSet = new Set(Array.isArray(processedSheets) ? processedSheets : []);
 
   sheets.forEach((sh, idx) => {
     let score = 0;
     if (sh.evalKind === "table") {
       score += 10000 + Math.min(sh.estimatedRows, 5000);
-      if (!processedSet.has(sh.name)) score += 50000;
     } else if (sh.evalKind === "summary") {
       score += 100 + Math.min(sh.model.rowCount, 500);
-      if (!processedSet.has(sh.name)) score += 50;
     }
     if (score > bestScore) {
       bestScore = score;
@@ -3732,6 +4160,7 @@ function buildInteractiveLayoutTable(
   expandedState,
   tr,
   callbacks,
+  importedRowMap,
 ) {
   const COLLAPSE_THRESHOLD = 45;
   const HEAD_MIN = 20;
@@ -3916,16 +4345,48 @@ function buildInteractiveLayoutTable(
         layout.dataEndRow >= layout.dataStartRow &&
         r >= layout.dataStartRow &&
         r <= layout.dataEndRow;
+      const impInfo =
+        importedRowMap && importedRowMap.size > 0
+          ? importedRowMap.get(r + 1)
+          : null;
+      const isImportedRow = Boolean(impInfo) && !isHeaderRow && !isNumberingRow;
 
       if (isHeaderRow) trEl.classList.add("ip-row-header");
       else if (isNumberingRow) trEl.classList.add("ip-row-numbering");
       else if (isDataRow) trEl.classList.add("ip-row-data");
       else trEl.classList.add("ip-row-outside");
 
+      if (isImportedRow) {
+        trEl.classList.add("ip-row-imported");
+        if (layout.skipImportedRows !== false) {
+          trEl.classList.add("is-imp-skipped");
+        }
+      }
+
       const rowTh = document.createElement("th");
       rowTh.className = "sheet-preview-row-hdr ip-row-hdr";
-      rowTh.textContent = isNumberingRow ? `${r + 1}·№` : String(r + 1);
-      if (isNumberingRow) rowTh.title = tr("layout_numbering_row_hint");
+      const impTip = isImportedRow
+        ? tr("layout_row_imported_tip", {
+            doc: impInfo.docNo || "—",
+            date: impInfo.date || "—",
+          })
+        : "";
+      if (isNumberingRow) {
+        rowTh.textContent = `${r + 1}·№`;
+        rowTh.title = tr("layout_numbering_row_hint");
+      } else if (isImportedRow) {
+        const numSpan = document.createElement("span");
+        numSpan.textContent = String(r + 1);
+        const chkSpan = document.createElement("span");
+        chkSpan.className = "ip-row-chk";
+        chkSpan.textContent = "✓";
+        chkSpan.setAttribute("aria-hidden", "true");
+        rowTh.appendChild(numSpan);
+        rowTh.appendChild(chkSpan);
+        rowTh.title = impTip;
+      } else {
+        rowTh.textContent = String(r + 1);
+      }
       trEl.appendChild(rowTh);
 
       for (let c = 0; c < totalCols; c++) {
@@ -3986,7 +4447,9 @@ function buildInteractiveLayoutTable(
         const cell = model.getCell(readR, readC);
         const text = formatSheetCellForPreview(cell);
         td.textContent = text;
-        if (text) td.title = text;
+        if (text && impTip) td.title = `${text} · ${impTip}`;
+        else if (text) td.title = text;
+        else if (impTip) td.title = impTip;
         if (cell && cell.t === "n") td.classList.add("sheet-preview-num");
 
         trEl.appendChild(td);
@@ -4062,11 +4525,10 @@ function openInvoiceLayoutPreviewModal(options) {
 
     const tr = getSheetPreviewTranslator();
     const sheets = (options && options.sheets) || [];
-    const processedSheets = (options && options.processedSheets) || [];
-    const fileRegistryKey = (options && options.fileRegistryKey) || "";
     const fileName = (options && options.fileName) || "";
     const dict = (options && options.dict) || {};
     const templateData = (options && options.templateData) || null;
+    const isReopenMode = Boolean(options && options.initialLayout);
     let activeIdx =
       options && Number.isInteger(options.initialSheetIdx)
         ? Math.max(0, Math.min(sheets.length - 1, options.initialSheetIdx))
@@ -4087,7 +4549,45 @@ function openInvoiceLayoutPreviewModal(options) {
     let activeTool = "data"; // 'supplier' | 'docNo' | 'header' | 'data'
     let rangeTapAnchor = null;
     let isSettled = false;
+    let userSwitchedSheet = isReopenMode;
     const expandedBySheet = new Map();
+
+    let shipmentsIndex = Array.isArray(options && options.shipmentsIndex)
+      ? options.shipmentsIndex
+      : null;
+    let sheetAnalyses = sheets.map(() =>
+      analyzeSheetAgainstShipments(null, null, fileName, null),
+    );
+
+    const recomputeSheetAnalyses = (applyAutoAdjustments) => {
+      sheetAnalyses = sheets.map((sh, idx) =>
+        analyzeSheetAgainstShipments(sh, draftLayouts[idx], fileName, shipmentsIndex),
+      );
+      if (!applyAutoAdjustments || !Array.isArray(shipmentsIndex)) return;
+
+      for (let i = 0; i < sheets.length; i++) {
+        const an = sheetAnalyses[i];
+        const lay = draftLayouts[i];
+        if (!an || !lay || an.mode !== "exact_sig" || lay._autoAppliedShipments) {
+          continue;
+        }
+        if (an.isPartiallyImported) {
+          if (!lay._rangeEditedManually && an.suggestedTailRange) {
+            lay.dataStartRow = an.suggestedTailRange[0];
+            lay.dataEndRow = an.suggestedTailRange[1];
+          }
+          if (!lay._docNoEditedManually && an.suggestedDocNo) {
+            lay.docNo = an.suggestedDocNo;
+            lay.docNoCell = null;
+          }
+        }
+        lay._autoAppliedShipments = true;
+      }
+    };
+
+    const getActiveAnalysis = () =>
+      sheetAnalyses[activeIdx] ||
+      analyzeSheetAgainstShipments(null, null, fileName, null);
 
     const existingOverlay = document.getElementById("sheet-selector-overlay");
     if (existingOverlay && existingOverlay.parentNode) {
@@ -4105,7 +4605,11 @@ function openInvoiceLayoutPreviewModal(options) {
         window._activeLayoutPreviewCancel = null;
       }
       document.removeEventListener("keydown", onKeyDown);
-      ["col-config-modal", "layout-supplier-picker-overlay"].forEach((id) => {
+      [
+        "col-config-modal",
+        "layout-supplier-picker-overlay",
+        "layout-dup-confirm-overlay",
+      ].forEach((id) => {
         const sub = document.getElementById(id);
         if (sub && sub.parentNode) sub.parentNode.removeChild(sub);
       });
@@ -4125,7 +4629,8 @@ function openInvoiceLayoutPreviewModal(options) {
         // Не закрываем основную модалку, если поверх открыт сабмодал
         if (
           document.getElementById("col-config-modal") ||
-          document.getElementById("layout-supplier-picker-overlay")
+          document.getElementById("layout-supplier-picker-overlay") ||
+          document.getElementById("layout-dup-confirm-overlay")
         ) {
           return;
         }
@@ -4159,8 +4664,11 @@ function openInvoiceLayoutPreviewModal(options) {
     resetBtn.addEventListener("click", () => {
       const sh = getActiveSheet();
       if (!sh) return;
-      draftLayouts[activeIdx] = cloneInvoiceLayout(sh.initialLayout);
+      const fresh = cloneInvoiceLayout(sh.initialLayout);
+      fresh._autoAppliedShipments = true;
+      draftLayouts[activeIdx] = fresh;
       rangeTapAnchor = null;
+      recomputeSheetAnalyses(false);
       renderAll({ keepScroll: true });
     });
 
@@ -4195,6 +4703,12 @@ function openInvoiceLayoutPreviewModal(options) {
 
       modal.appendChild(sheetsSection);
     }
+
+    // 2.5. Компактная плашка статуса проверки дублей (по реальным данным Shipments)
+    const statusBannerEl = document.createElement("div");
+    statusBannerEl.className = "ip-dup-banner";
+    statusBannerEl.style.display = "none";
+    modal.appendChild(statusBannerEl);
 
     // 3. Панель 4 цветных блоков
     const toolsBar = document.createElement("div");
@@ -4261,13 +4775,49 @@ function openInvoiceLayoutPreviewModal(options) {
     cancelBtn.textContent = tr("btn_cancel");
     cancelBtn.addEventListener("click", cancelSelection);
 
+    const getSelectionRowStats = (sh, lay, analysis) => {
+      if (!sh || !lay || lay.dataEndRow < lay.dataStartRow) {
+        return {
+          totalInRange: 0,
+          overlapRows1Based: [],
+          newRowsCount: 0,
+          effectiveCount: 0,
+        };
+      }
+      const rStart = Math.max(0, lay.dataStartRow);
+      const rEnd = Math.min(sh.model.rowCount - 1, lay.dataEndRow);
+      const impMap =
+        analysis && analysis.mode === "exact_sig" ? analysis.importedRowMap : null;
+      let totalInRange = 0;
+      const overlapRows1Based = [];
+
+      for (let r = rStart; r <= rEnd; r++) {
+        if (lay.numberingRow !== null && r === lay.numberingRow) continue;
+        totalInRange++;
+        if (impMap && impMap.has(r + 1)) {
+          overlapRows1Based.push(r + 1);
+        }
+      }
+      const newRowsCount = Math.max(0, totalInRange - overlapRows1Based.length);
+      const useSkip = Boolean(
+        impMap && impMap.size > 0 && lay.skipImportedRows !== false,
+      );
+      return {
+        totalInRange,
+        overlapRows1Based,
+        newRowsCount,
+        effectiveCount: useSkip ? newRowsCount : totalInRange,
+      };
+    };
+
     const confirmBtn = document.createElement("button");
     confirmBtn.type = "button";
     confirmBtn.className = "sheet-preview-btn sheet-preview-btn--primary";
-    confirmBtn.addEventListener("click", () => {
+    confirmBtn.addEventListener("click", async () => {
       if (isSettled) return;
       const sh = getActiveSheet();
       const lay = getActiveLayout();
+      const analysis = getActiveAnalysis();
       if (!sh || !lay || sh.model.isEmpty) {
         return window.showKaspiNotice(tr("sheet_preview_empty"), { type: "warning" });
       }
@@ -4278,6 +4828,31 @@ function openInvoiceLayoutPreviewModal(options) {
         return window.showKaspiNotice(tr("layout_err_no_rows"), { type: "warning" });
       }
 
+      const stats = getSelectionRowStats(sh, lay, analysis);
+      if (stats.totalInRange <= 0) {
+        return window.showKaspiNotice(tr("layout_err_no_rows"), { type: "warning" });
+      }
+
+      if (
+        analysis &&
+        analysis.mode === "exact_sig" &&
+        stats.overlapRows1Based.length > 0
+      ) {
+        if (lay.skipImportedRows !== false && stats.newRowsCount <= 0) {
+          return window.showKaspiNotice(tr("layout_err_all_rows_imported"), {
+            type: "warning",
+          });
+        }
+        if (lay.skipImportedRows === false) {
+          const okProceed = await openImportedRowsConfirmModal(
+            stats.overlapRows1Based,
+            stats.newRowsCount,
+            tr,
+          );
+          if (!okProceed || isSettled) return;
+        }
+      }
+
       isSettled = true;
       // Фиксируем актуальные черновики в кэш листов перед выходом
       for (let i = 0; i < sheets.length; i++) {
@@ -4286,12 +4861,10 @@ function openInvoiceLayoutPreviewModal(options) {
         }
       }
 
-      if (fileRegistryKey && !processedSheets.includes(sh.name)) {
-        processedSheets.push(sh.name);
-        try {
-          sessionStorage.setItem(fileRegistryKey, JSON.stringify(processedSheets));
-        } catch (_) {}
-      }
+      const importedRowSet =
+        analysis && analysis.mode === "exact_sig" && analysis.importedRowMap.size > 0
+          ? new Set(analysis.importedRowMap.keys())
+          : null;
 
       const committedLayout = cloneInvoiceLayout(lay);
       cleanup();
@@ -4300,6 +4873,8 @@ function openInvoiceLayoutPreviewModal(options) {
         sheet: sh,
         layout: committedLayout,
         sheets,
+        shipmentsIndex,
+        importedRowSet,
       });
     });
 
@@ -4314,11 +4889,6 @@ function openInvoiceLayoutPreviewModal(options) {
         expandedBySheet.set(idx, { expandedAll: false, extraRows: 0 });
       }
       return expandedBySheet.get(idx);
-    };
-
-    const getSelectedRowCount = (lay) => {
-      if (!lay || lay.dataEndRow < lay.dataStartRow) return 0;
-      return lay.dataEndRow - lay.dataStartRow + 1;
     };
 
     const syncAfterHeaderChange = (sh, lay) => {
@@ -4355,6 +4925,79 @@ function openInvoiceLayoutPreviewModal(options) {
       return m && m[1] && m[1].trim() ? m[1].trim() : txt;
     };
 
+    const renderStatusBanner = () => {
+      const analysis = getActiveAnalysis();
+      const lay = getActiveLayout();
+      statusBannerEl.textContent = "";
+      statusBannerEl.className = "ip-dup-banner";
+
+      if (!analysis || analysis.mode === "none" || !lay) {
+        statusBannerEl.style.display = "none";
+        return;
+      }
+
+      statusBannerEl.style.display = "flex";
+
+      if (analysis.mode === "exact_sig") {
+        const latest = analysis.latestShipment || {};
+        const docText = latest.docNo || "—";
+        const dateText = latest.date || "—";
+
+        const msgRow = document.createElement("div");
+        msgRow.className = "ip-dup-banner-msg";
+
+        if (analysis.isFullyImported) {
+          statusBannerEl.classList.add("ip-dup-banner--done");
+          msgRow.textContent = tr("layout_dup_banner_full", {
+            doc: docText,
+            date: dateText,
+          });
+        } else {
+          statusBannerEl.classList.add("ip-dup-banner--partial");
+          msgRow.textContent = tr("layout_dup_banner_partial", {
+            imported: analysis.importedDataRowsCount,
+            remaining: analysis.remainingDataRowsCount,
+            doc: docText,
+            date: dateText,
+          });
+        }
+        statusBannerEl.appendChild(msgRow);
+
+        if (analysis.importedRowMap && analysis.importedRowMap.size > 0) {
+          const skipLbl = document.createElement("label");
+          skipLbl.className = "ip-skip-imp-toggle";
+          const skipCb = document.createElement("input");
+          skipCb.type = "checkbox";
+          skipCb.className = "exp-row-checkbox ip-skip-imp-cb";
+          skipCb.checked = lay.skipImportedRows !== false;
+          skipCb.addEventListener("change", () => {
+            const curLay = getActiveLayout();
+            if (!curLay) return;
+            curLay.skipImportedRows = Boolean(skipCb.checked);
+            renderToolsBar();
+            renderTableAndMeta(true);
+          });
+          const skipTxt = document.createElement("span");
+          skipTxt.textContent = tr("layout_skip_imported_rows");
+          skipLbl.appendChild(skipCb);
+          skipLbl.appendChild(skipTxt);
+          statusBannerEl.appendChild(skipLbl);
+        }
+        return;
+      }
+
+      if (analysis.mode === "fuzzy_warn" && analysis.fuzzyMatch) {
+        statusBannerEl.classList.add("ip-dup-banner--warn");
+        const msgRow = document.createElement("div");
+        msgRow.className = "ip-dup-banner-msg";
+        msgRow.textContent = tr("layout_dup_banner_fuzzy", {
+          doc: analysis.fuzzyMatch.docNo || "—",
+          date: analysis.fuzzyMatch.date || "—",
+        });
+        statusBannerEl.appendChild(msgRow);
+      }
+    };
+
     const renderSheetTabs = () => {
       if (!sheetsSection) return;
       const tabsBar = sheetsSection.querySelector("#ipSheetTabsBar");
@@ -4362,32 +5005,49 @@ function openInvoiceLayoutPreviewModal(options) {
       tabsBar.textContent = "";
 
       sheets.forEach((sh, idx) => {
-        const isProcessed = processedSheets.includes(sh.name);
+        const an = sheetAnalyses[idx];
+        const isExactDone = Boolean(an && an.mode === "exact_sig" && an.isFullyImported);
+        const isExactPartial = Boolean(
+          an && an.mode === "exact_sig" && an.isPartiallyImported,
+        );
+
         const tabBtn = document.createElement("button");
         tabBtn.type = "button";
         tabBtn.className = "sheet-preview-tab ip-sheet-tab";
         if (idx === activeIdx) tabBtn.classList.add("is-active");
-        if (isProcessed) tabBtn.classList.add("is-processed");
+        if (isExactDone) tabBtn.classList.add("is-imported-done");
+        else if (isExactPartial) tabBtn.classList.add("is-imported-partial");
         tabBtn.classList.add(`ip-eval-${sh.evalKind}`);
 
         const nameSpan = document.createElement("span");
         nameSpan.className = "ip-sheet-tab-name";
-        nameSpan.textContent = (isProcessed ? "✅ " : "") + sh.name;
+        nameSpan.textContent = sh.name;
         tabBtn.appendChild(nameSpan);
 
         const badge = document.createElement("span");
-        badge.className = `ip-sheet-eval-badge ip-sheet-eval-badge--${sh.evalKind}`;
-        if (sh.evalKind === "table") {
-          badge.textContent = tr("layout_eval_table", { count: sh.estimatedRows });
-        } else if (sh.evalKind === "summary") {
-          badge.textContent = tr("layout_eval_summary");
+        if (isExactDone) {
+          badge.className = "ip-sheet-eval-badge ip-sheet-eval-badge--done";
+          badge.textContent = tr("layout_tab_imported_done");
+        } else if (isExactPartial) {
+          badge.className = "ip-sheet-eval-badge ip-sheet-eval-badge--partial";
+          badge.textContent = tr("layout_tab_imported_partial", {
+            count: an.remainingDataRowsCount,
+          });
         } else {
-          badge.textContent = tr("layout_eval_empty");
+          badge.className = `ip-sheet-eval-badge ip-sheet-eval-badge--${sh.evalKind}`;
+          if (sh.evalKind === "table") {
+            badge.textContent = tr("layout_eval_table", { count: sh.estimatedRows });
+          } else if (sh.evalKind === "summary") {
+            badge.textContent = tr("layout_eval_summary");
+          } else {
+            badge.textContent = tr("layout_eval_empty");
+          }
         }
         tabBtn.appendChild(badge);
 
         tabBtn.addEventListener("click", () => {
           if (activeIdx === idx) return;
+          userSwitchedSheet = true;
           activeIdx = idx;
           rangeTapAnchor = null;
           renderAll({ keepScroll: false });
@@ -4398,8 +5058,10 @@ function openInvoiceLayoutPreviewModal(options) {
     };
 
     const renderToolsBar = () => {
+      const sh = getActiveSheet();
       const lay = getActiveLayout();
-      if (!lay) return;
+      const analysis = getActiveAnalysis();
+      if (!sh || !lay) return;
       toolsBar.textContent = "";
 
       const supText = lay.supplier || tr("inc_not_specified");
@@ -4413,9 +5075,9 @@ function openInvoiceLayoutPreviewModal(options) {
                 to: lay.headerEndRow + 1,
               })
           : tr("layout_no_header_short");
-      const dataCnt = getSelectedRowCount(lay);
+      const stats = getSelectionRowStats(sh, lay, analysis);
       const dataText =
-        dataCnt > 0
+        stats.totalInRange > 0
           ? tr("layout_row_range", {
               from: lay.dataStartRow + 1,
               to: lay.dataEndRow + 1,
@@ -4536,6 +5198,9 @@ function openInvoiceLayoutPreviewModal(options) {
           if (!curLay) return;
           curLay.docNo = input.value.trim();
           curLay.docNoCell = null;
+          curLay._docNoEditedManually = true;
+          recomputeSheetAnalyses(false);
+          renderStatusBanner();
           renderToolsBar();
         });
 
@@ -4550,6 +5215,8 @@ function openInvoiceLayoutPreviewModal(options) {
             if (!curLay) return;
             curLay.docNo = fromFileVal;
             curLay.docNoCell = null;
+            curLay._docNoEditedManually = true;
+            recomputeSheetAnalyses(false);
             renderAll({ keepScroll: true });
           });
           row.appendChild(input);
@@ -4632,7 +5299,6 @@ function openInvoiceLayoutPreviewModal(options) {
             const v2 = parseRowDigits(inpTo.value);
 
             if (isNaN(v1) && isNaN(v2)) {
-              // Восстанавливаем текущее валидное значение в инпутах при уходе из пустого поля
               inpFrom.value = isHeader
                 ? curLay.headerStartRow >= 0
                   ? String(curLay.headerStartRow + 1)
@@ -4688,6 +5354,7 @@ function openInvoiceLayoutPreviewModal(options) {
             } else {
               curLay.dataStartRow = start;
               curLay.dataEndRow = end;
+              curLay._rangeEditedManually = true;
             }
             renderAll({ keepScroll: true });
           } finally {
@@ -4772,6 +5439,7 @@ function openInvoiceLayoutPreviewModal(options) {
     const renderTableAndMeta = (keepScroll) => {
       const sh = getActiveSheet();
       const lay = getActiveLayout();
+      const analysis = getActiveAnalysis();
       if (!sh || !lay) return;
       const prevTop = viewport.scrollTop;
       const prevLeft = viewport.scrollLeft;
@@ -4780,6 +5448,8 @@ function openInvoiceLayoutPreviewModal(options) {
 
       const sigMap = getColumnSignificanceMap(sh.model, lay, dict, templateData, tr);
       const expState = getExpandedState(activeIdx);
+      const importedRowMap =
+        analysis && analysis.mode === "exact_sig" ? analysis.importedRowMap : null;
 
       const built = buildInteractiveLayoutTable(
         sh.model,
@@ -4860,6 +5530,8 @@ function openInvoiceLayoutPreviewModal(options) {
               const a = curSh.model.getAnchor(r, c);
               curLay.docNo = val;
               curLay.docNoCell = { r: a.r, c: a.c };
+              curLay._docNoEditedManually = true;
+              recomputeSheetAnalyses(false);
               renderAll({ keepScroll: true });
               return;
             }
@@ -4887,10 +5559,12 @@ function openInvoiceLayoutPreviewModal(options) {
                 curLay.dataEndRow = Math.max(rangeTapAnchor, r);
                 rangeTapAnchor = null;
               }
+              curLay._rangeEditedManually = true;
               renderAll({ keepScroll: true });
             }
           },
         },
+        importedRowMap,
       );
 
       viewport.appendChild(built.element);
@@ -4902,34 +5576,85 @@ function openInvoiceLayoutPreviewModal(options) {
         viewport.scrollLeft = 0;
       }
 
-      const selRows = getSelectedRowCount(lay);
+      const stats = getSelectionRowStats(sh, lay, analysis);
       const selCols = (lay.activeCols || []).length;
       metaSummaryEl.textContent = sh.model.isEmpty
         ? tr("sheet_preview_empty")
         : tr("layout_meta_summary", {
-            rows: selRows,
+            rows: stats.effectiveCount,
             totalRows: sh.model.rowCount,
             cols: selCols,
             totalCols: sh.model.colCount,
           });
       metaLegendEl.style.display = sh.model.isEmpty ? "none" : "flex";
 
-      confirmBtn.disabled = sh.model.isEmpty || selRows <= 0 || selCols <= 0;
+      confirmBtn.disabled =
+        sh.model.isEmpty || stats.totalInRange <= 0 || selCols <= 0;
       confirmBtn.textContent =
-        selRows > 0
-          ? tr("layout_btn_next_count", { count: selRows })
+        stats.totalInRange > 0
+          ? tr("layout_btn_next_count", { count: stats.effectiveCount })
           : tr("btn_next");
     };
 
     const renderAll = (opts = {}) => {
       renderSheetTabs();
+      renderStatusBanner();
       renderToolsBar();
       renderContextBar();
       renderTableAndMeta(Boolean(opts.keepScroll));
     };
 
+    // Если индекс Shipments уже передан (например, при reopen), применяем его сразу
+    if (Array.isArray(shipmentsIndex)) {
+      recomputeSheetAnalyses(!isReopenMode);
+    }
+
     document.body.appendChild(overlay);
     renderAll({ keepScroll: false });
+
+    // Неблокирующий фоновый запрос getShipmentsIndex (1 раз на открытие файла)
+    if (!Array.isArray(shipmentsIndex)) {
+      fetchShipmentsIndexSafe().then((list) => {
+        if (isSettled || !Array.isArray(list)) return;
+        shipmentsIndex = list;
+        recomputeSheetAnalyses(true);
+
+        // Если текущий лист полностью принят, а пользователь ещё не переключал вкладку вручную —
+        // мягко переключаем на первый не полностью принятый лист с таблицей
+        if (!userSwitchedSheet && sheets.length > 1) {
+          const curAn = sheetAnalyses[activeIdx];
+          if (curAn && curAn.mode === "exact_sig" && curAn.isFullyImported) {
+            let bestAltIdx = -1;
+            let bestAltScore = -1;
+            for (let i = 0; i < sheets.length; i++) {
+              const s = sheets[i];
+              const a = sheetAnalyses[i];
+              if (!s || s.model.isEmpty) continue;
+              if (a && a.mode === "exact_sig" && a.isFullyImported) continue;
+              let sc = 0;
+              if (s.evalKind === "table") {
+                sc = 10000 + Math.min(s.estimatedRows || 0, 5000);
+                if (a && a.mode === "exact_sig" && a.isPartiallyImported) {
+                  sc += 5000;
+                }
+              } else if (s.evalKind === "summary") {
+                sc = 100;
+              }
+              if (sc > bestAltScore) {
+                bestAltScore = sc;
+                bestAltIdx = i;
+              }
+            }
+            if (bestAltIdx >= 0 && bestAltIdx !== activeIdx) {
+              activeIdx = bestAltIdx;
+              rangeTapAnchor = null;
+            }
+          }
+        }
+
+        renderAll({ keepScroll: true });
+      });
+    }
   });
 }
 
@@ -4984,13 +5709,22 @@ function applyInvoiceLayoutToState(selection, templateData, options = {}) {
     tr,
   );
 
-  // Извлекаем строки строго в границах dataStartRow..dataEndRow через mergeModel
+  // Извлекаем строки строго в границах dataStartRow..dataEndRow через mergeModel,
+  // сохраняя 1-based номера строк Excel для точной записи batch_meta.source.row_ranges
   const filteredRows = [];
+  const filteredRowExcelNums = [];
   const rStart = Math.max(0, committedLayout.dataStartRow);
   const rEnd = Math.min(model.rowCount - 1, committedLayout.dataEndRow);
+  const importedRowSet =
+    selection.importedRowSet instanceof Set ? selection.importedRowSet : null;
+  const shouldSkipImported =
+    committedLayout.skipImportedRows !== false &&
+    importedRowSet !== null &&
+    importedRowSet.size > 0;
 
   for (let r = rStart; r <= rEnd; r++) {
     if (committedLayout.numberingRow !== null && r === committedLayout.numberingRow) continue;
+    if (shouldSkipImported && importedRowSet.has(r + 1)) continue;
     const rowArr = new Array(activeColIndices.length);
     let hasAny = false;
     for (let ci = 0; ci < activeColIndices.length; ci++) {
@@ -4999,7 +5733,10 @@ function applyInvoiceLayoutToState(selection, templateData, options = {}) {
       if (cleanInvoiceCellText(val) !== "") hasAny = true;
       rowArr[ci] = val;
     }
-    if (hasAny) filteredRows.push(rowArr);
+    if (hasAny) {
+      filteredRows.push(rowArr);
+      filteredRowExcelNums.push(r + 1);
+    }
   }
 
   window.mapper2State = window.mapper2State || {};
@@ -5013,11 +5750,17 @@ function applyInvoiceLayoutToState(selection, templateData, options = {}) {
   window.mapper2State.rawSheet = sh.rawSheet;
   window.mapper2State.sheetRowOffset = 0;
   window.mapper2State.selectedSheetName = sh.name;
+  window.mapper2State.selectedSheetSig =
+    sh.sheetSig || computeSheetContentSignature(model);
   window.mapper2State.selectedHeaderRowIdx = committedLayout.headerEndRow;
   window.mapper2State.supplier = finalSupplier;
   window.mapper2State.docNo = finalDocNo;
   window.mapper2State.invoiceHeaders = filteredHeaders;
   window.mapper2State.invoiceRows = filteredRows;
+  window.mapper2State.invoiceRowExcelNums = filteredRowExcelNums;
+  if (Array.isArray(selection.shipmentsIndex)) {
+    window.mapper2State.shipmentsIndex = selection.shipmentsIndex;
+  }
 
   const detectedInitialStock = isInitialStockUpload(
     window.mapper2State.fileName,
@@ -5179,22 +5922,13 @@ window.reopenInvoiceLayoutPreview = async function (sourceStep) {
       ? invoiceSynonyms
       : window.invoiceSynonyms || {};
   const templateData = window.currentTemplateData || window.lastTemplateData || null;
-  const fileRegistryKey = `processed_${state.fileName || ""}`;
-  let processedSheets = [];
-  try {
-    processedSheets = JSON.parse(sessionStorage.getItem(fileRegistryKey) || "[]");
-    if (!Array.isArray(processedSheets)) processedSheets = [];
-  } catch (_) {
-    processedSheets = [];
-  }
 
   const prevStructureKey = state.layoutStructureKey || "";
   const selection = await openInvoiceLayoutPreviewModal({
     sheets: state.workbookSheets,
     initialSheetIdx: Number.isInteger(state.activeSheetIdx) ? state.activeSheetIdx : 0,
     initialLayout: state.layoutConfig ? cloneInvoiceLayout(state.layoutConfig) : null,
-    processedSheets,
-    fileRegistryKey,
+    shipmentsIndex: Array.isArray(state.shipmentsIndex) ? state.shipmentsIndex : null,
     fileName: state.fileName || "",
     dict,
     templateData,
@@ -5202,13 +5936,17 @@ window.reopenInvoiceLayoutPreview = async function (sourceStep) {
 
   if (!selection) return;
 
+  if (Array.isArray(selection.shipmentsIndex)) {
+    state.shipmentsIndex = selection.shipmentsIndex;
+  }
+
   const newStructureKey = computeLayoutStructureKey(
     selection.sheetIdx,
     selection.layout,
   );
 
   // Если вернулись со сверки (или Маппера) и поменялись ТОЛЬКО Поставщик / № накладной —
-  // сохраняем весь маппинг и ручные правки позиций без сброса!
+  // сохраняем весь маппинг и ручные правки позиций без сброса, но пересчитываем fileHash!
   if (
     sourceStep === "preview" &&
     prevStructureKey &&
@@ -5230,6 +5968,23 @@ window.reopenInvoiceLayoutPreview = async function (sourceStep) {
     state.layoutConfig = updatedLayout;
     state.supplier = newSupplier;
     state.docNo = newDocNo;
+
+    // Пересчитываем fileHash при смене supplier / docNo
+    const recomputedHashStr =
+      newDocNo +
+      "_" +
+      newSupplier +
+      "_" +
+      String(state.selectedSheetName || (selection.sheet && selection.sheet.name) || "") +
+      "_" +
+      JSON.stringify((state.invoiceRows || []).slice(0, 5));
+    let recomputedHashNum = 0;
+    for (let hi = 0; hi < recomputedHashStr.length; hi++) {
+      recomputedHashNum =
+        (recomputedHashNum << 5) - recomputedHashNum + recomputedHashStr.charCodeAt(hi);
+      recomputedHashNum |= 0;
+    }
+    state.fileHash = "hash_" + Math.abs(recomputedHashNum).toString(16);
 
     if (Array.isArray(window.parsedInvoiceData)) {
       window.parsedInvoiceData.forEach((item) => {
@@ -5438,21 +6193,11 @@ window.processInvoiceFile = async function () {
         ? invoiceSynonyms
         : window.invoiceSynonyms || {};
 
-    const fileRegistryKey = `processed_${window.mapper2State.fileName}`;
-    let processedSheets = [];
-    try {
-      processedSheets = JSON.parse(sessionStorage.getItem(fileRegistryKey) || "[]");
-      if (!Array.isArray(processedSheets)) processedSheets = [];
-    } catch (_) {
-      processedSheets = [];
-    }
-
     const { sheets, recommendedIdx } = evaluateWorkbookSheets(
       workbook,
       dict,
       window.mapper2State.fileName,
       templateData,
-      processedSheets,
     );
 
     const hasAnyContent = sheets.some((sh) => sh && !sh.model.isEmpty);
@@ -5465,8 +6210,6 @@ window.processInvoiceFile = async function () {
     const selection = await openInvoiceLayoutPreviewModal({
       sheets,
       initialSheetIdx: recommendedIdx,
-      processedSheets,
-      fileRegistryKey,
       fileName: window.mapper2State.fileName,
       dict,
       templateData,
@@ -8505,6 +9248,12 @@ window.applyMapper2Logic = function () {
       attributes: finalAttributes,
       sourceRowIndexes: preservedRowIndexes,
       rawSourceByKey: rawSourceByKey,
+      _excelRowNum:
+        !isExportBranch &&
+        Array.isArray(state.invoiceRowExcelNums) &&
+        Number.isInteger(state.invoiceRowExcelNums[index])
+          ? state.invoiceRowExcelNums[index]
+          : null,
       _exportSelected: isExportBranch ? origItem._exportSelected !== false : true,
       _hasCollisions: itemHasCollisions,
       _collisionsList: itemCollisionsList,
@@ -11469,6 +12218,35 @@ async function sendInvoiceToBackend() {
           resolvedFileName,
           window.mapper2State && window.mapper2State.selectedSheetName,
         );
+      // Собираем компактные метаданные источника листа и 1-based диапазонов строк Excel для Shipments!N (batch_meta.source)
+      const sentRowNums = [];
+      (group.items || []).forEach((it) => {
+        if (it && Number.isInteger(it._excelRowNum) && it._excelRowNum >= 1) {
+          sentRowNums.push(it._excelRowNum);
+        }
+      });
+      const rowNumsForSource =
+        sentRowNums.length > 0
+          ? sentRowNums
+          : Array.isArray(window.mapper2State && window.mapper2State.invoiceRowExcelNums)
+            ? window.mapper2State.invoiceRowExcelNums
+            : [];
+      const rowRanges = compressRowNumsToRanges(rowNumsForSource);
+      const sourceSheetName = String(
+        (window.mapper2State && window.mapper2State.selectedSheetName) || "",
+      ).trim();
+      const sourceSheetSig = String(
+        (window.mapper2State && window.mapper2State.selectedSheetSig) || "",
+      ).trim();
+      const sourceMeta =
+        sourceSheetName || sourceSheetSig || rowRanges.length > 0
+          ? {
+              sheet: sourceSheetName,
+              sheet_sig: sourceSheetSig,
+              row_ranges: rowRanges,
+            }
+          : null;
+
       const requestPayload = {
         master_url: APPS_SCRIPT_URL,
         api_key: CLIENT_API_KEY,
@@ -11487,6 +12265,9 @@ async function sendInvoiceToBackend() {
         kaspi_mapper: autoGeneratedMapper,
         export_metadata: exportMetadataJSON, // Данные колонок и сплиттеров для базы
       };
+      if (sourceMeta) {
+        requestPayload.sourceMeta = sourceMeta;
+      }
       if (isInitial) {
         requestPayload.is_initial_stock = true;
         requestPayload.vat = 0;
@@ -11589,6 +12370,9 @@ async function sendInvoiceToBackend() {
     window.mapper2State = window.mapper2State || {};
     window.mapper2State.history = [];
     window.mapper2State.isInitialStock = false;
+    window.mapper2State.shipmentsIndex = null;
+    window.mapper2State.invoiceRowExcelNums = [];
+    window.mapper2State.selectedSheetSig = "";
 
     if (typeof window.navigateIncomeStep === "function") {
       window.navigateIncomeStep(1, true);

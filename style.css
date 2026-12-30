@@ -58,6 +58,13 @@
             --ip-rowhdr-num-bg: #222222;
             --ip-colhdr-off-bg: #121212;
 
+            /* Уже оприходованные строки предпросмотра (v6.0.81, тёмная тема) */
+            --ip-imp-bg: #151917;
+            --ip-imp-stripe: rgba(46, 204, 113, 0.14);
+            --ip-imp-rowhdr-bg: #182b20;
+            --ip-imp-text: #8da597;
+            --ip-imp-chk: #2ecc71;
+
             --font-weight-main: normal;
         }
 
@@ -116,6 +123,13 @@
             --ip-rowhdr-out-bg: #e5e5ea;
             --ip-rowhdr-num-bg: #ececf1;
             --ip-colhdr-off-bg: #f2f2f7;
+
+            /* Уже оприходованные строки предпросмотра (v6.0.81, светлая тема) */
+            --ip-imp-bg: #f0f5f2;
+            --ip-imp-stripe: rgba(39, 174, 96, 0.14);
+            --ip-imp-rowhdr-bg: #d4ecdd;
+            --ip-imp-text: #566b5e;
+            --ip-imp-chk: #15803d;
 
             --font-weight-main: bold;
         }
@@ -8953,6 +8967,74 @@ body.light-theme .gperms-btn-cancel {
     border: 1px solid var(--border-main);
 }
 
+.ip-sheet-eval-badge--done {
+    background: var(--bg-success-dim);
+    color: var(--accent-green);
+    border: 1px solid var(--accent-green);
+}
+
+.ip-sheet-eval-badge--partial {
+    background: var(--ip-doc-bg);
+    color: var(--ip-doc-text);
+    border: 1px solid var(--ip-doc-border);
+}
+
+/* Компактная плашка ранней проверки дублей по Shipments (v6.0.81) */
+.ip-dup-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border-light);
+    border-left: 3px solid var(--ip-doc-border);
+    background: var(--ip-doc-bg);
+    color: var(--ip-doc-text);
+    font-size: 11.5px;
+    line-height: 1.35;
+    flex-shrink: 0;
+}
+
+.ip-dup-banner--done {
+    border-left-color: var(--accent-green);
+    background: var(--bg-success-dim);
+    color: var(--ip-data-text);
+}
+
+.ip-dup-banner--partial {
+    border-left-color: var(--ip-doc-border);
+    background: var(--ip-doc-bg);
+    color: var(--ip-doc-text);
+}
+
+.ip-dup-banner--warn {
+    border-left-color: var(--ip-doc-border);
+    background: var(--ip-doc-bg);
+    color: var(--ip-doc-text);
+}
+
+.ip-dup-banner-msg {
+    font-weight: 700;
+}
+
+.ip-skip-imp-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+    user-select: none;
+}
+
+.ip-skip-imp-cb {
+    width: 15px !important;
+    height: 15px !important;
+    margin: 0 !important;
+    accent-color: var(--accent-green);
+    flex-shrink: 0;
+}
+
 /* Панель 4 цветных блоков (2x2 на мобильном 360px+, 4 в ряд на ПК) */
 .ip-tools-bar {
     display: grid;
@@ -9306,6 +9388,39 @@ body.light-theme .gperms-btn-cancel {
     font-size: 10px;
 }
 
+/* Уже оприходованные строки: диагональная бледная штриховка + непрозрачный sticky # с ✓ */
+.ip-layout-table tbody tr.ip-row-imported th.ip-row-hdr {
+    background: var(--ip-imp-rowhdr-bg) !important;
+    color: var(--ip-imp-text);
+    border-right: 2px solid var(--ip-imp-chk);
+    opacity: 1;
+}
+
+.ip-row-chk {
+    display: inline-block;
+    margin-left: 2px;
+    font-size: 10px;
+    font-weight: 900;
+    color: var(--ip-imp-chk);
+    line-height: 1;
+}
+
+.ip-layout-table tbody tr.ip-row-imported td:not(.ip-cell-supplier):not(.ip-cell-docno) {
+    background-color: var(--ip-imp-bg) !important;
+    background-image: repeating-linear-gradient(
+        -45deg,
+        var(--ip-imp-stripe) 0px,
+        var(--ip-imp-stripe) 5px,
+        transparent 5px,
+        transparent 10px
+    ) !important;
+    color: var(--ip-imp-text) !important;
+}
+
+.ip-layout-table tbody tr.ip-row-imported.is-imp-skipped td:not(.ip-cell-supplier):not(.ip-cell-docno) {
+    text-decoration-color: var(--ip-imp-text);
+}
+
 /* Нижняя статусная полоса и компактная однострочная легенда меток */
 .ip-meta-bar {
     display: flex;
@@ -9427,6 +9542,40 @@ body.light-theme .gperms-btn-cancel {
 
 .ip-submodal-overlay--sup {
     z-index: 1000016;
+}
+
+.ip-submodal-overlay--dup {
+    z-index: 1000018;
+}
+
+.ip-submodal-card--dup {
+    max-width: 420px;
+}
+
+.ip-dup-confirm-body {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.42;
+    color: var(--text-main);
+}
+
+.ip-dup-confirm-desc {
+    font-weight: 700;
+}
+
+.ip-dup-confirm-tip {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.sheet-preview-btn--warn {
+    background: var(--ip-doc-border);
+    color: #000000;
+    border: 1px solid var(--ip-doc-border);
 }
 
 .ip-submodal-card {
