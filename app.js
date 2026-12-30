@@ -1010,6 +1010,10 @@ function closeAllPosModalsForSessionReset_() {
     if (el) el.remove();
   });
 
+  window._isProcessingInvoiceFile = false;
+  window._isLayoutPreviewOpen = false;
+  window._activeLayoutPreviewCancel = null;
+
   if (document.documentElement) {
     document.documentElement.classList.remove("lock");
   }
@@ -20712,3 +20716,85 @@ document.addEventListener("DOMContentLoaded", () => {
     if (el) el.setAttribute("accept", ".xlsx, .xls, .xlsm, .xml");
   });
 });
+
+// === ЕДИНОЕ АВТОВЫДЕЛЕНИЕ ЧИСЛОВЫХ ПОЛЕЙ ПРИ ТАПЕ / ФОКУСЕ (v6.0.80) ===
+(function initGlobalNumericAutoSelect_() {
+  if (window._tcNumericAutoSelectBound) return;
+  window._tcNumericAutoSelectBound = true;
+
+  let lastFocusedEl = null;
+  let lastFocusTs = 0;
+
+  const isNumericInput = (el) => {
+    if (!el || el.tagName !== "INPUT") return false;
+    if (el.disabled || el.readOnly) return false;
+    const type = String(el.getAttribute("type") || el.type || "text").toLowerCase();
+    const im = String(el.getAttribute("inputmode") || "").toLowerCase();
+    if (
+      im === "none" ||
+      type === "password" ||
+      type === "search" ||
+      type === "date" ||
+      type === "datetime-local" ||
+      type === "time" ||
+      type === "hidden" ||
+      type === "checkbox" ||
+      type === "radio"
+    ) {
+      return false;
+    }
+    return type === "number" || im === "numeric" || im === "decimal";
+  };
+
+  const selectAllValue = (el) => {
+    if (!el || document.activeElement !== el) return;
+    const val = String(el.value || "");
+    if (!val) return;
+    try {
+      if (typeof el.setSelectionRange === "function") {
+        el.setSelectionRange(0, val.length);
+        return;
+      }
+    } catch (_) {}
+    try {
+      if (typeof el.select === "function") {
+        el.select();
+      }
+    } catch (_) {}
+  };
+
+  document.addEventListener(
+    "focusin",
+    (e) => {
+      const target = e && e.target;
+      if (!isNumericInput(target)) {
+        lastFocusedEl = null;
+        return;
+      }
+      lastFocusedEl = target;
+      lastFocusTs = Date.now();
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => selectAllValue(target));
+      }
+      setTimeout(() => selectAllValue(target), 0);
+    },
+    true,
+  );
+
+  // Гасим первый mouseup сразу после focus, чтобы отпускание пальца/мыши не сбрасывало выделение
+  document.addEventListener(
+    "mouseup",
+    (e) => {
+      if (
+        lastFocusedEl &&
+        e &&
+        e.target === lastFocusedEl &&
+        Date.now() - lastFocusTs < 500
+      ) {
+        e.preventDefault();
+        lastFocusedEl = null;
+      }
+    },
+    true,
+  );
+})();

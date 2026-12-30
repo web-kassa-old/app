@@ -1178,6 +1178,15 @@ const translations = {
     layout_col_tap_hint: "Нажмите для настройки или отключения колонки",
     layout_col_samples: "Примеры значений в колонке:",
     layout_col_include: "Включить колонку в обработку",
+    layout_col_exclude: "Убрать колонку",
+    layout_col_exclude_hint:
+      "Лишние колонки можно не трогать — они не попадут в базу. Убирайте только двойники, которые могут спутать расчёт (например, «Цена без НДС» рядом с «Ценой с НДС» или «Заказано» рядом с «Отгружено»).",
+    layout_col_excluded_short: "колонка убрана",
+    layout_col_unrecognized_tip:
+      "не используется автоматически · нажмите для настройки",
+    layout_legend_required: "обязательное",
+    layout_legend_optional: "доп. поле",
+    layout_legend_unused: "без метки — не используется",
     layout_col_custom_name: "Своё название колонки (если нет шапки):",
     layout_col_tags_title: "Назначение колонки (можно выбрать несколько):",
     layout_col_tags_auto: "Автоопределение на следующем шаге",
@@ -2367,6 +2376,15 @@ const translations = {
     layout_col_tap_hint: "Бағанды баптау немесе өшіру үшін басыңыз",
     layout_col_samples: "Бағандағы мәндер мысалдары:",
     layout_col_include: "Бағанды өңдеуге қосу",
+    layout_col_exclude: "Бағанды алып тастау",
+    layout_col_exclude_hint:
+      "Артық бағандарға тиіспесеңіз де болады — олар базаға түспейді. Тек есепті шатастыруы мүмкін ұқсас бағандарды алып тастаңыз (мысалы, «ҚҚС-пен баға» жанындағы «ҚҚС-сыз баға» немесе «Жөнелтілді» жанындағы «Тапсырыс берілді»).",
+    layout_col_excluded_short: "баған алынып тасталды",
+    layout_col_unrecognized_tip:
+      "автоматты пайдаланылмайды · баптау үшін басыңыз",
+    layout_legend_required: "міндетті",
+    layout_legend_optional: "қосымша өріс",
+    layout_legend_unused: "белгісіз — пайдаланылмайды",
     layout_col_custom_name: "Өз баған атауы (тақырып болмаса):",
     layout_col_tags_title: "Баған рөлі (бірнешеуін таңдауға болады):",
     layout_col_tags_auto: "Келесі қадамда автоанықтау",
