@@ -34,6 +34,23 @@
             --stock-text: #00ffff;
             --stock-border: #008888;
 
+            /* 4-цветная разметка предпросмотра накладной (v6.0.79, тёмная тема) */
+            --ip-sup-bg: rgba(168, 85, 247, 0.24);
+            --ip-sup-border: #a855f7;
+            --ip-sup-text: #e9d5ff;
+
+            --ip-doc-bg: rgba(245, 158, 11, 0.24);
+            --ip-doc-border: #f59e0b;
+            --ip-doc-text: #fde68a;
+
+            --ip-hdr-bg: rgba(52, 152, 219, 0.24);
+            --ip-hdr-border: #3498db;
+            --ip-hdr-text: #93c5fd;
+
+            --ip-data-bg: rgba(46, 204, 113, 0.16);
+            --ip-data-border: #2ecc71;
+            --ip-data-text: #86efac;
+
             --font-weight-main: normal;
         }
 
@@ -68,6 +85,23 @@
             --stock-bg: #e0f7fa;
             --stock-text: #006064;
             --stock-border: #00bcd4;
+
+            /* 4-цветная разметка предпросмотра накладной (v6.0.79, светлая тема) */
+            --ip-sup-bg: rgba(147, 51, 234, 0.14);
+            --ip-sup-border: #7e22ce;
+            --ip-sup-text: #6b21a8;
+
+            --ip-doc-bg: rgba(217, 119, 6, 0.16);
+            --ip-doc-border: #b45309;
+            --ip-doc-text: #92400e;
+
+            --ip-hdr-bg: rgba(0, 123, 255, 0.14);
+            --ip-hdr-border: #007bff;
+            --ip-hdr-text: #0056b3;
+
+            --ip-data-bg: rgba(39, 174, 96, 0.13);
+            --ip-data-border: #27ae60;
+            --ip-data-text: #15803d;
 
             --font-weight-main: bold;
         }
@@ -8806,4 +8840,813 @@ body.light-theme .gperms-modal-footer {
 body.light-theme .gperms-modal-intro,
 body.light-theme .gperms-btn-cancel {
     color: #3a3a3c;
+}
+
+/* =========================================
+   ЕДИНЫЙ ИНТЕРАКТИВНЫЙ ПРЕДПРОСМОТР И РАЗМЕТКА НАКЛАДНОЙ (v6.0.79)
+   ========================================= */
+
+.ip-layout-overlay {
+    padding: 6px;
+}
+
+.ip-layout-modal {
+    width: 98vw;
+    max-width: 1080px;
+    height: 94vh;
+    height: 94dvh;
+    max-height: 96dvh;
+}
+
+.ip-header-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.ip-reset-btn {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-hover);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ip-reset-btn:active {
+    opacity: 0.82;
+}
+
+/* Многостраничные файлы: пояснение и чипы листов с автооценкой */
+.ip-sheets-section {
+    background: var(--bg-body);
+    border-bottom: 1px solid var(--border-light);
+    flex-shrink: 0;
+}
+
+.ip-multisheet-note {
+    padding: 6px 10px 2px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.ip-sheet-tabs {
+    border-bottom: none;
+    padding: 6px 10px 8px;
+}
+
+.ip-sheet-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+}
+
+.ip-sheet-tab.ip-eval-empty {
+    opacity: 0.6;
+}
+
+.ip-sheet-eval-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.ip-sheet-eval-badge--table {
+    background: var(--ip-data-bg);
+    color: var(--ip-data-text);
+    border: 1px solid var(--ip-data-border);
+}
+
+.ip-sheet-eval-badge--summary {
+    background: var(--ip-doc-bg);
+    color: var(--ip-doc-text);
+    border: 1px solid var(--ip-doc-border);
+}
+
+.ip-sheet-eval-badge--empty {
+    background: var(--bg-hover);
+    color: var(--text-muted);
+    border: 1px solid var(--border-main);
+}
+
+/* Панель 4 цветных блоков (2x2 на мобильном 360px+, 4 в ряд на ПК) */
+.ip-tools-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px 10px 6px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-main);
+    flex-shrink: 0;
+}
+
+@media (min-width: 680px) {
+    .ip-tools-bar {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.ip-tool-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: var(--text-main);
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+    box-sizing: border-box;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ip-tool-chip-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: var(--text-muted);
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ip-tool-chip-val {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-main);
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ip-color-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.ip-color-dot--supplier { background: var(--ip-sup-border); }
+.ip-color-dot--docNo { background: var(--ip-doc-border); }
+.ip-color-dot--header { background: var(--ip-hdr-border); }
+.ip-color-dot--data { background: var(--ip-data-border); }
+
+.ip-tool-chip--supplier.is-active {
+    background: var(--ip-sup-bg);
+    border-color: var(--ip-sup-border);
+}
+.ip-tool-chip--supplier.is-active .ip-tool-chip-label,
+.ip-tool-chip--supplier.is-active .ip-tool-chip-val {
+    color: var(--ip-sup-text);
+}
+
+.ip-tool-chip--docNo.is-active {
+    background: var(--ip-doc-bg);
+    border-color: var(--ip-doc-border);
+}
+.ip-tool-chip--docNo.is-active .ip-tool-chip-label,
+.ip-tool-chip--docNo.is-active .ip-tool-chip-val {
+    color: var(--ip-doc-text);
+}
+
+.ip-tool-chip--header.is-active {
+    background: var(--ip-hdr-bg);
+    border-color: var(--ip-hdr-border);
+}
+.ip-tool-chip--header.is-active .ip-tool-chip-label,
+.ip-tool-chip--header.is-active .ip-tool-chip-val {
+    color: var(--ip-hdr-text);
+}
+
+.ip-tool-chip--data.is-active {
+    background: var(--ip-data-bg);
+    border-color: var(--ip-data-border);
+}
+.ip-tool-chip--data.is-active .ip-tool-chip-label,
+.ip-tool-chip--data.is-active .ip-tool-chip-val {
+    color: var(--ip-data-text);
+}
+
+/* Контекстная строка правки активного блока */
+.ip-context-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 10px;
+    background: var(--bg-body);
+    border-bottom: 1px solid var(--border-light);
+    border-left: 3px solid var(--border-focus);
+    flex-shrink: 0;
+}
+
+.ip-context-bar--supplier { border-left-color: var(--ip-sup-border); }
+.ip-context-bar--docNo { border-left-color: var(--ip-doc-border); }
+.ip-context-bar--header { border-left-color: var(--ip-hdr-border); }
+.ip-context-bar--data { border-left-color: var(--ip-data-border); }
+
+.ip-ctx-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ip-ctx-row--range {
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.ip-ctx-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 700;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.ip-ctx-input:focus {
+    border-color: var(--accent-blue);
+}
+
+.ip-ctx-btn {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.ip-ctx-btn.is-active {
+    background: var(--ip-hdr-bg);
+    border-color: var(--ip-hdr-border);
+    color: var(--ip-hdr-text);
+}
+
+.ip-range-inputs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ip-range-lbl {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 700;
+}
+
+.ip-range-num {
+    width: 62px;
+    height: 32px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.ip-range-num:focus {
+    border-color: var(--accent-blue);
+}
+
+.ip-ctx-hint {
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.ip-ctx-hint.is-step2 {
+    color: var(--accent-yellow);
+    font-weight: 700;
+}
+
+.ip-numbering-badge {
+    color: var(--ip-hdr-text);
+    font-weight: 700;
+}
+
+/* Таблица интерактивной разметки */
+.ip-layout-table tbody tr {
+    cursor: pointer;
+}
+
+.ip-col-hdr {
+    cursor: pointer;
+    padding: 4px 6px !important;
+    min-width: 56px;
+    transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.ip-col-hdr:hover {
+    background: var(--bg-card);
+}
+
+.ip-col-hdr-top {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.ip-col-letter {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.ip-col-sig-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.ip-col-sig-dot--pos { background: var(--accent-green); }
+.ip-col-sig-dot--kaspi { background: var(--accent-blue); }
+
+.ip-col-tag-pill {
+    margin-top: 2px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--ip-hdr-bg);
+    border: 1px solid var(--ip-hdr-border);
+    color: var(--ip-hdr-text);
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1.15;
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ip-col-hdr.is-col-off {
+    opacity: 0.42;
+    background: var(--bg-body);
+}
+
+.ip-col-hdr.is-col-off .ip-col-letter {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+/* Цветовая подсветка 4 блоков в сетке */
+.ip-layout-table tbody tr.ip-row-header th.ip-row-hdr {
+    background: var(--ip-hdr-border);
+    color: #ffffff;
+}
+
+.ip-layout-table tbody tr.ip-row-header td:not(.ip-cell-muted):not(.ip-cell-supplier):not(.ip-cell-docno) {
+    background: var(--ip-hdr-bg);
+    color: var(--text-main);
+    font-weight: 700;
+    border-bottom-color: var(--ip-hdr-border);
+}
+
+.ip-layout-table tbody tr.ip-row-data th.ip-row-hdr {
+    background: var(--ip-data-bg);
+    color: var(--ip-data-text);
+    border-right: 2px solid var(--ip-data-border);
+}
+
+.ip-layout-table tbody tr.ip-row-data td:not(.ip-cell-muted):not(.ip-cell-supplier):not(.ip-cell-docno) {
+    background: var(--ip-data-bg);
+    color: var(--text-main);
+}
+
+.ip-layout-table tbody tr.ip-row-numbering th.ip-row-hdr {
+    background: var(--bg-hover);
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.ip-layout-table td.ip-cell-supplier {
+    background: var(--ip-sup-bg) !important;
+    color: var(--ip-sup-text) !important;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 2px var(--ip-sup-border);
+}
+
+.ip-layout-table td.ip-cell-docno {
+    background: var(--ip-doc-bg) !important;
+    color: var(--ip-doc-text) !important;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 2px var(--ip-doc-border);
+}
+
+.ip-layout-table td.ip-cell-muted {
+    opacity: 0.34;
+    background: var(--bg-body);
+}
+
+/* Строка сворачивания середины длинной таблицы */
+.ip-collapsed-row td {
+    padding: 0 !important;
+    background: var(--bg-panel) !important;
+    max-width: none !important;
+}
+
+.ip-collapsed-bar {
+    position: sticky;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 10px;
+    width: max-content;
+    min-width: 100%;
+    box-sizing: border-box;
+}
+
+.ip-collapsed-btn {
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px dashed var(--accent-blue);
+    background: var(--bg-card);
+    color: var(--accent-blue);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ip-collapsed-btn:active {
+    opacity: 0.85;
+}
+
+/* Сабмодалы поверх #sheet-selector-overlay (z-index: 999999) */
+.ip-submodal-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    background: var(--bg-overlay);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-sizing: border-box;
+}
+
+.ip-submodal-overlay--col {
+    z-index: 1000015;
+}
+
+.ip-submodal-overlay--sup {
+    z-index: 1000016;
+}
+
+.ip-submodal-card {
+    width: 96vw;
+    max-width: 440px;
+    max-height: 86dvh;
+    background: var(--bg-modal);
+    color: var(--text-main);
+    border: 1px solid var(--border-light);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.52);
+    box-sizing: border-box;
+}
+
+.ip-submodal-card--col {
+    max-width: 480px;
+}
+
+.ip-submodal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-main);
+    flex-shrink: 0;
+}
+
+.ip-submodal-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ip-submodal-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 700;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.ip-submodal-card > .ip-submodal-input {
+    width: calc(100% - 24px);
+    margin: 10px 12px 6px;
+}
+
+.ip-submodal-input--sm {
+    height: 32px;
+    font-size: 12.5px;
+    font-weight: 400;
+}
+
+.ip-submodal-custom-btn {
+    margin: 4px 12px 6px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px dashed var(--accent-green);
+    background: var(--bg-success-dim);
+    color: var(--accent-green);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+    align-items: center;
+    gap: 6px;
+}
+
+.ip-submodal-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ip-submodal-item {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-main);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 13.5px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.ip-submodal-item.is-selected {
+    border-color: var(--accent-green);
+    background: var(--bg-success-dim);
+    color: var(--accent-green);
+}
+
+.ip-submodal-empty {
+    padding: 20px 12px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.ip-submodal-footer {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border-main);
+    flex-shrink: 0;
+}
+
+/* Внутренность настройки колонки (#col-config-modal) */
+.ip-colcfg-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ip-colcfg-samples {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg-body);
+    border: 1px solid var(--border-main);
+}
+
+.ip-colcfg-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+    display: block;
+}
+
+.ip-colcfg-sample-vals {
+    font-size: 12px;
+    color: var(--text-main);
+    font-weight: 400;
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.ip-colcfg-toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+.ip-colcfg-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ip-colcfg-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-height: 24px;
+    align-items: center;
+}
+
+.ip-colcfg-chips-empty {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.ip-colcfg-chip {
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.ip-colcfg-chip--pos {
+    background: var(--ip-data-bg);
+    border-color: var(--ip-data-border);
+    color: var(--ip-data-text);
+}
+
+.ip-colcfg-chip--kaspi {
+    background: var(--ip-hdr-bg);
+    border-color: var(--ip-hdr-border);
+    color: var(--ip-hdr-text);
+}
+
+.ip-colcfg-multi-note {
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: var(--ip-doc-bg);
+    border: 1px solid var(--ip-doc-border);
+    color: var(--ip-doc-text);
+    font-size: 11.5px;
+    line-height: 1.35;
+    font-weight: 400;
+}
+
+.ip-colcfg-tag-lists {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 2px;
+}
+
+.ip-colcfg-sec-head {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.ip-colcfg-tag-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.ip-colcfg-tag-opt {
+    padding: 5px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.ip-colcfg-tag-opt.is-checked {
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: #ffffff;
+    font-weight: 700;
+}
+
+/* Кнопка возврата к разметке таблицы на экране сверки (#invoicePreviewArea) */
+.preview-reopen-layout-btn {
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 7px 12px;
+    border-radius: 7px;
+    border: 1px dashed var(--accent-blue);
+    background: var(--bg-panel);
+    color: var(--accent-blue);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+.preview-reopen-layout-btn:active {
+    opacity: 0.85;
+}
+
+@media (max-width: 420px) {
+    .ip-layout-overlay {
+        padding: 4px;
+    }
+    .ip-tools-bar {
+        padding: 6px 8px 5px;
+        gap: 5px;
+    }
+    .ip-tool-chip {
+        padding: 5px 7px;
+    }
+    .ip-context-bar {
+        padding: 6px 8px;
+    }
+    .ip-reset-btn {
+        padding: 0 8px;
+        font-size: 11.5px;
+    }
 }

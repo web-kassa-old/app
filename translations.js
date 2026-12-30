@@ -854,7 +854,7 @@ const translations = {
     help_close: "Понятно",
     help_income_title: "Шпаргалка: Приёмка товара",
     help_income_body:
-      '<ul><li><b>Excel без картинок:</b> перед загрузкой удалите фото из файла (<code>.xlsx</code>, <code>.xls</code>).</li><li><b>Многостраничные книги:</b> если в файле несколько листов, после выбора файла откроется окно предпросмотра — вы сможете выбрать и обработать нужные листы по очереди.</li><li><b>Два режима:</b> <span class="ctx-help-mode">Только в базу</span> — быстрое оприходование на склад; <span class="ctx-help-mode">База + Kaspi</span> — с заполнением характеристик (если есть список — выбирайте строго из него).</li></ul>',
+      '<ul><li><b>Excel без картинок:</b> перед загрузкой удалите фото из файла (<code>.xlsx</code>, <code>.xls</code>).</li><li><b>Единый предпросмотр и разметка:</b> сразу после загрузки файла откроется таблица с авторазметкой 4 блоками (<b>Поставщик</b>, <b>№ накладной</b>, <b>Шапка</b> и <b>Данные</b>). Если всё верно — нажмите <b>Далее</b>; если нужно — поправьте границы, отключите лишние колонки или задайте теги на строке <code>A, B, C...</code>.</li><li><b>Два режима:</b> <span class="ctx-help-mode">Только в базу</span> — быстрое оприходование на склад; <span class="ctx-help-mode">База + Kaspi</span> — с заполнением характеристик (если есть список — выбирайте строго из него).</li></ul>',
     help_kaspi_title: "Шпаргалка: Kaspi Магазин",
     help_kaspi_body:
       '<ul><li><b>Действующий каталог:</b> загрузите Excel-прайс из кабинета Kaspi через <span class="ctx-help-mode">Импорт прайса Kaspi</span>, а затем внесите остатки через скачанный файл <code>Initial_Stock</code>.</li><li><b>Шаблоны и выгрузка (↑):</b> пустые шаблоны категорий загружаются в <b>Настройки → Шаблоны Kaspi</b>; новые товары сначала оприходуются в режиме <span class="ctx-help-mode">База + Kaspi</span>, затем скачиваются в Excel через кнопку <code>↑</code>.</li><li><b>Кабинеты и заказы:</b> токены и комиссии настраиваются в таблице <code>Config → Kaspi_Accounts</code>; остатки общие, заказы синхронизируются автоматически по каждому кабинету.</li></ul>',
@@ -1134,6 +1134,57 @@ const translations = {
       'Обязательно поставьте галочку <b>Выбрать все / Select all</b> и нажмите <b>Продолжить / Continue</b>. <span class="step-hint">(Без галочек система не сможет создать таблицу магазина.)</span>',
     gperms_btn_proceed: "Понятно, перейти к установке",
     pin_resetting_data: "Сброс данных...",
+    layout_preview_title: "Разметка накладной",
+    layout_btn_reset: "Сбросить",
+    layout_btn_back_to_markup: "Разметка таблицы",
+    layout_multisheet_note:
+      "В книге несколько листов. Выбирайте только лист с нужной таблицей товаров, чтобы не загружать скрипт и базу лишними сводками.",
+    layout_eval_table: "📦 ~{count} поз.",
+    layout_eval_summary: "📋 Сводка",
+    layout_eval_empty: "⬜ Пусто",
+    layout_tool_supplier: "Поставщик",
+    layout_tool_docno: "№ накладной",
+    layout_tool_header: "Шапка",
+    layout_tool_data: "Данные",
+    layout_row_single: "стр. {row}",
+    layout_row_range: "стр. {from}–{to}",
+    layout_no_header_short: "без шапки",
+    layout_sup_placeholder: "Введите поставщика или выберите...",
+    layout_sup_pick_btn: "Список",
+    layout_sup_use_custom: "Использовать: «{val}»",
+    layout_sup_list_empty: "Поставщики не найдены — введите название выше",
+    layout_hint_tap_cell_supplier:
+      "Нажмите на ячейку с поставщиком в таблице, выберите из списка или введите вручную",
+    layout_doc_placeholder: "Введите № накладной...",
+    layout_doc_from_file: "Из файла",
+    layout_hint_tap_cell_docno:
+      "Нажмите на ячейку с номером документа в таблице или введите вручную",
+    layout_rows_from: "Строки:",
+    layout_btn_no_header: "Без шапки",
+    layout_hint_tap_header:
+      "Шаг 1 из 2: нажмите на первую строку шапки в таблице (или введите номера выше)",
+    layout_hint_tap_data:
+      "Шаг 1 из 2: нажмите на первую строку товаров в таблице (или введите номера выше)",
+    layout_hint_tap_end:
+      "Шаг 2 из 2: начало — стр. {row}. Нажмите конечную строку диапазона",
+    layout_numbering_skipped: "стр. {row} (1,2,3) пропущена",
+    layout_numbering_row_hint: "Строка нумерации колонок (пропущена автоматически)",
+    layout_meta_summary:
+      "Строк данных: {rows} из {totalRows} · Активных колонок: {cols} из {totalCols} · Нажмите на A, B, C для настройки колонки",
+    layout_btn_next_count: "Далее ({count}) ➔",
+    layout_err_no_cols: "Включите хотя бы одну колонку (нажмите на букву A, B, C...)",
+    layout_err_no_rows: "Укажите корректный диапазон строк таблицы данных",
+    layout_expand_middle: "⋯ Показать скрытые строки {from}–{to} (ещё {count}) ⋯",
+    layout_col_tap_hint: "Нажмите для настройки или отключения колонки",
+    layout_col_samples: "Примеры значений в колонке:",
+    layout_col_include: "Включить колонку в обработку",
+    layout_col_custom_name: "Своё название колонки (если нет шапки):",
+    layout_col_tags_title: "Назначение колонки (можно выбрать несколько):",
+    layout_col_tags_auto: "Автоопределение на следующем шаге",
+    layout_col_multitag_hint:
+      "Выбрано несколько полей: колонка пойдёт как сложная через SmartMapper — характеристики извлекутся точечно, а не скопируются целиком.",
+    layout_col_group_pos: "Базовые поля POS",
+    layout_col_group_kaspi: "Поля шаблона Kaspi",
   },
   kz: {
     btn_sale: "САТУ",
@@ -1990,7 +2041,7 @@ const translations = {
     help_close: "Түсінікті",
     help_income_title: "Жадынама: Тауарды қабылдау",
     help_income_body:
-      '<ul><li><b>Суретсіз Excel:</b> жүктемес бұрын файлдағы (<code>.xlsx</code>, <code>.xls</code>) фотосуреттерді өшіріңіз.</li><li><b>Көп парақты кітаптар:</b> егер файлда бірнеше парақ болса, файлды таңдаған соң алдын ала қарау терезесі ашылады — қажетті парақтарды таңдап, кезекпен өңдей аласыз.</li><li><b>Екі режим:</b> <span class="ctx-help-mode">Тек базаға</span> — қоймаға жылдам кіріске алу; <span class="ctx-help-mode">База + Kaspi</span> — сипаттамаларды толтырумен (тізім бар болса — тек содан таңдаңыз).</li></ul>',
+      '<ul><li><b>Суретсіз Excel:</b> жүктемес бұрын файлдағы (<code>.xlsx</code>, <code>.xls</code>) фотосуреттерді өшіріңіз.</li><li><b>Бірыңғай алдын ала қарау және белгілеу:</b> файл жүктелген соң 4 түсті блокпен автоматты белгіленген кесте ашылады (<b>Жеткізуші</b>, <b>Құжат №</b>, <b>Тақырып</b> және <b>Деректер</b>). Бәрі дұрыс болса — <b>Жалғастыру</b> басыңыз; қажет болса шекараларды түзетіп, артық бағандарды <code>A, B, C...</code> жолынан өшіріңіз.</li><li><b>Екі режим:</b> <span class="ctx-help-mode">Тек базаға</span> — қоймаға жылдам кіріске алу; <span class="ctx-help-mode">База + Kaspi</span> — сипаттамаларды толтырумен (тізім бар болса — тек содан таңдаңыз).</li></ul>',
     help_kaspi_title: "Жадынама: Kaspi Дүкен",
     help_kaspi_body:
       '<ul><li><b>Қолданыстағы каталог:</b> Kaspi кабинетіндегі Excel прайсын <span class="ctx-help-mode">Kaspi прайсын импорттау</span> арқылы жүктеп, кейін жүктелген <code>Initial_Stock</code> файлымен қалдықтарды енгізіңіз.</li><li><b>Шаблондар және жүктеу (↑):</b> бос санат шаблондары <b>Параметрлер → Kaspi шаблондары</b> бөлімінде жүктеледі; жаңа тауарлар алдымен <span class="ctx-help-mode">База + Kaspi</span> режимінде кіріске алынып, кейін <code>↑</code> түймесі арқылы Excel-ге жүктеледі.</li><li><b>Кабинеттер және тапсырыстар:</b> токендер мен комиссиялар <code>Config → Kaspi_Accounts</code> кестесінде бапталады; қалдықтар ортақ, тапсырыстар әр кабинет бойынша автоматты синхрондалады.</li></ul>',
@@ -2272,5 +2323,56 @@ const translations = {
       'Міндетті түрде <b>Выбрать все / Select all</b> құсбелгісін қойып, <b>Продолжить / Continue</b> басыңыз. <span class="step-hint">(Құсбелгісіз жүйе дүкен кестесін құра алмайды.)</span>',
     gperms_btn_proceed: "Түсінікті, орнатуға өту",
     pin_resetting_data: "Деректер тазалануда...",
+    layout_preview_title: "Жүкқұжатты белгілеу",
+    layout_btn_reset: "Қалпына келтіру",
+    layout_btn_back_to_markup: "Кестені белгілеу",
+    layout_multisheet_note:
+      "Кітапта бірнеше парақ бар. Скрипт пен базаны артық жиынтықтармен жүктемеу үшін тек қажетті тауар кестесі бар парақты таңдаңыз.",
+    layout_eval_table: "📦 ~{count} поз.",
+    layout_eval_summary: "📋 Жиынтық",
+    layout_eval_empty: "⬜ Бос",
+    layout_tool_supplier: "Жеткізуші",
+    layout_tool_docno: "Құжат №",
+    layout_tool_header: "Тақырып",
+    layout_tool_data: "Деректер",
+    layout_row_single: "{row}-жол",
+    layout_row_range: "{from}–{to} жол",
+    layout_no_header_short: "тақырыпсыз",
+    layout_sup_placeholder: "Жеткізушіні жазыңыз немесе таңдаңыз...",
+    layout_sup_pick_btn: "Тізім",
+    layout_sup_use_custom: "Қолдану: «{val}»",
+    layout_sup_list_empty: "Жеткізушілер табылмады — атауын жоғарыға жазыңыз",
+    layout_hint_tap_cell_supplier:
+      "Кестедегі жеткізуші ұяшығын басыңыз, тізімнен таңдаңыз немесе қолмен жазыңыз",
+    layout_doc_placeholder: "Жүкқұжат нөмірін жазыңыз...",
+    layout_doc_from_file: "Файлдан",
+    layout_hint_tap_cell_docno:
+      "Кестедегі құжат нөмірі ұяшығын басыңыз немесе қолмен жазыңыз",
+    layout_rows_from: "Жолдар:",
+    layout_btn_no_header: "Тақырыпсыз",
+    layout_hint_tap_header:
+      "1/2-қадам: кесте тақырыбының бірінші жолын басыңыз (немесе нөмірлерді жоғарыға жазыңыз)",
+    layout_hint_tap_data:
+      "1/2-қадам: тауарлардың бірінші жолын басыңыз (немесе нөмірлерді жоғарыға жазыңыз)",
+    layout_hint_tap_end:
+      "2/2-қадам: басы — {row}-жол. Аралықтың соңғы жолын басыңыз",
+    layout_numbering_skipped: "{row}-жол (1,2,3) өткізілді",
+    layout_numbering_row_hint: "Баған нөмірлеу жолы (автоматты түрде өткізілді)",
+    layout_meta_summary:
+      "Дерек жолдары: {rows} / {totalRows} · Белсенді бағандар: {cols} / {totalCols} · Бағанды баптау үшін A, B, C басыңыз",
+    layout_btn_next_count: "Жалғастыру ({count}) ➔",
+    layout_err_no_cols: "Кемінде бір бағанды қосыңыз (A, B, C... әрпін басыңыз)",
+    layout_err_no_rows: "Деректер кестесі жолдарының дұрыс аралығын көрсетіңіз",
+    layout_expand_middle: "⋯ Жасырын {from}–{to} жолдарды ашу (тағы {count}) ⋯",
+    layout_col_tap_hint: "Бағанды баптау немесе өшіру үшін басыңыз",
+    layout_col_samples: "Бағандағы мәндер мысалдары:",
+    layout_col_include: "Бағанды өңдеуге қосу",
+    layout_col_custom_name: "Өз баған атауы (тақырып болмаса):",
+    layout_col_tags_title: "Баған рөлі (бірнешеуін таңдауға болады):",
+    layout_col_tags_auto: "Келесі қадамда автоанықтау",
+    layout_col_multitag_hint:
+      "Бірнеше өріс таңдалды: баған SmartMapper арқылы күрделі ретінде бөлінеді — сипаттамалар толық жолмен көшірілмей, дәл алынады.",
+    layout_col_group_pos: "POS негізгі өрістері",
+    layout_col_group_kaspi: "Kaspi шаблонының өрістері",
   },
 };

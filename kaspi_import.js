@@ -116,6 +116,13 @@ function toggleIncomeModule() {
   window.mapper2State.logisticsBlock = "";
   window.mapper2State.logisticsBlockTouched = false;
   window.mapper2State.isInitialStock = false;
+  window.mapper2State.workbookSheets = null;
+  window.mapper2State.activeSheetIdx = 0;
+  window.mapper2State.layoutConfig = null;
+  window.mapper2State.layoutStructureKey = "";
+  window.mapper2State.compositeColHints = {};
+  window.mapper2State.compositeTargetSysKeys = {};
+  window.mapper2State.columnTagHints = {};
 
   // 🔥 ЖЕСТКИЙ СБРОС: Включаем режим ОБЫЧНОЙ ПРИЕМКИ
   window.isKaspiExportMode = false;
@@ -322,62 +329,6 @@ window.showComplexColumnSelector = function (headers, rows, templateData) {
   modal.appendChild(titleEl);
   modal.appendChild(descEl);
 
-  // Страховка на случай нестандартных файлов: выбор строки шапки вручную
-  const state = window.mapper2State || {};
-  if (state.rawSheet && Array.isArray(state.rawRows) && state.rawRows.length > 0) {
-    const manualHeaderBtn = document.createElement("button");
-    manualHeaderBtn.type = "button";
-    manualHeaderBtn.className = "complex-manual-header-btn";
-
-    const iconSpan = document.createElement("span");
-    iconSpan.textContent = "🧭";
-
-    const labelSpan = document.createElement("span");
-    labelSpan.setAttribute("data-i18n", "complex_manual_header_btn");
-    labelSpan.textContent = tr("complex_manual_header_btn");
-
-    manualHeaderBtn.appendChild(iconSpan);
-    manualHeaderBtn.appendChild(labelSpan);
-
-    manualHeaderBtn.addEventListener("click", async () => {
-      const sheetRowOffset = Number.isInteger(state.sheetRowOffset)
-        ? state.sheetRowOffset
-        : 0;
-      const currentExcelRow = Number.isInteger(state.selectedHeaderRowIdx)
-        ? state.selectedHeaderRowIdx + sheetRowOffset
-        : sheetRowOffset;
-
-      const pickedExcelRow = await openManualHeaderRowPickerModal(
-        state.rawSheet,
-        state.rawRows,
-        currentExcelRow,
-      );
-      if (pickedExcelRow === null) return;
-
-      const pickedRowIdx = Math.max(0, pickedExcelRow - sheetRowOffset);
-      const ok = applyParsedInvoiceTable(
-        state.rawRows,
-        state.rawSheet,
-        sheetRowOffset,
-        state.selectedSheetName || "",
-        { forcedHeaderRowIdx: pickedRowIdx },
-      );
-
-      if (!ok) return;
-
-      if (overlay.parentNode) {
-        overlay.parentNode.removeChild(overlay);
-      }
-      window.showComplexColumnSelector(
-        window.mapper2State.invoiceHeaders || [],
-        window.mapper2State.invoiceRows || [],
-        templateData,
-      );
-    });
-
-    modal.appendChild(manualHeaderBtn);
-  }
-
   const listEl = document.createElement("div");
   listEl.className = "complex-list";
 
@@ -460,8 +411,8 @@ window.showComplexColumnSelector = function (headers, rows, templateData) {
   backBtn.style.background = "var(--bg-card)";
   backBtn.style.color = "var(--text-main)";
   backBtn.style.border = "1px solid var(--border-main)";
-  backBtn.setAttribute("data-i18n", "inc_back");
-  backBtn.textContent = tr("inc_back");
+  backBtn.setAttribute("data-i18n", "layout_btn_back_to_markup");
+  backBtn.textContent = "← " + (tr("layout_btn_back_to_markup") || "Разметка таблицы");
 
   const nextBtn = document.createElement("button");
   nextBtn.type = "button";
@@ -481,11 +432,19 @@ window.showComplexColumnSelector = function (headers, rows, templateData) {
     window.applyLanguage();
   }
 
-  // Обработчик кнопки НАЗАД
+  // Обработчик кнопки НАЗАД — возврат к интерактивной разметке таблицы
   backBtn.addEventListener("click", () => {
     if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-    if (typeof window.navigateIncomeStep === "function")
+    if (
+      typeof window.reopenInvoiceLayoutPreview === "function" &&
+      window.mapper2State &&
+      Array.isArray(window.mapper2State.workbookSheets) &&
+      window.mapper2State.workbookSheets.length > 0
+    ) {
+      window.reopenInvoiceLayoutPreview("complex");
+    } else if (typeof window.navigateIncomeStep === "function") {
       window.navigateIncomeStep(1);
+    }
   });
 
   // Обработчик кнопки ДАЛЕЕ
@@ -2373,9 +2332,1558 @@ function applyParsedInvoiceTable(
   return true;
 }
 
-function openExcelSheetSelectorModal(validSheets, processedSheets, fileRegistryKey) {
+// =========================================================================
+// ЕДИНАЯ КАРТА ОБЪЕДИНЕНИЙ (ws['!merges']), АВТООЦЕНКА ЛИСТОВ И
+// ИНТЕРАКТИВНЫЙ ПРЕДПРОСМОТР РАЗМЕТКИ НАКЛАДНОЙ (v6.0.79)
+// =========================================================================
+
+function createSheetMergeModel(rawSheet) {
+  const MAX_COL_CAP = 60;
+  const anchorMap = new Map();
+  const cellToAnchor = new Map();
+
+  if (!rawSheet || typeof rawSheet !== "object") {
+    return {
+      isEmpty: true,
+      rowCount: 0,
+      colCount: 0,
+      anchorMap,
+      cellToAnchor,
+      getAnchor: (r, c) => ({ r, c, sr: r, er: r, sc: c, ec: c }),
+      getCell: () => null,
+      getText: () => "",
+      getCleanText: () => "",
+      getRawValue: () => "",
+    };
+  }
+
+  let maxRow = -1;
+  let maxCol = -1;
+
+  // Сканируем только реально заполненные ключи (O(populated), защита от пустых 1M строк Excel)
+  const keys = Object.keys(rawSheet);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!k || k.charCodeAt(0) === 33) continue; // '!'
+    const cell = rawSheet[k];
+    if (!cell) continue;
+    const text = formatSheetCellForPreview(cell);
+    if (text.trim() === "") continue;
+    let coord = null;
+    try {
+      coord = XLSX.utils.decode_cell(k);
+    } catch (_) {
+      continue;
+    }
+    if (!coord || coord.r < 0 || coord.c < 0 || coord.c >= MAX_COL_CAP) continue;
+    if (coord.r > maxRow) maxRow = coord.r;
+    if (coord.c > maxCol) maxCol = coord.c;
+  }
+
+  const rawMerges = Array.isArray(rawSheet["!merges"]) ? rawSheet["!merges"] : [];
+  for (let i = 0; i < rawMerges.length; i++) {
+    const m = rawMerges[i];
+    if (!m || !m.s || !m.e) continue;
+    const sr = Math.max(0, Math.min(m.s.r, m.e.r));
+    const er = Math.max(sr, Math.max(m.s.r, m.e.r));
+    const sc = Math.max(0, Math.min(m.s.c, m.e.c));
+    const ec = Math.min(MAX_COL_CAP - 1, Math.max(sc, Math.max(m.s.c, m.e.c)));
+    if (sc >= MAX_COL_CAP) continue;
+
+    const anchorCell = rawSheet[XLSX.utils.encode_cell({ r: sr, c: sc })];
+    const anchorText = formatSheetCellForPreview(anchorCell);
+    if (anchorText.trim() !== "") {
+      if (er > maxRow) maxRow = er;
+      if (ec > maxCol) maxCol = ec;
+    }
+
+    if (er === sr && ec === sc) continue;
+    const aKey = `${sr}:${sc}`;
+    if (anchorMap.has(aKey) || cellToAnchor.has(aKey)) continue;
+
+    const info = {
+      sr,
+      er,
+      sc,
+      ec,
+      rowspan: er - sr + 1,
+      colspan: ec - sc + 1,
+    };
+    anchorMap.set(aKey, info);
+    for (let r = sr; r <= er; r++) {
+      for (let c = sc; c <= ec; c++) {
+        cellToAnchor.set(`${r}:${c}`, info);
+      }
+    }
+  }
+
+  if (maxRow < 0 || maxCol < 0) {
+    return {
+      isEmpty: true,
+      rowCount: 0,
+      colCount: 0,
+      anchorMap,
+      cellToAnchor,
+      getAnchor: (r, c) => ({ r, c, sr: r, er: r, sc: c, ec: c }),
+      getCell: () => null,
+      getText: () => "",
+      getCleanText: () => "",
+      getRawValue: () => "",
+    };
+  }
+
+  const rowCount = maxRow + 1;
+  const colCount = Math.min(MAX_COL_CAP, maxCol + 1);
+
+  const getAnchor = (r, c) => {
+    const m = cellToAnchor.get(`${r}:${c}`);
+    if (m) return { r: m.sr, c: m.sc, sr: m.sr, er: m.er, sc: m.sc, ec: m.ec };
+    return { r, c, sr: r, er: r, sc: c, ec: c };
+  };
+
+  const getCell = (r, c) => {
+    if (r < 0 || c < 0 || r >= rowCount || c >= colCount) return null;
+    const a = getAnchor(r, c);
+    return rawSheet[XLSX.utils.encode_cell({ r: a.r, c: a.c })] || null;
+  };
+
+  const getText = (r, c) => formatSheetCellForPreview(getCell(r, c));
+
+  const getCleanText = (r, c) => cleanInvoiceCellText(getText(r, c));
+
+  const getRawValue = (r, c) => {
+    const cell = getCell(r, c);
+    if (!cell) return "";
+    if (cell.t === "n" && typeof cell.v === "number" && Number.isFinite(cell.v)) {
+      return cell.v;
+    }
+    return cleanInvoiceCellText(formatSheetCellForPreview(cell));
+  };
+
+  const getRowArray = (r) => {
+    const arr = new Array(colCount);
+    for (let c = 0; c < colCount; c++) {
+      arr[c] = getRawValue(r, c);
+    }
+    return arr;
+  };
+
+  return {
+    isEmpty: false,
+    rawSheet,
+    rowCount,
+    colCount,
+    anchorMap,
+    cellToAnchor,
+    getAnchor,
+    getCell,
+    getText,
+    getCleanText,
+    getRawValue,
+    getRowArray,
+  };
+}
+
+function getAvailablePosSuppliers() {
+  const list = [];
+  const seen = new Set();
+  const pushVal = (v) => {
+    const raw =
+      v && typeof v === "object"
+        ? v.name || v.supplier || v.title || v.label || ""
+        : v;
+    const clean = String(raw || "").trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    if (seen.has(low)) return;
+    seen.add(low);
+    list.push(clean);
+  };
+
+  if (Array.isArray(window.suppliersList)) window.suppliersList.forEach(pushVal);
+  if (Array.isArray(window.suppliers)) window.suppliers.forEach(pushVal);
+  ["suppliers_cache", "suppliersCache"].forEach((k) => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(k) || "[]");
+      if (Array.isArray(parsed)) parsed.forEach(pushVal);
+    } catch (_) {}
+  });
+
+  return list.sort((a, b) => a.localeCompare(b, "ru"));
+}
+
+function extractDocNoFromFileName(fileName) {
+  const raw = String(fileName || "").trim();
+  if (!raw) return "";
+  let base = raw.replace(/\.(?:xlsx|xls|xlsm|csv|ods)$/i, "").trim();
+  if (!base) return "";
+  // Если в имени есть явный номер вида №123 / #123 / INV-2025-01
+  const explicitMatch = base.match(
+    /(?:№|#|inv(?:oice)?[\s._-]*|doc[\s._-]*|накл(?:адная)?[\s._-]*)([A-Za-zА-Яа-я0-9][A-Za-zА-Яа-я0-9._\/\-]{1,40})/i,
+  );
+  if (explicitMatch && explicitMatch[1] && /\d/.test(explicitMatch[1])) {
+    return explicitMatch[1].replace(/^[\s._\-]+|[\s._\-]+$/g, "").slice(0, 50);
+  }
+  const cleaned = base
+    .replace(/\s+/g, " ")
+    .replace(/^[\s._\-]+|[\s._\-]+$/g, "")
+    .slice(0, 50);
+  if (cleaned && /\d/.test(cleaned) && cleaned.length >= 2) {
+    return cleaned;
+  }
+  return cleaned.length >= 2 && cleaned.length <= 40 ? cleaned : "";
+}
+
+function generateDefaultInvoiceDocNo() {
+  const now = new Date();
+  return `IN-${String(now.getDate()).padStart(2, "0")}.${String(
+    now.getMonth() + 1,
+  ).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(
+    now.getMinutes(),
+  ).padStart(2, "0")}`;
+}
+
+function isColumnNumberingRow(model, r) {
+  if (!model || r < 0 || r >= model.rowCount) return false;
+  const nums = [];
+  let nonEmpty = 0;
+  const seenAnchors = new Set();
+
+  for (let c = 0; c < model.colCount; c++) {
+    const a = model.getAnchor(r, c);
+    const aKey = `${a.r}:${a.c}`;
+    if (seenAnchors.has(aKey)) continue;
+    seenAnchors.add(aKey);
+
+    const txt = model.getCleanText(r, c);
+    if (!txt) continue;
+    nonEmpty++;
+    const m = txt.match(/^(\d{1,2})[.)]?$/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n >= 1 && n <= 60) nums.push(n);
+    }
+  }
+
+  if (nonEmpty < 3 || nums.length < 3) return false;
+  if (nums.length / nonEmpty < 0.7) return false;
+  if (nums[0] > 2) return false;
+
+  let incSteps = 0;
+  for (let i = 1; i < nums.length; i++) {
+    if (nums[i] > nums[i - 1] && nums[i] - nums[i - 1] <= 3) {
+      incSteps++;
+    } else if (nums[i] < nums[i - 1]) {
+      return false;
+    }
+  }
+  return incSteps >= Math.max(2, nums.length - 2);
+}
+
+function extractInvoiceSupplierWithMeta(model, dict, maxScanRow) {
+  if (!model || model.isEmpty) return { value: "", cell: null, source: "none" };
+  const limit = Math.min(
+    model.rowCount,
+    Number.isInteger(maxScanRow) && maxScanRow > 0 ? maxScanRow : 20,
+  );
+  const scanRows = [];
+  for (let r = 0; r < limit; r++) {
+    scanRows.push(model.getRowArray(r));
+  }
+  const value = extractInvoiceSupplier(scanRows, dict);
+  if (!value) return { value: "", cell: null, source: "none" };
+
+  const normVal = value.toLowerCase().replace(/\s+/g, " ").trim();
+  let foundCell = null;
+  for (let r = 0; r < limit && !foundCell; r++) {
+    for (let c = 0; c < model.colCount; c++) {
+      const txt = model.getCleanText(r, c).toLowerCase();
+      if (!txt) continue;
+      if (txt === normVal || txt.includes(normVal)) {
+        const a = model.getAnchor(r, c);
+        foundCell = { r: a.r, c: a.c };
+        break;
+      }
+    }
+  }
+  return { value, cell: foundCell, source: foundCell ? "auto_cell" : "auto" };
+}
+
+function extractInvoiceDocNoWithMeta(model, dict, fileName, maxScanRow) {
+  if (model && !model.isEmpty) {
+    const limit = Math.min(
+      model.rowCount,
+      Number.isInteger(maxScanRow) && maxScanRow > 0 ? maxScanRow : 20,
+    );
+    const scanRows = [];
+    for (let r = 0; r < limit; r++) {
+      scanRows.push(model.getRowArray(r));
+    }
+    const value = extractInvoiceDocNo(scanRows, dict);
+    if (value) {
+      const normVal = value.toLowerCase().replace(/\s+/g, " ").trim();
+      let foundCell = null;
+      for (let r = 0; r < limit && !foundCell; r++) {
+        for (let c = 0; c < model.colCount; c++) {
+          const txt = model.getCleanText(r, c).toLowerCase();
+          if (!txt) continue;
+          if (txt === normVal || txt.includes(normVal)) {
+            const a = model.getAnchor(r, c);
+            foundCell = { r: a.r, c: a.c };
+            break;
+          }
+        }
+      }
+      return { value, cell: foundCell, source: foundCell ? "auto_cell" : "auto" };
+    }
+  }
+
+  const fromFile = extractDocNoFromFileName(fileName);
+  if (fromFile) {
+    return { value: fromFile, cell: null, source: "filename" };
+  }
+  return { value: generateDefaultInvoiceDocNo(), cell: null, source: "default" };
+}
+
+function buildMultiRowHeaders(
+  model,
+  headerStartRow,
+  headerEndRow,
+  colIndices,
+  colTagAssignments,
+  tr,
+) {
+  const headers = [];
+  const assignments = colTagAssignments || {};
+  const hasHeaderZone =
+    Number.isInteger(headerStartRow) &&
+    Number.isInteger(headerEndRow) &&
+    headerStartRow >= 0 &&
+    headerEndRow >= headerStartRow &&
+    headerStartRow < model.rowCount;
+
+  const hEnd = hasHeaderZone ? Math.min(headerEndRow, model.rowCount - 1) : -1;
+
+  for (let i = 0; i < colIndices.length; i++) {
+    const c = colIndices[i];
+    const assign = assignments[c] || null;
+    if (assign && String(assign.customName || "").trim()) {
+      headers.push(String(assign.customName).trim());
+      continue;
+    }
+
+    let built = "";
+    if (hasHeaderZone) {
+      const parts = [];
+      const seenLower = new Set();
+
+      for (let r = headerStartRow; r <= hEnd; r++) {
+        const a = model.getAnchor(r, c);
+        const txt = model.getCleanText(r, c);
+        if (!txt || txt.length > 45) continue;
+
+        // Если это верхняя строка многоэтажной шапки с широким горизонтальным merge
+        // над разными подколонками (например, SPECIFICATION над Code|Brand|Size), пропускаем групповой префикс
+        if (r < hEnd && a.ec - a.sc >= 1) {
+          const subLabels = new Set();
+          for (let sc = a.sc; sc <= Math.min(a.ec, model.colCount - 1); sc++) {
+            for (let sr = r + 1; sr <= hEnd; sr++) {
+              const subTxt = model.getCleanText(sr, sc);
+              if (subTxt && subTxt.toLowerCase() !== txt.toLowerCase() && !isUnitOrCurrencyLabel(subTxt)) {
+                subLabels.add(subTxt.toLowerCase());
+              }
+            }
+          }
+          if (subLabels.size >= 2) {
+            continue;
+          }
+        }
+
+        const low = txt.toLowerCase();
+        if (seenLower.has(low)) continue;
+        seenLower.add(low);
+        parts.push(txt);
+      }
+
+      if (parts.length === 1) {
+        built = parts[0];
+      } else if (parts.length >= 2) {
+        const last = parts[parts.length - 1];
+        if (isUnitOrCurrencyLabel(last)) {
+          built = `${parts.slice(0, -1).join(" ")} (${last})`;
+        } else {
+          built = parts.join(" ");
+        }
+      }
+    }
+
+    if (!built && assign && Array.isArray(assign.tags) && assign.tags.length > 0) {
+      built = assign.tags.map((tg) => tg.label || tg.sysKey).join(" + ");
+    }
+    if (!built) {
+      const colLetter = XLSX.utils.encode_col(c);
+      built = `${(tr && tr("col_prefix")) || "Колонка"} ${colLetter}`;
+    }
+    headers.push(built);
+  }
+
+  return headers;
+}
+
+function getColumnSignificanceMap(model, layout, dict, templateData) {
+  const sigMap = {};
+  if (!model || model.isEmpty || !layout) return sigMap;
+
+  const allCols = [];
+  for (let c = 0; c < model.colCount; c++) allCols.push(c);
+
+  const rawHeaders = buildMultiRowHeaders(
+    model,
+    layout.headerStartRow,
+    layout.headerEndRow,
+    allCols,
+    layout.colTagAssignments,
+    null,
+  );
+
+  // Собираем словарь POS и Kaspi (вкл. mapper_memory)
+  const posWords = new Set([
+    "name", "item", "product", "description", "товар", "наименование", "описание",
+    "qty", "quantity", "pcs", "sets", "кол-во", "количество", "шт",
+    "price", "unit price", "cost", "цена", "стоимость", "usd", "kzt", "eur", "rub", "cny",
+    "barcode", "code", "sku", "id", "article", "артикул", "штрихкод", "код",
+    "cbm", "volume", "объем", "объём", "weight", "вес", "brand", "бренд", "size", "размер", "pattern", "модель",
+  ]);
+  if (dict && typeof dict === "object") {
+    Object.keys(dict).forEach((k) => {
+      const arr = Array.isArray(dict[k]) ? dict[k] : String(dict[k] || "").split(",");
+      arr.forEach((s) => {
+        const clean = String(s || "").trim().toLowerCase();
+        if (clean) posWords.add(clean);
+      });
+    });
+  }
+
+  const kaspiWords = new Set();
+  if (window.currentImportMode === "kaspi" && templateData) {
+    if (Array.isArray(templateData.humanNames)) {
+      templateData.humanNames.forEach((h) => {
+        const clean = String(h || "").replace(/\*/g, "").trim().toLowerCase();
+        if (clean && !clean.includes("артикул")) kaspiWords.add(clean);
+      });
+    }
+    if (templateData.memoryJson) {
+      try {
+        const mem =
+          typeof templateData.memoryJson === "string"
+            ? JSON.parse(templateData.memoryJson)
+            : templateData.memoryJson;
+        if (mem && typeof mem === "object") {
+          Object.keys(mem).forEach((k) => {
+            if (k.startsWith("_") || k.toLowerCase() === "merchant_sku") return;
+            const vals = Array.isArray(mem[k]) ? mem[k] : [mem[k]];
+            vals.forEach((v) => {
+              const clean = String(v || "").trim().toLowerCase();
+              if (clean) kaspiWords.add(clean);
+            });
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  for (let c = 0; c < model.colCount; c++) {
+    const hdr = String(rawHeaders[c] || "").trim();
+    const low = hdr.toLowerCase();
+    const compact = low.replace(/\s+/g, "");
+    if (!low || /^колонка\s+[a-z]+$/i.test(low)) continue;
+
+    let isKaspi = false;
+    let isPos = false;
+
+    if (kaspiWords.size > 0) {
+      for (const kw of kaspiWords) {
+        if (low === kw || (kw.length >= 3 && low.includes(kw))) {
+          isKaspi = true;
+          break;
+        }
+      }
+    }
+
+    if (typeof window.getColumnHeaderHint === "function" && window.getColumnHeaderHint(hdr)) {
+      isPos = true;
+    } else {
+      for (const pw of posWords) {
+        const pwCompact = pw.replace(/\s+/g, "");
+        if (low === pw || compact === pwCompact || (pw.length >= 4 && low.includes(pw))) {
+          isPos = true;
+          break;
+        }
+      }
+    }
+
+    if (isPos || isKaspi) {
+      sigMap[c] = {
+        kind: isPos ? "pos" : "kaspi",
+        header: hdr,
+      };
+    }
+  }
+
+  return sigMap;
+}
+
+function autoDetectInvoiceLayout(model, dict, fileName, templateData, sheetName) {
+  if (!model || model.isEmpty) {
+    return {
+      supplier: "",
+      supplierCell: null,
+      docNo: extractDocNoFromFileName(fileName) || generateDefaultInvoiceDocNo(),
+      docNoCell: null,
+      headerStartRow: -1,
+      headerEndRow: -1,
+      numberingRow: null,
+      dataStartRow: 0,
+      dataEndRow: -1,
+      activeCols: [],
+      nonEmptyCols: [],
+      colTagAssignments: {},
+      estimatedDataRows: 0,
+    };
+  }
+
+  // Строим плотные строки 0..rowCount-1 (без смещений!) для точного автопоиска границ
+  const denseRows = new Array(model.rowCount);
+  for (let r = 0; r < model.rowCount; r++) {
+    denseRows[r] = model.getRowArray(r);
+  }
+
+  const isInitial = isInitialStockUpload(fileName, sheetName);
+  const parsed = parseInvoiceTableFromSheet(
+    denseRows,
+    model.rawSheet,
+    0,
+    dict,
+    { isInitialStock: isInitial },
+  );
+
+  let headerEndRow = parsed.headerIdx >= 0 ? parsed.headerIdx : -1;
+  let headerStartRow = headerEndRow;
+
+  // Проверяем до 2 строк вверх для многоэтажной шапки (2–3 строки)
+  if (headerEndRow > 0) {
+    for (let up = 1; up <= 2; up++) {
+      const candRowIdx = headerEndRow - up;
+      if (candRowIdx < 0) break;
+      if (isValidUpperHeaderRow(denseRows[candRowIdx], model.rawSheet, candRowIdx)) {
+        headerStartRow = candRowIdx;
+      } else {
+        break;
+      }
+    }
+  }
+
+  // Проверяем строку нумерации колонок (1 | 2 | 3...) сразу под шапкой
+  let numberingRow = null;
+  let dataStartRow = headerEndRow >= 0 ? headerEndRow + 1 : 0;
+  if (headerEndRow >= 0 && dataStartRow < model.rowCount && isColumnNumberingRow(model, dataStartRow)) {
+    numberingRow = dataStartRow;
+    dataStartRow = numberingRow + 1;
+  }
+
+  // Ищем нижнюю границу таблицы данных (dataEndRow)
+  let dataEndRow = -1;
+  let estimatedDataRows = 0;
+  let strikes = 0;
+  const expectedCols = Math.max(2, model.colCount);
+
+  for (let r = dataStartRow; r < model.rowCount; r++) {
+    const row = denseRows[r];
+    const filled = row.filter((c) => cleanInvoiceCellText(c) !== "").length;
+    if (filled === 0) {
+      if (isInitial) continue;
+      strikes++;
+      if (strikes >= 2) break;
+      continue;
+    }
+    if (!isInitial && isFooterInvoiceRow(row, model.rawSheet, r, expectedCols)) {
+      break;
+    }
+    const uniqueCount = getUniqueRowTexts(row).length;
+    const numCount = row.filter((c) => isNumericLikeCell(c)).length;
+    const minCols = expectedCols <= 2 ? 2 : 3;
+    if (filled >= minCols && uniqueCount >= minCols && numCount >= 1) {
+      dataEndRow = r;
+      estimatedDataRows++;
+      strikes = 0;
+    } else if (isInitial) {
+      continue;
+    } else {
+      strikes++;
+      if (strikes >= 2) break;
+    }
+  }
+
+  if (dataEndRow < dataStartRow && dataStartRow < model.rowCount) {
+    // Фоллбэк: если таблица без явных цифр (например, прайс без цен), берём до последней непустой строки
+    for (let r = model.rowCount - 1; r >= dataStartRow; r--) {
+      const hasAny = denseRows[r].some((c) => cleanInvoiceCellText(c) !== "");
+      if (hasAny) {
+        dataEndRow = r;
+        break;
+      }
+    }
+  }
+
+  // По умолчанию включены ВСЕ непустые колонки в зоне таблицы (headerStartRow..dataEndRow)
+  const scanTop = headerStartRow >= 0 ? headerStartRow : dataStartRow;
+  const scanBot = dataEndRow >= scanTop ? dataEndRow : model.rowCount - 1;
+  const nonEmptyCols = [];
+  for (let c = 0; c < model.colCount; c++) {
+    let hasVal = false;
+    for (let r = Math.max(0, scanTop); r <= Math.min(model.rowCount - 1, scanBot); r++) {
+      if (model.getCleanText(r, c) !== "") {
+        hasVal = true;
+        break;
+      }
+    }
+    if (hasVal) nonEmptyCols.push(c);
+  }
+
+  // Поставщик и № накладной (ищем до начала шапки или в первых 20 строках)
+  const metaScanLimit = headerStartRow > 1 ? Math.min(25, headerStartRow) : Math.min(20, model.rowCount);
+  const supMeta = extractInvoiceSupplierWithMeta(model, dict, metaScanLimit);
+  const docMeta = extractInvoiceDocNoWithMeta(model, dict, fileName, metaScanLimit);
+
+  return {
+    supplier: supMeta.value || "",
+    supplierCell: supMeta.cell,
+    docNo: docMeta.value || "",
+    docNoCell: docMeta.cell,
+    headerStartRow,
+    headerEndRow,
+    numberingRow,
+    dataStartRow,
+    dataEndRow,
+    activeCols: nonEmptyCols.slice(),
+    nonEmptyCols: nonEmptyCols.slice(),
+    colTagAssignments: {},
+    estimatedDataRows,
+  };
+}
+
+function cloneInvoiceLayout(layout) {
+  if (!layout) return null;
+  const clonedTags = {};
+  if (layout.colTagAssignments && typeof layout.colTagAssignments === "object") {
+    Object.keys(layout.colTagAssignments).forEach((k) => {
+      const entry = layout.colTagAssignments[k];
+      if (!entry) return;
+      clonedTags[k] = {
+        customName: String(entry.customName || ""),
+        tags: Array.isArray(entry.tags)
+          ? entry.tags.map((tg) => Object.assign({}, tg))
+          : [],
+      };
+    });
+  }
+  return {
+    supplier: String(layout.supplier || ""),
+    supplierCell: layout.supplierCell
+      ? { r: layout.supplierCell.r, c: layout.supplierCell.c }
+      : null,
+    docNo: String(layout.docNo || ""),
+    docNoCell: layout.docNoCell
+      ? { r: layout.docNoCell.r, c: layout.docNoCell.c }
+      : null,
+    headerStartRow: layout.headerStartRow,
+    headerEndRow: layout.headerEndRow,
+    numberingRow: layout.numberingRow !== undefined ? layout.numberingRow : null,
+    dataStartRow: layout.dataStartRow,
+    dataEndRow: layout.dataEndRow,
+    activeCols: Array.isArray(layout.activeCols) ? layout.activeCols.slice() : [],
+    nonEmptyCols: Array.isArray(layout.nonEmptyCols) ? layout.nonEmptyCols.slice() : [],
+    colTagAssignments: clonedTags,
+    estimatedDataRows: layout.estimatedDataRows || 0,
+  };
+}
+
+function computeLayoutStructureKey(sheetIdx, layout) {
+  if (!layout) return "";
+  const sortedCols = (Array.isArray(layout.activeCols) ? layout.activeCols : [])
+    .slice()
+    .sort((a, b) => a - b);
+  const tagParts = Object.keys(layout.colTagAssignments || {})
+    .sort((a, b) => Number(a) - Number(b))
+    .map((c) => {
+      const entry = layout.colTagAssignments[c];
+      const name = String((entry && entry.customName) || "").trim();
+      const tks = ((entry && entry.tags) || [])
+        .map((t) => String(t.sysKey || ""))
+        .sort()
+        .join(",");
+      return `${c}:${name}:${tks}`;
+    });
+  return JSON.stringify({
+    s: sheetIdx,
+    hs: layout.headerStartRow,
+    he: layout.headerEndRow,
+    nr: layout.numberingRow,
+    ds: layout.dataStartRow,
+    de: layout.dataEndRow,
+    cols: sortedCols,
+    tags: tagParts,
+  });
+}
+
+function evaluateWorkbookSheets(workbook, dict, fileName, templateData, processedSheets) {
+  const sheets = [];
+  const names = Array.isArray(workbook.SheetNames) ? workbook.SheetNames : [];
+
+  for (let i = 0; i < names.length; i++) {
+    const sName = names[i];
+    const rawSheet = workbook.Sheets[sName];
+    const model = createSheetMergeModel(rawSheet);
+    if (model.isEmpty) {
+      sheets.push({
+        name: sName,
+        rawSheet,
+        model,
+        evalKind: "empty",
+        estimatedRows: 0,
+        initialLayout: autoDetectInvoiceLayout(model, dict, fileName, templateData, sName),
+        currentLayout: null,
+      });
+      continue;
+    }
+
+    const autoLayout = autoDetectInvoiceLayout(model, dict, fileName, templateData, sName);
+    const hasTable =
+      autoLayout.headerEndRow >= 0 && autoLayout.estimatedDataRows >= 1;
+    sheets.push({
+      name: sName,
+      rawSheet,
+      model,
+      evalKind: hasTable ? "table" : "summary",
+      estimatedRows: autoLayout.estimatedDataRows || 0,
+      initialLayout: cloneInvoiceLayout(autoLayout),
+      currentLayout: cloneInvoiceLayout(autoLayout),
+    });
+  }
+
+  // Автовыбор лучшего листа: приоритет необработанному листу с таблицей и макс. числом строк
+  let recommendedIdx = 0;
+  let bestScore = -1;
+  const processedSet = new Set(Array.isArray(processedSheets) ? processedSheets : []);
+
+  sheets.forEach((sh, idx) => {
+    let score = 0;
+    if (sh.evalKind === "table") {
+      score += 10000 + Math.min(sh.estimatedRows, 5000);
+      if (!processedSet.has(sh.name)) score += 50000;
+    } else if (sh.evalKind === "summary") {
+      score += 100 + Math.min(sh.model.rowCount, 500);
+      if (!processedSet.has(sh.name)) score += 50;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      recommendedIdx = idx;
+    }
+  });
+
+  return { sheets, recommendedIdx };
+}
+
+function getColumnTagOptions(templateData, tr) {
+  const posFields = [
+    { sysKey: "name", label: tr("pos_name") || "Наименование", isKaspi: false, req: true },
+    { sysKey: "qty", label: tr("pos_qty") || "Количество", isKaspi: false, req: true },
+    { sysKey: "price", label: tr("pos_price") || "Цена закупа", isKaspi: false, req: true },
+    { sysKey: "barcode", label: tr("pos_barcode") || "Код / Штрихкод", isKaspi: false, req: false },
+    { sysKey: "cbm", label: tr("pos_cbm") || "Объем (CBM)", isKaspi: false, req: false },
+    { sysKey: "weight", label: tr("pos_weight") || "Вес (кг)", isKaspi: false, req: false },
+  ];
+
+  const kaspiFields = [];
+  if (
+    window.currentImportMode === "kaspi" &&
+    templateData &&
+    Array.isArray(templateData.systemKeys) &&
+    Array.isArray(templateData.humanNames)
+  ) {
+    const reqs = Array.isArray(templateData.requirements) ? templateData.requirements : [];
+    const seen = new Set();
+    for (let i = 0; i < templateData.systemKeys.length; i++) {
+      const sk = String(templateData.systemKeys[i] || "").trim();
+      const hn = String(templateData.humanNames[i] || "").trim();
+      if (!sk || !hn) continue;
+      // Критический инвариант: merchant_sku всегда заполняется штрихкодом БД
+      if (sk.toLowerCase().includes("sku") || hn.toLowerCase().includes("артикул")) {
+        continue;
+      }
+      if (seen.has(sk)) continue;
+      seen.add(sk);
+      const reqStr = String(reqs[i] || "").toLowerCase();
+      const isReq = reqStr.includes("обязательн") && !reqStr.includes("необязательн");
+      kaspiFields.push({
+        sysKey: sk,
+        label: hn,
+        humanName: hn,
+        isKaspi: true,
+        req: isReq,
+      });
+    }
+  }
+
+  return { posFields, kaspiFields };
+}
+
+function openLayoutSupplierPickerModal(currentVal) {
   return new Promise((resolve) => {
     const tr = getSheetPreviewTranslator();
+    const existing = document.getElementById("layout-supplier-picker-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    const suppliers = getAvailablePosSuppliers();
+
+    const overlay = document.createElement("div");
+    overlay.id = "layout-supplier-picker-overlay";
+    overlay.className = "ip-submodal-overlay ip-submodal-overlay--sup";
+
+    const cleanup = () => {
+      document.removeEventListener("keydown", onKey);
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    };
+    const close = (val) => {
+      cleanup();
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close(null);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close(null);
+    });
+
+    const card = document.createElement("div");
+    card.className = "ip-submodal-card";
+
+    const hdr = document.createElement("div");
+    hdr.className = "ip-submodal-header";
+    const title = document.createElement("div");
+    title.className = "ip-submodal-title";
+    title.textContent = tr("modal_choose_supplier") || "Выберите поставщика";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "modal-close-btn";
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => close(null));
+    hdr.appendChild(title);
+    hdr.appendChild(closeBtn);
+
+    const searchInput = document.createElement("input");
+    searchInput.type = "text";
+    searchInput.className = "ip-submodal-input";
+    searchInput.value = String(currentVal || "");
+    searchInput.placeholder = tr("modal_search_supplier") || "Поиск или новый поставщик...";
+
+    const customBtn = document.createElement("button");
+    customBtn.type = "button";
+    customBtn.className = "ip-submodal-custom-btn";
+    customBtn.style.display = "none";
+
+    const listEl = document.createElement("div");
+    listEl.className = "ip-submodal-list";
+
+    const renderList = (query) => {
+      const q = String(query || "").trim();
+      const qLow = q.toLowerCase();
+      listEl.textContent = "";
+
+      const filtered = qLow
+        ? suppliers.filter((s) => s.toLowerCase().includes(qLow))
+        : suppliers;
+
+      const exactExists =
+        q !== "" && suppliers.some((s) => s.toLowerCase() === qLow);
+
+      if (q && !exactExists) {
+        customBtn.style.display = "flex";
+        customBtn.textContent = `✍️ ${tr("layout_sup_use_custom", { val: q })}`;
+        customBtn.onclick = () => close(q);
+      } else {
+        customBtn.style.display = "none";
+      }
+
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "ip-submodal-empty";
+        empty.textContent = tr("layout_sup_list_empty");
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const curLow = String(currentVal || "").trim().toLowerCase();
+      filtered.forEach((sName) => {
+        const itemBtn = document.createElement("button");
+        itemBtn.type = "button";
+        itemBtn.className =
+          curLow && sName.toLowerCase() === curLow
+            ? "ip-submodal-item is-selected"
+            : "ip-submodal-item";
+        itemBtn.textContent = sName;
+        itemBtn.addEventListener("click", () => close(sName));
+        listEl.appendChild(itemBtn);
+      });
+    };
+
+    searchInput.addEventListener("input", () => renderList(searchInput.value));
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const v = searchInput.value.trim();
+        if (v) close(v);
+      }
+    });
+
+    card.appendChild(hdr);
+    card.appendChild(searchInput);
+    card.appendChild(customBtn);
+    card.appendChild(listEl);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    renderList(searchInput.value);
+    setTimeout(() => searchInput.focus(), 30);
+  });
+}
+
+function openColumnConfigModal(colIdx, model, layout, templateData) {
+  return new Promise((resolve) => {
+    const tr = getSheetPreviewTranslator();
+    const existing = document.getElementById("col-config-modal");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    const colLetter = XLSX.utils.encode_col(colIdx);
+    const autoHeaderArr = buildMultiRowHeaders(
+      model,
+      layout.headerStartRow,
+      layout.headerEndRow,
+      [colIdx],
+      {},
+      tr,
+    );
+    const autoHeader = autoHeaderArr[0] || `${tr("col_prefix")} ${colLetter}`;
+
+    const isInitiallyActive = layout.activeCols.includes(colIdx);
+    const prevAssign = (layout.colTagAssignments && layout.colTagAssignments[colIdx]) || {
+      customName: "",
+      tags: [],
+    };
+
+    let draftActive = isInitiallyActive;
+    let draftCustomName = String(prevAssign.customName || "");
+    const selectedMap = new Map();
+    (prevAssign.tags || []).forEach((tg) => {
+      if (tg && tg.sysKey) selectedMap.set(tg.sysKey, Object.assign({}, tg));
+    });
+
+    // Собираем до 3 примеров значений из зоны данных
+    const samples = [];
+    const rFrom = Math.max(0, layout.dataStartRow);
+    const rTo = Math.min(model.rowCount - 1, Math.max(rFrom, layout.dataEndRow));
+    for (let r = rFrom; r <= rTo && samples.length < 3; r++) {
+      const txt = model.getCleanText(r, colIdx);
+      if (txt && !samples.includes(txt)) samples.push(txt);
+    }
+
+    const { posFields, kaspiFields } = getColumnTagOptions(templateData, tr);
+
+    const overlay = document.createElement("div");
+    overlay.id = "col-config-modal";
+    overlay.className = "ip-submodal-overlay ip-submodal-overlay--col";
+
+    const cleanup = () => {
+      document.removeEventListener("keydown", onKey);
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    };
+    const cancel = () => {
+      cleanup();
+      resolve(null);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancel();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) cancel();
+    });
+
+    const card = document.createElement("div");
+    card.className = "ip-submodal-card ip-submodal-card--col";
+
+    const hdr = document.createElement("div");
+    hdr.className = "ip-submodal-header";
+    const title = document.createElement("div");
+    title.className = "ip-submodal-title";
+    title.textContent = `${tr("col_prefix")} ${colLetter} · ${autoHeader}`;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "modal-close-btn";
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", cancel);
+    hdr.appendChild(title);
+    hdr.appendChild(closeBtn);
+
+    const body = document.createElement("div");
+    body.className = "ip-colcfg-body";
+
+    // Примеры значений
+    const sampleBox = document.createElement("div");
+    sampleBox.className = "ip-colcfg-samples";
+    const sampleLbl = document.createElement("div");
+    sampleLbl.className = "ip-colcfg-label";
+    sampleLbl.textContent = tr("layout_col_samples");
+    sampleBox.appendChild(sampleLbl);
+    const sampleVals = document.createElement("div");
+    sampleVals.className = "ip-colcfg-sample-vals";
+    sampleVals.textContent =
+      samples.length > 0 ? samples.join("  ·  ") : tr("complex_empty");
+    sampleBox.appendChild(sampleVals);
+    body.appendChild(sampleBox);
+
+    // Тумблер включения колонки
+    const toggleRow = document.createElement("label");
+    toggleRow.className = "ip-colcfg-toggle";
+    const toggleCb = document.createElement("input");
+    toggleCb.type = "checkbox";
+    toggleCb.className = "exp-row-checkbox";
+    toggleCb.checked = draftActive;
+    toggleCb.addEventListener("change", () => {
+      draftActive = Boolean(toggleCb.checked);
+    });
+    const toggleText = document.createElement("span");
+    toggleText.textContent = tr("layout_col_include");
+    toggleRow.appendChild(toggleCb);
+    toggleRow.appendChild(toggleText);
+    body.appendChild(toggleRow);
+
+    // Своё название колонки (если нет шапки)
+    const nameGroup = document.createElement("div");
+    nameGroup.className = "ip-colcfg-group";
+    const nameLbl = document.createElement("label");
+    nameLbl.className = "ip-colcfg-label";
+    nameLbl.textContent = tr("layout_col_custom_name");
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "ip-submodal-input";
+    nameInput.value = draftCustomName;
+    nameInput.placeholder = autoHeader;
+    nameInput.addEventListener("input", () => {
+      draftCustomName = nameInput.value;
+    });
+    nameGroup.appendChild(nameLbl);
+    nameGroup.appendChild(nameInput);
+    body.appendChild(nameGroup);
+
+    // Мультивыбор тегов / ролей
+    const tagsGroup = document.createElement("div");
+    tagsGroup.className = "ip-colcfg-group";
+    const tagsLbl = document.createElement("div");
+    tagsLbl.className = "ip-colcfg-label";
+    tagsLbl.textContent = tr("layout_col_tags_title");
+    tagsGroup.appendChild(tagsLbl);
+
+    const chipsWrap = document.createElement("div");
+    chipsWrap.className = "ip-colcfg-chips";
+    tagsGroup.appendChild(chipsWrap);
+
+    const multiNote = document.createElement("div");
+    multiNote.className = "ip-colcfg-multi-note";
+    multiNote.textContent = tr("layout_col_multitag_hint");
+    multiNote.style.display = "none";
+    tagsGroup.appendChild(multiNote);
+
+    const tagSearch = document.createElement("input");
+    tagSearch.type = "text";
+    tagSearch.className = "ip-submodal-input ip-submodal-input--sm";
+    tagSearch.placeholder = tr("inc_search_enter") || "Поиск...";
+    tagsGroup.appendChild(tagSearch);
+
+    const tagListsWrap = document.createElement("div");
+    tagListsWrap.className = "ip-colcfg-tag-lists";
+    tagsGroup.appendChild(tagListsWrap);
+
+    const renderSelectedChips = () => {
+      chipsWrap.textContent = "";
+      const entries = Array.from(selectedMap.values());
+      multiNote.style.display = entries.length >= 2 ? "block" : "none";
+      if (entries.length === 0) {
+        const emptySpan = document.createElement("span");
+        emptySpan.className = "ip-colcfg-chips-empty";
+        emptySpan.textContent = tr("layout_col_tags_auto");
+        chipsWrap.appendChild(emptySpan);
+        return;
+      }
+      entries.forEach((tg) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = tg.isKaspi
+          ? "ip-colcfg-chip ip-colcfg-chip--kaspi"
+          : "ip-colcfg-chip ip-colcfg-chip--pos";
+        chip.textContent = `${tg.label} ✕`;
+        chip.addEventListener("click", () => {
+          selectedMap.delete(tg.sysKey);
+          renderSelectedChips();
+          renderTagOptions(tagSearch.value);
+        });
+        chipsWrap.appendChild(chip);
+      });
+    };
+
+    const renderTagOptions = (query) => {
+      const q = String(query || "").trim().toLowerCase();
+      tagListsWrap.textContent = "";
+
+      const renderSection = (secTitle, fields) => {
+        const filtered = q
+          ? fields.filter(
+              (f) =>
+                f.label.toLowerCase().includes(q) ||
+                f.sysKey.toLowerCase().includes(q),
+            )
+          : fields;
+        if (filtered.length === 0) return;
+
+        const secHead = document.createElement("div");
+        secHead.className = "ip-colcfg-sec-head";
+        secHead.textContent = secTitle;
+        tagListsWrap.appendChild(secHead);
+
+        const grid = document.createElement("div");
+        grid.className = "ip-colcfg-tag-grid";
+        filtered.forEach((f) => {
+          const isChecked = selectedMap.has(f.sysKey);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = isChecked
+            ? "ip-colcfg-tag-opt is-checked"
+            : "ip-colcfg-tag-opt";
+          btn.textContent = (f.req ? "* " : "") + f.label;
+          btn.addEventListener("click", () => {
+            if (selectedMap.has(f.sysKey)) {
+              selectedMap.delete(f.sysKey);
+            } else {
+              selectedMap.set(f.sysKey, Object.assign({}, f));
+              if (!draftActive) {
+                draftActive = true;
+                toggleCb.checked = true;
+              }
+            }
+            renderSelectedChips();
+            renderTagOptions(tagSearch.value);
+          });
+          grid.appendChild(btn);
+        });
+        tagListsWrap.appendChild(grid);
+      };
+
+      renderSection(tr("layout_col_group_pos"), posFields);
+      if (kaspiFields.length > 0) {
+        renderSection(tr("layout_col_group_kaspi"), kaspiFields);
+      }
+    };
+
+    tagSearch.addEventListener("input", () => renderTagOptions(tagSearch.value));
+    body.appendChild(tagsGroup);
+
+    const footer = document.createElement("div");
+    footer.className = "ip-submodal-footer";
+
+    const resetColBtn = document.createElement("button");
+    resetColBtn.type = "button";
+    resetColBtn.className = "sheet-preview-btn sheet-preview-btn--secondary";
+    resetColBtn.textContent = tr("layout_btn_reset");
+    resetColBtn.addEventListener("click", () => {
+      selectedMap.clear();
+      draftCustomName = "";
+      nameInput.value = "";
+      draftActive = layout.nonEmptyCols.includes(colIdx);
+      toggleCb.checked = draftActive;
+      renderSelectedChips();
+      renderTagOptions(tagSearch.value);
+    });
+
+    const applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.className = "sheet-preview-btn sheet-preview-btn--primary";
+    applyBtn.textContent = tr("btn_confirm") || "ОК";
+    applyBtn.addEventListener("click", () => {
+      cleanup();
+      resolve({
+        active: draftActive,
+        customName: draftCustomName.trim(),
+        tags: Array.from(selectedMap.values()),
+      });
+    });
+
+    footer.appendChild(resetColBtn);
+    footer.appendChild(applyBtn);
+
+    card.appendChild(hdr);
+    card.appendChild(body);
+    card.appendChild(footer);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    renderSelectedChips();
+    renderTagOptions("");
+  });
+}
+
+function buildInteractiveLayoutTable(
+  model,
+  layout,
+  sigMap,
+  activeTool,
+  expandedState,
+  tr,
+  callbacks,
+) {
+  const COLLAPSE_THRESHOLD = 45;
+  const HEAD_MIN = 20;
+  const TAIL_COUNT = 20;
+
+  if (!model || model.isEmpty) {
+    const emptyEl = document.createElement("div");
+    emptyEl.className = "sheet-preview-empty";
+    emptyEl.textContent = tr("sheet_preview_empty");
+    return { isEmpty: true, element: emptyEl };
+  }
+
+  const totalRows = model.rowCount;
+  const totalCols = model.colCount;
+  const activeColsSet = new Set(layout.activeCols || []);
+  const hasHeader =
+    layout.headerStartRow >= 0 && layout.headerEndRow >= layout.headerStartRow;
+
+  // Вычисляем видимые сегменты строк (сворачивание середины при > 45 строк)
+  let topEnd = totalRows - 1;
+  let bottomStart = totalRows;
+  let isCollapsed = false;
+
+  if (totalRows > COLLAPSE_THRESHOLD && !expandedState.expandedAll) {
+    const headBase = Math.max(
+      HEAD_MIN - 1,
+      hasHeader ? layout.headerEndRow + 18 : HEAD_MIN - 1,
+    );
+    const extraHead = expandedState.extraRows || 0;
+    topEnd = Math.min(totalRows - 1, headBase + extraHead);
+    bottomStart = Math.max(topEnd + 1, totalRows - TAIL_COUNT);
+    if (bottomStart > topEnd + 1) {
+      isCollapsed = true;
+    } else {
+      topEnd = totalRows - 1;
+      bottomStart = totalRows;
+    }
+  }
+
+  const table = document.createElement("table");
+  table.className = `sheet-preview-table ip-layout-table ip-tool-${activeTool}`;
+
+  // THEAD: Строка индексов A, B, C... (строго по верхней строке управление колонками)
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+
+  const cornerTh = document.createElement("th");
+  cornerTh.className = "sheet-preview-corner";
+  cornerTh.textContent = "#";
+  headRow.appendChild(cornerTh);
+
+  for (let c = 0; c < totalCols; c++) {
+    const colTh = document.createElement("th");
+    const isOn = activeColsSet.has(c);
+    const sig = sigMap && sigMap[c];
+    const assign = layout.colTagAssignments && layout.colTagAssignments[c];
+    const tagsCount = assign && Array.isArray(assign.tags) ? assign.tags.length : 0;
+
+    colTh.className = "sheet-preview-col-hdr ip-col-hdr";
+    if (!isOn) colTh.classList.add("is-col-off");
+    if (isOn && sig) colTh.classList.add(`is-col-sig-${sig.kind}`);
+    if (tagsCount > 0 || (assign && assign.customName)) {
+      colTh.classList.add("has-col-tags");
+    }
+    colTh.dataset.colIdx = String(c);
+    colTh.title = tr("layout_col_tap_hint");
+
+    const topLine = document.createElement("div");
+    topLine.className = "ip-col-hdr-top";
+
+    const letterSpan = document.createElement("span");
+    letterSpan.className = "ip-col-letter";
+    letterSpan.textContent = XLSX.utils.encode_col(c);
+    topLine.appendChild(letterSpan);
+
+    if (isOn && sig) {
+      const dot = document.createElement("span");
+      dot.className = `ip-col-sig-dot ip-col-sig-dot--${sig.kind}`;
+      dot.setAttribute("aria-hidden", "true");
+      topLine.appendChild(dot);
+    }
+
+    colTh.appendChild(topLine);
+
+    if (tagsCount > 0) {
+      const tagBadge = document.createElement("div");
+      tagBadge.className = "ip-col-tag-pill";
+      const firstLabel = String(assign.tags[0].label || assign.tags[0].sysKey || "");
+      const shortLabel = firstLabel.length > 9 ? firstLabel.slice(0, 8) + "…" : firstLabel;
+      tagBadge.textContent = tagsCount > 1 ? `${shortLabel} +${tagsCount - 1}` : shortLabel;
+      colTh.appendChild(tagBadge);
+    } else if (assign && assign.customName) {
+      const tagBadge = document.createElement("div");
+      tagBadge.className = "ip-col-tag-pill";
+      const cn = assign.customName;
+      tagBadge.textContent = cn.length > 10 ? cn.slice(0, 9) + "…" : cn;
+      colTh.appendChild(tagBadge);
+    }
+
+    colTh.addEventListener("click", () => {
+      if (callbacks && typeof callbacks.onColumnClick === "function") {
+        callbacks.onColumnClick(c);
+      }
+    });
+
+    headRow.appendChild(colTh);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  const frag = document.createDocumentFragment();
+
+  // Хелпер рендера непрерывного сегмента строк [segStart..segEnd] с безопасной обрезкой rowspan
+  const renderSegment = (segStart, segEnd) => {
+    const segCovered = new Set();
+
+    // Подготавливаем карту визуальных merge для этого сегмента
+    const segMerges = new Map();
+    model.anchorMap.forEach((m) => {
+      if (m.er < segStart || m.sr > segEnd) return;
+      if (m.sc >= totalCols) return;
+      const r1 = Math.max(segStart, m.sr);
+      const r2 = Math.min(segEnd, m.er);
+      const c1 = Math.max(0, m.sc);
+      const c2 = Math.min(totalCols - 1, m.ec);
+      const vRowspan = r2 - r1 + 1;
+      const vColspan = c2 - c1 + 1;
+      if (vRowspan <= 1 && vColspan <= 1) return;
+
+      let conflict = false;
+      for (let rr = r1; rr <= r2 && !conflict; rr++) {
+        for (let cc = c1; cc <= c2; cc++) {
+          const k = `${rr}:${cc}`;
+          if (segCovered.has(k) || segMerges.has(k)) {
+            conflict = true;
+            break;
+          }
+        }
+      }
+      if (conflict) return;
+
+      segMerges.set(`${r1}:${c1}`, {
+        rowspan: vRowspan,
+        colspan: vColspan,
+        origSr: m.sr,
+        origSc: m.sc,
+      });
+      for (let rr = r1; rr <= r2; rr++) {
+        for (let cc = c1; cc <= c2; cc++) {
+          if (rr === r1 && cc === c1) continue;
+          segCovered.add(`${rr}:${cc}`);
+        }
+      }
+    });
+
+    for (let r = segStart; r <= segEnd; r++) {
+      const trEl = document.createElement("tr");
+      trEl.dataset.excelRow = String(r);
+
+      const isHeaderRow =
+        hasHeader && r >= layout.headerStartRow && r <= layout.headerEndRow;
+      const isNumberingRow =
+        layout.numberingRow !== null && r === layout.numberingRow;
+      const isDataRow =
+        layout.dataEndRow >= layout.dataStartRow &&
+        r >= layout.dataStartRow &&
+        r <= layout.dataEndRow;
+
+      if (isHeaderRow) trEl.classList.add("ip-row-header");
+      else if (isNumberingRow) trEl.classList.add("ip-row-numbering");
+      else if (isDataRow) trEl.classList.add("ip-row-data");
+      else trEl.classList.add("ip-row-outside");
+
+      const rowTh = document.createElement("th");
+      rowTh.className = "sheet-preview-row-hdr ip-row-hdr";
+      rowTh.textContent = isNumberingRow ? `${r + 1}·№` : String(r + 1);
+      if (isNumberingRow) rowTh.title = tr("layout_numbering_row_hint");
+      trEl.appendChild(rowTh);
+
+      for (let c = 0; c < totalCols; c++) {
+        const key = `${r}:${c}`;
+        if (segCovered.has(key)) continue;
+
+        const td = document.createElement("td");
+        td.dataset.excelRow = String(r);
+        td.dataset.excelCol = String(c);
+
+        const mInfo = segMerges.get(key);
+        const readR = mInfo ? mInfo.origSr : r;
+        const readC = mInfo ? mInfo.origSc : c;
+        if (mInfo) {
+          if (mInfo.rowspan > 1) td.rowSpan = mInfo.rowspan;
+          if (mInfo.colspan > 1) {
+            td.colSpan = mInfo.colspan;
+            td.classList.add("sheet-preview-merged-col");
+          }
+          td.classList.add("sheet-preview-merged");
+        }
+
+        const anchor = model.getAnchor(readR, readC);
+        const isSupCell = Boolean(
+          layout.supplierCell &&
+            layout.supplierCell.r === anchor.r &&
+            layout.supplierCell.c === anchor.c,
+        );
+        const isDocCell = Boolean(
+          layout.docNoCell &&
+            layout.docNoCell.r === anchor.r &&
+            layout.docNoCell.c === anchor.c,
+        );
+
+        // Проверяем, все ли покрытые этим td колонки отключены
+        let anyColActive = activeColsSet.has(c);
+        if (mInfo && mInfo.colspan > 1) {
+          anyColActive = false;
+          for (let cc = c; cc < c + mInfo.colspan; cc++) {
+            if (activeColsSet.has(cc)) {
+              anyColActive = true;
+              break;
+            }
+          }
+        }
+
+        if (isSupCell) td.classList.add("ip-cell-supplier");
+        if (isDocCell) td.classList.add("ip-cell-docno");
+
+        if (!isSupCell && !isDocCell) {
+          if (isHeaderRow || isDataRow) {
+            if (!anyColActive) td.classList.add("ip-cell-muted");
+          } else {
+            td.classList.add("ip-cell-muted");
+          }
+        }
+
+        const cell = model.getCell(readR, readC);
+        const text = formatSheetCellForPreview(cell);
+        td.textContent = text;
+        if (text) td.title = text;
+        if (cell && cell.t === "n") td.classList.add("sheet-preview-num");
+
+        trEl.appendChild(td);
+      }
+
+      frag.appendChild(trEl);
+    }
+  };
+
+  renderSegment(0, topEnd);
+
+  if (isCollapsed) {
+    const hiddenCount = bottomStart - topEnd - 1;
+    const collapseTr = document.createElement("tr");
+    collapseTr.className = "ip-collapsed-row";
+
+    const collapseTd = document.createElement("td");
+    collapseTd.colSpan = totalCols + 1;
+
+    const btnWrap = document.createElement("div");
+    btnWrap.className = "ip-collapsed-bar";
+
+    const expandBtn = document.createElement("button");
+    expandBtn.type = "button";
+    expandBtn.className = "ip-collapsed-btn";
+    expandBtn.textContent = tr("layout_expand_middle", {
+      count: hiddenCount,
+      from: topEnd + 2,
+      to: bottomStart,
+    });
+    expandBtn.addEventListener("click", () => {
+      if (callbacks && typeof callbacks.onExpandMiddle === "function") {
+        callbacks.onExpandMiddle(hiddenCount);
+      }
+    });
+
+    btnWrap.appendChild(expandBtn);
+    collapseTd.appendChild(btnWrap);
+    collapseTr.appendChild(collapseTd);
+    frag.appendChild(collapseTr);
+
+    renderSegment(bottomStart, totalRows - 1);
+  }
+
+  tbody.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!target || !target.closest) return;
+    if (target.closest(".ip-collapsed-row")) return;
+    const rowEl = target.closest("tr[data-excel-row]");
+    if (!rowEl) return;
+    const r = parseInt(rowEl.dataset.excelRow, 10);
+    if (isNaN(r)) return;
+    const tdEl = target.closest("td[data-excel-col]");
+    const c = tdEl ? parseInt(tdEl.dataset.excelCol, 10) : -1;
+    if (callbacks && typeof callbacks.onCellOrRowClick === "function") {
+      callbacks.onCellOrRowClick(r, isNaN(c) ? -1 : c);
+    }
+  });
+
+  tbody.appendChild(frag);
+  table.appendChild(tbody);
+
+  return { isEmpty: false, element: table };
+}
+
+function openInvoiceLayoutPreviewModal(options) {
+  return new Promise((resolve) => {
+    const tr = getSheetPreviewTranslator();
+    const sheets = (options && options.sheets) || [];
+    const processedSheets = (options && options.processedSheets) || [];
+    const fileRegistryKey = (options && options.fileRegistryKey) || "";
+    const fileName = (options && options.fileName) || "";
+    const dict = (options && options.dict) || {};
+    const templateData = (options && options.templateData) || null;
+    let activeIdx =
+      options && Number.isInteger(options.initialSheetIdx)
+        ? Math.max(0, Math.min(sheets.length - 1, options.initialSheetIdx))
+        : 0;
+
+    // Убеждаемся, что у каждого листа есть редактируемая копия currentLayout
+    sheets.forEach((sh) => {
+      if (!sh.currentLayout) {
+        sh.currentLayout = cloneInvoiceLayout(sh.initialLayout);
+      }
+    });
+
+    let activeTool = "data"; // 'supplier' | 'docNo' | 'header' | 'data'
+    let rangeTapAnchor = null;
+    const expandedBySheet = new Map();
 
     const existingOverlay = document.getElementById("sheet-selector-overlay");
     if (existingOverlay && existingOverlay.parentNode) {
@@ -2384,13 +3892,15 @@ function openExcelSheetSelectorModal(validSheets, processedSheets, fileRegistryK
 
     const overlay = document.createElement("div");
     overlay.id = "sheet-selector-overlay";
-    overlay.className = "sheet-selector-overlay";
+    overlay.className = "sheet-selector-overlay ip-layout-overlay";
 
     const cleanup = () => {
       document.removeEventListener("keydown", onKeyDown);
-      if (overlay.parentNode) {
-        overlay.parentNode.removeChild(overlay);
-      }
+      ["col-config-modal", "layout-supplier-picker-overlay"].forEach((id) => {
+        const sub = document.getElementById(id);
+        if (sub && sub.parentNode) sub.parentNode.removeChild(sub);
+      });
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
     };
 
     const cancelSelection = () => {
@@ -2398,249 +3908,969 @@ function openExcelSheetSelectorModal(validSheets, processedSheets, fileRegistryK
       resolve(null);
     };
 
-    const confirmSheet = (idx) => {
-      const sheetData = validSheets[idx];
-      if (!sheetData) return cancelSelection();
-
-      if (!processedSheets.includes(sheetData.name)) {
-        processedSheets.push(sheetData.name);
-        try {
-          sessionStorage.setItem(fileRegistryKey, JSON.stringify(processedSheets));
-        } catch (storageErr) {
-          console.warn("sessionStorage quota/access error (processedSheets):", storageErr);
-        }
-      }
-
-      cleanup();
-      window.showLoading(tr("inc_preparing_data"));
-      resolve({
-        name: sheetData.name,
-        rows: sheetData.rows,
-        rawSheet: sheetData.rawSheet,
-        sheetRowOffset: sheetData.sheetRowOffset || 0,
-      });
-    };
-
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
+        // Не закрываем основную модалку, если поверх открыт сабмодал
+        if (
+          document.getElementById("col-config-modal") ||
+          document.getElementById("layout-supplier-picker-overlay")
+        ) {
+          return;
+        }
         e.preventDefault();
         cancelSelection();
       }
     };
     document.addEventListener("keydown", onKeyDown);
 
-    const renderListView = () => {
-      overlay.textContent = "";
+    const modal = document.createElement("div");
+    modal.className = "sheet-preview-modal ip-layout-modal";
 
-      const modal = document.createElement("div");
-      modal.className = "sheet-selector-modal";
+    // 1. Header
+    const header = document.createElement("div");
+    header.className = "sheet-preview-header";
 
-      const titleEl = document.createElement("div");
-      titleEl.className = "sheet-selector-title";
-      titleEl.textContent = tr("select_sheet_title");
+    const headerLeft = document.createElement("div");
+    headerLeft.className = "sheet-preview-header-left";
+    const titleEl = document.createElement("div");
+    titleEl.className = "sheet-preview-title";
+    titleEl.textContent = tr("layout_preview_title");
+    headerLeft.appendChild(titleEl);
 
-      const descEl = document.createElement("div");
-      descEl.className = "sheet-selector-desc";
-      descEl.textContent = tr("select_sheet_desc");
+    const headerRight = document.createElement("div");
+    headerRight.className = "ip-header-right";
 
-      const hintEl = document.createElement("div");
-      hintEl.className = "sheet-selector-hint";
-      hintEl.textContent = tr("sheet_preview_tap_hint");
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "ip-reset-btn";
+    resetBtn.textContent = "↺ " + tr("layout_btn_reset");
+    resetBtn.addEventListener("click", () => {
+      const sh = sheets[activeIdx];
+      if (!sh) return;
+      sh.currentLayout = cloneInvoiceLayout(sh.initialLayout);
+      rangeTapAnchor = null;
+      renderAll({ keepScroll: true });
+    });
 
-      const listEl = document.createElement("div");
-      listEl.className = "sheet-selector-list";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "modal-close-btn";
+    closeBtn.setAttribute("aria-label", tr("btn_cancel"));
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", cancelSelection);
 
-      const rowsLabel = tr("inc_sheet_rows");
+    headerRight.appendChild(resetBtn);
+    headerRight.appendChild(closeBtn);
+    header.appendChild(headerLeft);
+    header.appendChild(headerRight);
+    modal.appendChild(header);
 
-      validSheets.forEach((sheetData, idx) => {
-        const isProcessed = processedSheets.includes(sheetData.name);
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = isProcessed
-          ? "sheet-select-btn is-processed"
-          : "sheet-select-btn";
+    // 2. Блок многостраничности (только при sheets.length > 1)
+    let sheetsSection = null;
+    if (sheets.length > 1) {
+      sheetsSection = document.createElement("div");
+      sheetsSection.className = "ip-sheets-section";
 
-        const nameSpan = document.createElement("span");
-        nameSpan.className = "sheet-select-name";
-        nameSpan.textContent = `${isProcessed ? "✅" : "📄"} ${sheetData.name}`;
-
-        const countSpan = document.createElement("span");
-        countSpan.className = "sheet-select-count";
-        countSpan.textContent = `${rowsLabel} ${sheetData.rows.length}`;
-
-        btn.appendChild(nameSpan);
-        btn.appendChild(countSpan);
-
-        btn.addEventListener("click", () => {
-          renderPreviewView(idx);
-        });
-
-        listEl.appendChild(btn);
-      });
-
-      const cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.id = "cancel-sheet-select";
-      cancelBtn.className = "sheet-selector-cancel-btn";
-      cancelBtn.textContent = tr("btn_cancel");
-      cancelBtn.addEventListener("click", cancelSelection);
-
-      modal.appendChild(titleEl);
-      modal.appendChild(descEl);
-      modal.appendChild(hintEl);
-      modal.appendChild(listEl);
-      modal.appendChild(cancelBtn);
-      overlay.appendChild(modal);
-    };
-
-    const renderPreviewView = (initialIdx) => {
-      overlay.textContent = "";
-      let activeIdx = initialIdx;
-
-      const modal = document.createElement("div");
-      modal.className = "sheet-preview-modal";
-
-      const header = document.createElement("div");
-      header.className = "sheet-preview-header";
-
-      const headerLeft = document.createElement("div");
-      headerLeft.className = "sheet-preview-header-left";
-
-      const backIconBtn = document.createElement("button");
-      backIconBtn.type = "button";
-      backIconBtn.className = "sheet-preview-icon-btn";
-      backIconBtn.setAttribute("aria-label", tr("sheet_preview_back"));
-      backIconBtn.title = tr("sheet_preview_back");
-      backIconBtn.textContent = "←";
-      backIconBtn.addEventListener("click", renderListView);
-
-      const titleEl = document.createElement("div");
-      titleEl.className = "sheet-preview-title";
-      titleEl.textContent = tr("sheet_preview_title");
-
-      headerLeft.appendChild(backIconBtn);
-      headerLeft.appendChild(titleEl);
-
-      const closeIconBtn = document.createElement("button");
-      closeIconBtn.type = "button";
-      closeIconBtn.className = "modal-close-btn";
-      closeIconBtn.setAttribute("aria-label", tr("btn_cancel"));
-      closeIconBtn.title = tr("btn_cancel");
-      closeIconBtn.textContent = "×";
-      closeIconBtn.addEventListener("click", cancelSelection);
-
-      header.appendChild(headerLeft);
-      header.appendChild(closeIconBtn);
+      const noteEl = document.createElement("div");
+      noteEl.className = "ip-multisheet-note";
+      noteEl.textContent = tr("layout_multisheet_note");
+      sheetsSection.appendChild(noteEl);
 
       const tabsBar = document.createElement("div");
-      tabsBar.className = "sheet-preview-tabs";
+      tabsBar.className = "sheet-preview-tabs ip-sheet-tabs";
+      tabsBar.id = "ipSheetTabsBar";
+      sheetsSection.appendChild(tabsBar);
 
-      const tabButtons = [];
+      modal.appendChild(sheetsSection);
+    }
 
-      const viewport = document.createElement("div");
-      viewport.className = "sheet-preview-viewport";
+    // 3. Панель 4 цветных блоков
+    const toolsBar = document.createElement("div");
+    toolsBar.className = "ip-tools-bar";
+    modal.appendChild(toolsBar);
 
-      const metaEl = document.createElement("div");
-      metaEl.className = "sheet-preview-meta";
+    // 4. Контекстная строка правки активного блока
+    const contextBar = document.createElement("div");
+    contextBar.className = "ip-context-bar";
+    modal.appendChild(contextBar);
 
-      const renderActiveSheet = (idx) => {
-        activeIdx = idx;
-        tabButtons.forEach((tabBtn, i) => {
-          tabBtn.classList.toggle("is-active", i === activeIdx);
-        });
+    // 5. Таблица предпросмотра
+    const viewport = document.createElement("div");
+    viewport.className = "sheet-preview-viewport ip-viewport";
+    modal.appendChild(viewport);
 
-        const activeTab = tabButtons[activeIdx];
-        if (activeTab && typeof activeTab.scrollIntoView === "function") {
-          activeTab.scrollIntoView({
-            behavior: "smooth",
-            inline: "nearest",
-            block: "nearest",
-          });
-        }
+    // 6. Подпись статуса
+    const metaEl = document.createElement("div");
+    metaEl.className = "sheet-preview-meta";
+    modal.appendChild(metaEl);
 
-        const sheetData = validSheets[activeIdx];
-        viewport.textContent = "";
-        viewport.scrollTop = 0;
-        viewport.scrollLeft = 0;
+    // 7. Нижние кнопки действий
+    const actionsBar = document.createElement("div");
+    actionsBar.className = "sheet-preview-actions";
 
-        const preview = buildSheetPreviewTable(
-          sheetData.rawSheet,
-          sheetData.rows.length,
-          tr,
-        );
-        viewport.appendChild(preview.element);
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "sheet-preview-btn sheet-preview-btn--secondary";
+    cancelBtn.textContent = tr("btn_cancel");
+    cancelBtn.addEventListener("click", cancelSelection);
 
-        if (preview.caption) {
-          metaEl.textContent = preview.caption;
-          metaEl.style.display = "block";
+    const confirmBtn = document.createElement("button");
+    confirmBtn.type = "button";
+    confirmBtn.className = "sheet-preview-btn sheet-preview-btn--primary";
+    confirmBtn.addEventListener("click", () => {
+      const sh = sheets[activeIdx];
+      if (!sh || sh.model.isEmpty) {
+        return window.showKaspiNotice(tr("sheet_preview_empty"), { type: "warning" });
+      }
+      const lay = sh.currentLayout;
+      if (!lay.activeCols || lay.activeCols.length === 0) {
+        return window.showKaspiNotice(tr("layout_err_no_cols"), { type: "warning" });
+      }
+      if (lay.dataEndRow < lay.dataStartRow) {
+        return window.showKaspiNotice(tr("layout_err_no_rows"), { type: "warning" });
+      }
+
+      if (fileRegistryKey && !processedSheets.includes(sh.name)) {
+        processedSheets.push(sh.name);
+        try {
+          sessionStorage.setItem(fileRegistryKey, JSON.stringify(processedSheets));
+        } catch (_) {}
+      }
+
+      cleanup();
+      resolve({
+        sheetIdx: activeIdx,
+        sheet: sh,
+        layout: cloneInvoiceLayout(lay),
+        sheets,
+      });
+    });
+
+    actionsBar.appendChild(cancelBtn);
+    actionsBar.appendChild(confirmBtn);
+    modal.appendChild(actionsBar);
+
+    overlay.appendChild(modal);
+
+    const getExpandedState = (idx) => {
+      if (!expandedBySheet.has(idx)) {
+        expandedBySheet.set(idx, { expandedAll: false, extraRows: 0 });
+      }
+      return expandedBySheet.get(idx);
+    };
+
+    const getSelectedRowCount = (lay) => {
+      if (!lay || lay.dataEndRow < lay.dataStartRow) return 0;
+      return lay.dataEndRow - lay.dataStartRow + 1;
+    };
+
+    const syncAfterHeaderChange = (sh) => {
+      const lay = sh.currentLayout;
+      if (lay.headerStartRow >= 0 && lay.headerEndRow >= lay.headerStartRow) {
+        const nextR = lay.headerEndRow + 1;
+        if (nextR < sh.model.rowCount && isColumnNumberingRow(sh.model, nextR)) {
+          lay.numberingRow = nextR;
+          if (lay.dataStartRow <= nextR) {
+            lay.dataStartRow = Math.min(sh.model.rowCount - 1, nextR + 1);
+          }
         } else {
-          metaEl.textContent = "";
-          metaEl.style.display = "none";
+          lay.numberingRow = null;
+          if (lay.dataStartRow <= lay.headerEndRow) {
+            lay.dataStartRow = Math.min(sh.model.rowCount - 1, lay.headerEndRow + 1);
+          }
         }
-      };
+        if (lay.dataEndRow < lay.dataStartRow) {
+          lay.dataEndRow = Math.min(sh.model.rowCount - 1, lay.dataStartRow);
+        }
+      } else {
+        lay.numberingRow = null;
+      }
+    };
 
-      validSheets.forEach((sheetData, idx) => {
-        const isProcessed = processedSheets.includes(sheetData.name);
+    const stripCellMetaPrefix = (rawText, kind) => {
+      const txt = cleanInvoiceCellText(rawText);
+      if (!txt) return "";
+      const rx =
+        kind === "supplier"
+          ? /^(?:the\s+seller|supplier|vendor|seller|shipper|exporter|поставщик|продавец|грузоотправитель)\s*[:：\-—–]\s*(.+)$/i
+          : /^(?:(?:commercial\s+|proforma\s+|tax\s+)?(?:invoice|inv\.?|doc(?:ument)?\.?|contract)\s*(?:no\.?|number|№|#)|(?:товарная\s+)?накладная\s*(?:№|#|no\.?)|сч[её]т[-\s]?фактура\s*(?:№|#|no\.?)|номер\s+(?:накладной|документа|инвойса))\s*[:：\-—–]?\s*(.+)$/i;
+      const m = txt.match(rx);
+      return m && m[1] && m[1].trim() ? m[1].trim() : txt;
+    };
+
+    const renderSheetTabs = () => {
+      if (!sheetsSection) return;
+      const tabsBar = sheetsSection.querySelector("#ipSheetTabsBar");
+      if (!tabsBar) return;
+      tabsBar.textContent = "";
+
+      sheets.forEach((sh, idx) => {
+        const isProcessed = processedSheets.includes(sh.name);
         const tabBtn = document.createElement("button");
         tabBtn.type = "button";
-        tabBtn.className = isProcessed
-          ? "sheet-preview-tab is-processed"
-          : "sheet-preview-tab";
+        tabBtn.className = "sheet-preview-tab ip-sheet-tab";
+        if (idx === activeIdx) tabBtn.classList.add("is-active");
+        if (isProcessed) tabBtn.classList.add("is-processed");
+        tabBtn.classList.add(`ip-eval-${sh.evalKind}`);
 
-        const labelSpan = document.createElement("span");
-        labelSpan.textContent = isProcessed
-          ? `✅ ${sheetData.name}`
-          : sheetData.name;
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "ip-sheet-tab-name";
+        nameSpan.textContent = (isProcessed ? "✅ " : "") + sh.name;
+        tabBtn.appendChild(nameSpan);
 
-        const countSpan = document.createElement("span");
-        countSpan.className = "sheet-preview-tab-count";
-        countSpan.textContent = `(${sheetData.rows.length})`;
-
-        tabBtn.appendChild(labelSpan);
-        tabBtn.appendChild(countSpan);
+        const badge = document.createElement("span");
+        badge.className = `ip-sheet-eval-badge ip-sheet-eval-badge--${sh.evalKind}`;
+        if (sh.evalKind === "table") {
+          badge.textContent = tr("layout_eval_table", { count: sh.estimatedRows });
+        } else if (sh.evalKind === "summary") {
+          badge.textContent = tr("layout_eval_summary");
+        } else {
+          badge.textContent = tr("layout_eval_empty");
+        }
+        tabBtn.appendChild(badge);
 
         tabBtn.addEventListener("click", () => {
-          if (activeIdx !== idx) {
-            renderActiveSheet(idx);
+          if (activeIdx === idx) return;
+          activeIdx = idx;
+          rangeTapAnchor = null;
+          renderAll({ keepScroll: false });
+        });
+
+        tabsBar.appendChild(tabBtn);
+      });
+    };
+
+    const renderToolsBar = () => {
+      const sh = sheets[activeIdx];
+      const lay = sh.currentLayout;
+      toolsBar.textContent = "";
+
+      const supText = lay.supplier || tr("inc_not_specified");
+      const docText = lay.docNo || "—";
+      const hdrText =
+        lay.headerStartRow >= 0 && lay.headerEndRow >= lay.headerStartRow
+          ? lay.headerStartRow === lay.headerEndRow
+            ? tr("layout_row_single", { row: lay.headerStartRow + 1 })
+            : tr("layout_row_range", {
+                from: lay.headerStartRow + 1,
+                to: lay.headerEndRow + 1,
+              })
+          : tr("layout_no_header_short");
+      const dataCnt = getSelectedRowCount(lay);
+      const dataText =
+        dataCnt > 0
+          ? tr("layout_row_range", {
+              from: lay.dataStartRow + 1,
+              to: lay.dataEndRow + 1,
+            })
+          : "—";
+
+      const items = [
+        { id: "supplier", label: tr("layout_tool_supplier"), val: supText },
+        { id: "docNo", label: tr("layout_tool_docno"), val: docText },
+        { id: "header", label: tr("layout_tool_header"), val: hdrText },
+        { id: "data", label: tr("layout_tool_data"), val: dataText },
+      ];
+
+      items.forEach((it) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `ip-tool-chip ip-tool-chip--${it.id}`;
+        if (activeTool === it.id) btn.classList.add("is-active");
+
+        const top = document.createElement("div");
+        top.className = "ip-tool-chip-label";
+        const dot = document.createElement("span");
+        dot.className = `ip-color-dot ip-color-dot--${it.id}`;
+        const lbl = document.createElement("span");
+        lbl.textContent = it.label;
+        top.appendChild(dot);
+        top.appendChild(lbl);
+
+        const val = document.createElement("div");
+        val.className = "ip-tool-chip-val";
+        val.textContent = it.val;
+        val.title = it.val;
+
+        btn.appendChild(top);
+        btn.appendChild(val);
+
+        btn.addEventListener("click", () => {
+          activeTool = it.id;
+          rangeTapAnchor = null;
+          renderToolsBar();
+          renderContextBar();
+          const tbl = viewport.querySelector("table");
+          if (tbl) {
+            tbl.className = `sheet-preview-table ip-layout-table ip-tool-${activeTool}`;
           }
         });
 
-        tabButtons.push(tabBtn);
-        tabsBar.appendChild(tabBtn);
+        toolsBar.appendChild(btn);
       });
-
-      const actionsBar = document.createElement("div");
-      actionsBar.className = "sheet-preview-actions";
-
-      const cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.className = "sheet-preview-btn sheet-preview-btn--secondary";
-      cancelBtn.textContent = tr("btn_cancel");
-      cancelBtn.addEventListener("click", cancelSelection);
-
-      const confirmBtn = document.createElement("button");
-      confirmBtn.type = "button";
-      confirmBtn.className = "sheet-preview-btn sheet-preview-btn--primary";
-      confirmBtn.textContent = tr("sheet_preview_confirm");
-      confirmBtn.addEventListener("click", () => confirmSheet(activeIdx));
-
-      actionsBar.appendChild(cancelBtn);
-      actionsBar.appendChild(confirmBtn);
-
-      modal.appendChild(header);
-      modal.appendChild(tabsBar);
-      modal.appendChild(viewport);
-      modal.appendChild(metaEl);
-      modal.appendChild(actionsBar);
-      overlay.appendChild(modal);
-
-      renderActiveSheet(initialIdx);
     };
 
-    renderListView();
+    const renderContextBar = () => {
+      const sh = sheets[activeIdx];
+      const lay = sh.currentLayout;
+      const maxRow1 = Math.max(1, sh.model.rowCount);
+      contextBar.textContent = "";
+      contextBar.className = `ip-context-bar ip-context-bar--${activeTool}`;
+
+      if (activeTool === "supplier") {
+        const row = document.createElement("div");
+        row.className = "ip-ctx-row";
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "ip-ctx-input";
+        input.value = lay.supplier || "";
+        input.placeholder = tr("layout_sup_placeholder");
+        input.addEventListener("input", () => {
+          lay.supplier = input.value.trim();
+          lay.supplierCell = null;
+          renderToolsBar();
+        });
+
+        const listBtn = document.createElement("button");
+        listBtn.type = "button";
+        listBtn.className = "ip-ctx-btn";
+        listBtn.textContent = "📋 " + tr("layout_sup_pick_btn");
+        listBtn.addEventListener("click", async () => {
+          const picked = await openLayoutSupplierPickerModal(lay.supplier);
+          if (picked !== null) {
+            lay.supplier = picked;
+            lay.supplierCell = null;
+            renderAll({ keepScroll: true });
+          }
+        });
+
+        row.appendChild(input);
+        row.appendChild(listBtn);
+        contextBar.appendChild(row);
+
+        const hint = document.createElement("div");
+        hint.className = "ip-ctx-hint";
+        hint.textContent = tr("layout_hint_tap_cell_supplier");
+        contextBar.appendChild(hint);
+        return;
+      }
+
+      if (activeTool === "docNo") {
+        const row = document.createElement("div");
+        row.className = "ip-ctx-row";
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "ip-ctx-input";
+        input.value = lay.docNo || "";
+        input.placeholder = tr("layout_doc_placeholder");
+        input.addEventListener("input", () => {
+          lay.docNo = input.value.trim();
+          lay.docNoCell = null;
+          renderToolsBar();
+        });
+
+        const fromFileVal = extractDocNoFromFileName(fileName);
+        if (fromFileVal) {
+          const fileBtn = document.createElement("button");
+          fileBtn.type = "button";
+          fileBtn.className = "ip-ctx-btn";
+          fileBtn.textContent = "📄 " + tr("layout_doc_from_file");
+          fileBtn.addEventListener("click", () => {
+            lay.docNo = fromFileVal;
+            lay.docNoCell = null;
+            renderAll({ keepScroll: true });
+          });
+          row.appendChild(input);
+          row.appendChild(fileBtn);
+        } else {
+          row.appendChild(input);
+        }
+
+        contextBar.appendChild(row);
+
+        const hint = document.createElement("div");
+        hint.className = "ip-ctx-hint";
+        hint.textContent = tr("layout_hint_tap_cell_docno");
+        contextBar.appendChild(hint);
+        return;
+      }
+
+      if (activeTool === "header" || activeTool === "data") {
+        const isHeader = activeTool === "header";
+        const row = document.createElement("div");
+        row.className = "ip-ctx-row ip-ctx-row--range";
+
+        const rangeWrap = document.createElement("div");
+        rangeWrap.className = "ip-range-inputs";
+
+        const lblFrom = document.createElement("span");
+        lblFrom.className = "ip-range-lbl";
+        lblFrom.textContent = tr("layout_rows_from");
+
+        const inpFrom = document.createElement("input");
+        inpFrom.type = "number";
+        inpFrom.min = "1";
+        inpFrom.max = String(maxRow1);
+        inpFrom.inputMode = "numeric";
+        inpFrom.className = "ip-range-num";
+        inpFrom.value = isHeader
+          ? lay.headerStartRow >= 0
+            ? String(lay.headerStartRow + 1)
+            : ""
+          : lay.dataStartRow >= 0
+            ? String(lay.dataStartRow + 1)
+            : "";
+
+        const dash = document.createElement("span");
+        dash.className = "ip-range-lbl";
+        dash.textContent = "—";
+
+        const inpTo = document.createElement("input");
+        inpTo.type = "number";
+        inpTo.min = "1";
+        inpTo.max = String(maxRow1);
+        inpTo.inputMode = "numeric";
+        inpTo.className = "ip-range-num";
+        inpTo.value = isHeader
+          ? lay.headerEndRow >= 0
+            ? String(lay.headerEndRow + 1)
+            : ""
+          : lay.dataEndRow >= 0
+            ? String(lay.dataEndRow + 1)
+            : "";
+
+        const commitManualRange = () => {
+          const v1 = parseInt(inpFrom.value, 10);
+          const v2 = parseInt(inpTo.value, 10);
+          if (isNaN(v1) && isNaN(v2)) return;
+          const r1 = Math.max(0, Math.min(sh.model.rowCount - 1, (isNaN(v1) ? v2 : v1) - 1));
+          const r2 = Math.max(0, Math.min(sh.model.rowCount - 1, (isNaN(v2) ? v1 : v2) - 1));
+          const start = Math.min(r1, r2);
+          const end = Math.max(r1, r2);
+          rangeTapAnchor = null;
+          if (isHeader) {
+            lay.headerStartRow = start;
+            lay.headerEndRow = end;
+            syncAfterHeaderChange(sh);
+          } else {
+            lay.dataStartRow = start;
+            lay.dataEndRow = end;
+          }
+          renderAll({ keepScroll: true });
+        };
+
+        inpFrom.addEventListener("change", commitManualRange);
+        inpTo.addEventListener("change", commitManualRange);
+
+        rangeWrap.appendChild(lblFrom);
+        rangeWrap.appendChild(inpFrom);
+        rangeWrap.appendChild(dash);
+        rangeWrap.appendChild(inpTo);
+        row.appendChild(rangeWrap);
+
+        if (isHeader) {
+          const noHdrBtn = document.createElement("button");
+          noHdrBtn.type = "button";
+          noHdrBtn.className =
+            lay.headerStartRow < 0 ? "ip-ctx-btn is-active" : "ip-ctx-btn";
+          noHdrBtn.textContent = tr("layout_btn_no_header");
+          noHdrBtn.addEventListener("click", () => {
+            rangeTapAnchor = null;
+            if (lay.headerStartRow >= 0) {
+              lay.headerStartRow = -1;
+              lay.headerEndRow = -1;
+              lay.numberingRow = null;
+            } else {
+              lay.headerStartRow = 0;
+              lay.headerEndRow = 0;
+              syncAfterHeaderChange(sh);
+            }
+            renderAll({ keepScroll: true });
+          });
+          row.appendChild(noHdrBtn);
+        }
+
+        contextBar.appendChild(row);
+
+        const hint = document.createElement("div");
+        hint.className = "ip-ctx-hint";
+        if (rangeTapAnchor !== null) {
+          hint.classList.add("is-step2");
+          hint.textContent = tr("layout_hint_tap_end", {
+            row: rangeTapAnchor + 1,
+          });
+        } else {
+          hint.textContent = isHeader
+            ? tr("layout_hint_tap_header")
+            : tr("layout_hint_tap_data");
+        }
+        if (isHeader && lay.numberingRow !== null) {
+          const numNote = document.createElement("span");
+          numNote.className = "ip-numbering-badge";
+          numNote.textContent =
+            " · " + tr("layout_numbering_skipped", { row: lay.numberingRow + 1 });
+          hint.appendChild(numNote);
+        }
+        contextBar.appendChild(hint);
+      }
+    };
+
+    const renderTableAndMeta = (keepScroll) => {
+      const sh = sheets[activeIdx];
+      const lay = sh.currentLayout;
+      const prevTop = viewport.scrollTop;
+      const prevLeft = viewport.scrollLeft;
+
+      viewport.textContent = "";
+
+      const sigMap = getColumnSignificanceMap(sh.model, lay, dict, templateData);
+      const expState = getExpandedState(activeIdx);
+
+      const built = buildInteractiveLayoutTable(
+        sh.model,
+        lay,
+        sigMap,
+        activeTool,
+        expState,
+        tr,
+        {
+          onColumnClick: async (colIdx) => {
+            const res = await openColumnConfigModal(
+              colIdx,
+              sh.model,
+              lay,
+              templateData,
+            );
+            if (!res) return;
+            const set = new Set(lay.activeCols || []);
+            if (res.active) set.add(colIdx);
+            else set.delete(colIdx);
+            lay.activeCols = Array.from(set).sort((a, b) => a - b);
+
+            lay.colTagAssignments = lay.colTagAssignments || {};
+            if (res.customName || (res.tags && res.tags.length > 0)) {
+              lay.colTagAssignments[colIdx] = {
+                customName: res.customName,
+                tags: res.tags || [],
+              };
+            } else {
+              delete lay.colTagAssignments[colIdx];
+            }
+            renderAll({ keepScroll: true });
+          },
+          onExpandMiddle: (hiddenCount) => {
+            if (hiddenCount <= 250) {
+              expState.expandedAll = true;
+            } else {
+              expState.extraRows = (expState.extraRows || 0) + 150;
+            }
+            renderAll({ keepScroll: true });
+          },
+          onCellOrRowClick: (r, c) => {
+            if (activeTool === "supplier") {
+              if (c < 0) return;
+              const val = stripCellMetaPrefix(sh.model.getCleanText(r, c), "supplier");
+              if (!val) return;
+              const a = sh.model.getAnchor(r, c);
+              lay.supplier = val;
+              lay.supplierCell = { r: a.r, c: a.c };
+              renderAll({ keepScroll: true });
+              return;
+            }
+            if (activeTool === "docNo") {
+              if (c < 0) return;
+              const val = stripCellMetaPrefix(sh.model.getCleanText(r, c), "docNo");
+              if (!val) return;
+              const a = sh.model.getAnchor(r, c);
+              lay.docNo = val;
+              lay.docNoCell = { r: a.r, c: a.c };
+              renderAll({ keepScroll: true });
+              return;
+            }
+            if (activeTool === "header") {
+              if (rangeTapAnchor === null) {
+                rangeTapAnchor = r;
+                lay.headerStartRow = r;
+                lay.headerEndRow = r;
+              } else {
+                lay.headerStartRow = Math.min(rangeTapAnchor, r);
+                lay.headerEndRow = Math.max(rangeTapAnchor, r);
+                rangeTapAnchor = null;
+              }
+              syncAfterHeaderChange(sh);
+              renderAll({ keepScroll: true });
+              return;
+            }
+            if (activeTool === "data") {
+              if (rangeTapAnchor === null) {
+                rangeTapAnchor = r;
+                lay.dataStartRow = r;
+                lay.dataEndRow = r;
+              } else {
+                lay.dataStartRow = Math.min(rangeTapAnchor, r);
+                lay.dataEndRow = Math.max(rangeTapAnchor, r);
+                rangeTapAnchor = null;
+              }
+              renderAll({ keepScroll: true });
+            }
+          },
+        },
+      );
+
+      viewport.appendChild(built.element);
+      if (keepScroll) {
+        viewport.scrollTop = prevTop;
+        viewport.scrollLeft = prevLeft;
+      } else {
+        viewport.scrollTop = 0;
+        viewport.scrollLeft = 0;
+      }
+
+      const selRows = getSelectedRowCount(lay);
+      const selCols = (lay.activeCols || []).length;
+      metaEl.textContent = sh.model.isEmpty
+        ? tr("sheet_preview_empty")
+        : tr("layout_meta_summary", {
+            rows: selRows,
+            totalRows: sh.model.rowCount,
+            cols: selCols,
+            totalCols: sh.model.colCount,
+          });
+
+      confirmBtn.disabled = sh.model.isEmpty || selRows <= 0 || selCols <= 0;
+      confirmBtn.textContent =
+        selRows > 0
+          ? tr("layout_btn_next_count", { count: selRows })
+          : tr("btn_next");
+    };
+
+    const renderAll = (opts = {}) => {
+      renderSheetTabs();
+      renderToolsBar();
+      renderContextBar();
+      renderTableAndMeta(Boolean(opts.keepScroll));
+    };
+
     document.body.appendChild(overlay);
+    renderAll({ keepScroll: false });
   });
 }
+
+function applyInvoiceLayoutToState(selection, templateData, options = {}) {
+  const tr = getSheetPreviewTranslator();
+  const sh = selection.sheet;
+  const lay = selection.layout;
+  const model = sh.model;
+  const resetMapping = options.resetMapping !== false;
+
+  const finalSupplier =
+    String(lay.supplier || "").trim() || tr("inc_not_specified") || "Не указан";
+  const finalDocNo =
+    String(lay.docNo || "").trim() || generateDefaultInvoiceDocNo();
+
+  const activeColIndices = (Array.isArray(lay.activeCols) ? lay.activeCols : [])
+    .slice()
+    .sort((a, b) => a - b);
+
+  const filteredHeaders = buildMultiRowHeaders(
+    model,
+    lay.headerStartRow,
+    lay.headerEndRow,
+    activeColIndices,
+    lay.colTagAssignments,
+    tr,
+  );
+
+  // Извлекаем строки строго в границах dataStartRow..dataEndRow через mergeModel
+  const filteredRows = [];
+  const rStart = Math.max(0, lay.dataStartRow);
+  const rEnd = Math.min(model.rowCount - 1, lay.dataEndRow);
+
+  for (let r = rStart; r <= rEnd; r++) {
+    if (lay.numberingRow !== null && r === lay.numberingRow) continue;
+    const rowArr = new Array(activeColIndices.length);
+    let hasAny = false;
+    for (let ci = 0; ci < activeColIndices.length; ci++) {
+      const origCol = activeColIndices[ci];
+      const val = model.getRawValue(r, origCol);
+      if (cleanInvoiceCellText(val) !== "") hasAny = true;
+      rowArr[ci] = val;
+    }
+    if (hasAny) filteredRows.push(rowArr);
+  }
+
+  window.mapper2State = window.mapper2State || {};
+  window.mapper2State.workbookSheets = selection.sheets || [sh];
+  window.mapper2State.activeSheetIdx = selection.sheetIdx || 0;
+  window.mapper2State.layoutConfig = cloneInvoiceLayout(lay);
+  window.mapper2State.layoutStructureKey = computeLayoutStructureKey(
+    selection.sheetIdx || 0,
+    lay,
+  );
+  window.mapper2State.rawSheet = sh.rawSheet;
+  window.mapper2State.sheetRowOffset = 0;
+  window.mapper2State.selectedSheetName = sh.name;
+  window.mapper2State.selectedHeaderRowIdx = lay.headerEndRow;
+  window.mapper2State.supplier = finalSupplier;
+  window.mapper2State.docNo = finalDocNo;
+  window.mapper2State.invoiceHeaders = filteredHeaders;
+  window.mapper2State.invoiceRows = filteredRows;
+
+  const detectedInitialStock = isInitialStockUpload(
+    window.mapper2State.fileName,
+    sh.name,
+  );
+  window.mapper2State.isInitialStock = detectedInitialStock;
+  if (detectedInitialStock) {
+    selectCurrency("KZT");
+  }
+
+  // Вычисляем fileHash по утверждённым данным
+  const fileContentStr =
+    finalDocNo +
+    "_" +
+    finalSupplier +
+    "_" +
+    sh.name +
+    "_" +
+    JSON.stringify(filteredRows.slice(0, 5));
+  let hashNum = 0;
+  for (let i = 0; i < fileContentStr.length; i++) {
+    hashNum = (hashNum << 5) - hashNum + fileContentStr.charCodeAt(i);
+    hashNum |= 0;
+  }
+  window.mapper2State.fileHash = "hash_" + Math.abs(hashNum).toString(16);
+
+  if (resetMapping) {
+    window.mapper2State.colMap = {};
+    window.mapper2State.splitRules = {};
+    window.mapper2State.smartRules = {};
+    window.mapper2State.clearedKeys = {};
+    window.mapper2State.smartRulesApplied = false;
+    window.mapper2State.memorySplitsLoaded = false;
+    window.mapper2State.quarantine = [];
+    window.complexColumnsToTokenize = [];
+    window.mapper2State.lastComplexColumns = [];
+    window.parsedInvoiceData = [];
+    window.invoiceGroups = {};
+  }
+
+  // Разбираем назначенные на индексах A, B, C... теги (1 тег vs 2+ мультитегов)
+  const compositeColHints = {};
+  const compositeTargetSysKeys = {};
+  const columnTagHints = {};
+  const autoComplexCols = [];
+
+  activeColIndices.forEach((origCol, filteredIdx) => {
+    const assign = lay.colTagAssignments && lay.colTagAssignments[origCol];
+    if (!assign || !Array.isArray(assign.tags) || assign.tags.length === 0) return;
+
+    const cleanTags = assign.tags.filter(
+      (tg) =>
+        tg &&
+        tg.sysKey &&
+        !String(tg.sysKey).toLowerCase().includes("sku") &&
+        !String(tg.label || "").toLowerCase().includes("артикул"),
+    );
+    if (cleanTags.length === 0) return;
+
+    const colHeader = filteredHeaders[filteredIdx];
+    columnTagHints[filteredIdx] = cleanTags.slice();
+
+    if (cleanTags.length === 1) {
+      // Одиночный тег: прямое сопоставление 1-к-1
+      window.mapper2State.colMap[cleanTags[0].sysKey] = filteredIdx;
+      delete window.mapper2State.clearedKeys[cleanTags[0].sysKey];
+      return;
+    }
+
+    // 2+ тега на одной колонке (составная/сложная колонка):
+    // 'name' можно привязать целиком, остальные теги — ТОЛЬКО через SmartMapper / извлечение!
+    const hasPosName = cleanTags.some((tg) => tg.sysKey === "name");
+    if (hasPosName) {
+      window.mapper2State.colMap.name = filteredIdx;
+      delete window.mapper2State.clearedKeys.name;
+    }
+
+    const extractTags = cleanTags.filter((tg) => tg.sysKey !== "name");
+    if (extractTags.length > 0) {
+      const kaspiExtractTags = extractTags.filter((tg) => tg.isKaspi);
+      const targetList =
+        window.currentImportMode === "kaspi" && kaspiExtractTags.length > 0
+          ? kaspiExtractTags
+          : extractTags;
+
+      compositeColHints[colHeader] = {
+        colIdx: filteredIdx,
+        sysKeys: targetList.map((tg) => tg.sysKey),
+        humanNames: targetList.map((tg) => tg.humanName || tg.label || tg.sysKey),
+      };
+
+      targetList.forEach((tg) => {
+        compositeTargetSysKeys[tg.sysKey] = {
+          colIdx: filteredIdx,
+          colHeader,
+          humanName: tg.humanName || tg.label || tg.sysKey,
+          isKaspi: Boolean(tg.isKaspi),
+        };
+      });
+
+      if (window.currentImportMode === "kaspi" && kaspiExtractTags.length > 0) {
+        autoComplexCols.push(colHeader);
+        window.mapper2State.smartRules = window.mapper2State.smartRules || {};
+        window.mapper2State.smartRules[colHeader] = kaspiExtractTags.map(
+          (tg) => tg.humanName || tg.label || tg.sysKey,
+        );
+      }
+    }
+  });
+
+  window.mapper2State.columnTagHints = columnTagHints;
+  window.mapper2State.compositeColHints = compositeColHints;
+  window.mapper2State.compositeTargetSysKeys = compositeTargetSysKeys;
+
+  return {
+    autoComplexCols,
+    headers: filteredHeaders,
+    rows: filteredRows,
+  };
+}
+
+function routeAfterInvoiceLayout(applyRes, templateData) {
+  window.currentTemplateData = templateData;
+  const smartHeaders = applyRes.headers || [];
+  const smartRows = applyRes.rows || [];
+
+  if (window.currentImportMode === "kaspi") {
+    if (applyRes.autoComplexCols && applyRes.autoComplexCols.length > 0) {
+      // Пользователь уже назначил мультитеги в предпросмотре — открываем сразу SmartMapper
+      window.complexColumnsToTokenize = applyRes.autoComplexCols.slice();
+      window.mapper2State.lastComplexColumns = applyRes.autoComplexCols.slice();
+      window.navigateIncomeStep("smart");
+      if (typeof window.renderSmartMapper === "function") {
+        window.renderSmartMapper();
+      }
+    } else {
+      // Мультитеги не назначались — оставляем выбор сложных колонок (#complexColsOverlay)
+      window.showComplexColumnSelector(smartHeaders, smartRows, templateData);
+    }
+  } else {
+    window.navigateIncomeStep(2);
+    if (typeof window.renderMapper2Cards === "function") {
+      window.renderMapper2Cards(templateData);
+    }
+  }
+}
+
+window.reopenInvoiceLayoutPreview = async function (sourceStep) {
+  if (window.isKaspiExportMode === true) return;
+  const state = window.mapper2State || {};
+  if (!Array.isArray(state.workbookSheets) || state.workbookSheets.length === 0) {
+    return;
+  }
+
+  const tr = getSheetPreviewTranslator();
+  const dict =
+    typeof invoiceSynonyms !== "undefined" && invoiceSynonyms
+      ? invoiceSynonyms
+      : window.invoiceSynonyms || {};
+  const templateData = window.currentTemplateData || window.lastTemplateData || null;
+  const fileRegistryKey = `processed_${state.fileName || ""}`;
+  let processedSheets = [];
+  try {
+    processedSheets = JSON.parse(sessionStorage.getItem(fileRegistryKey) || "[]");
+    if (!Array.isArray(processedSheets)) processedSheets = [];
+  } catch (_) {
+    processedSheets = [];
+  }
+
+  const prevStructureKey = state.layoutStructureKey || "";
+  const selection = await openInvoiceLayoutPreviewModal({
+    sheets: state.workbookSheets,
+    initialSheetIdx: Number.isInteger(state.activeSheetIdx) ? state.activeSheetIdx : 0,
+    processedSheets,
+    fileRegistryKey,
+    fileName: state.fileName || "",
+    dict,
+    templateData,
+  });
+
+  if (!selection) return;
+
+  const newStructureKey = computeLayoutStructureKey(
+    selection.sheetIdx,
+    selection.layout,
+  );
+
+  // Если вернулись со сверки (или Маппера) и поменялись ТОЛЬКО Поставщик / № накладной —
+  // сохраняем весь маппинг и ручные правки позиций без сброса!
+  if (
+    sourceStep === "preview" &&
+    prevStructureKey &&
+    newStructureKey === prevStructureKey
+  ) {
+    const newSupplier =
+      String(selection.layout.supplier || "").trim() ||
+      tr("inc_not_specified") ||
+      "Не указан";
+    const newDocNo =
+      String(selection.layout.docNo || "").trim() || generateDefaultInvoiceDocNo();
+
+    state.layoutConfig = cloneInvoiceLayout(selection.layout);
+    state.supplier = newSupplier;
+    state.docNo = newDocNo;
+
+    if (Array.isArray(window.parsedInvoiceData)) {
+      window.parsedInvoiceData.forEach((item) => {
+        if (!item) return;
+        item.supplier = newSupplier;
+        item.doc_no = newDocNo;
+      });
+    }
+
+    const oldGroupKeys = Object.keys(window.invoiceGroups || {});
+    if (oldGroupKeys.length > 0) {
+      const mergedItems = [];
+      let origFiles = null;
+      let logBlock = state.logisticsBlock || "";
+      oldGroupKeys.forEach((k) => {
+        const g = window.invoiceGroups[k];
+        if (!g) return;
+        if (!origFiles && g.originalFiles) origFiles = g.originalFiles;
+        if (!logBlock && g.logistics_block) logBlock = g.logistics_block;
+        if (Array.isArray(g.items)) {
+          g.items.forEach((it) => {
+            it.supplier = newSupplier;
+            it.doc_no = newDocNo;
+            mergedItems.push(it);
+          });
+        }
+      });
+      window.invoiceGroups = {};
+      window.invoiceGroups[newDocNo] = {
+        supplier: newSupplier,
+        logistics_block: logBlock,
+        items: mergedItems,
+        originalFiles: origFiles || [
+          { fileName: state.fileName, fileBase64: state.originalBase64 },
+        ],
+      };
+    }
+
+    if (typeof window.renderPreviewTable === "function") {
+      window.renderPreviewTable();
+    }
+    return;
+  }
+
+  // Структура изменилась (лист, строки, состав колонок или теги) — чистый пересбор
+  const applyRes = applyInvoiceLayoutToState(selection, templateData, {
+    resetMapping: true,
+  });
+  routeAfterInvoiceLayout(applyRes, templateData);
+};
 
 window.processInvoiceFile = async function () {
   const tr = getSheetPreviewTranslator();
@@ -2658,25 +4888,37 @@ window.processInvoiceFile = async function () {
     window.syncIncomeModalHeader(false);
   }
 
-  // Не подмешиваем словарь invoiceSynonyms в mapper2State.dictValues (dictValues хранит только константы/справочники Маппера-2)
   window.mapper2State = {
     dictValues: {},
     colMap: {},
     splitRules: {},
+    smartRules: {},
     clearedKeys: {},
     smartRulesApplied: false,
     memorySplitsLoaded: false,
     appliedTemplateHash: null,
     isInitialStock: false,
+    workbookSheets: null,
+    activeSheetIdx: 0,
+    layoutConfig: null,
+    layoutStructureKey: "",
+    compositeColHints: {},
+    compositeTargetSysKeys: {},
+    columnTagHints: {},
   };
 
-  // 🔥 ИСПРАВЛЕНИЕ: Загружаем словарь синонимов ДО того, как начнем искать шапку!
+  // Загружаем словарь синонимов ДО авторазметки таблицы
   if (typeof invoiceSynonyms === "undefined" || Object.keys(invoiceSynonyms).length === 0) {
-    const dictText = typeof translations !== "undefined" && translations[currentLang]
-      ? translations[currentLang].inc_loading_dict : "Загрузка словаря переводов...";
+    const dictText =
+      typeof translations !== "undefined" && translations[currentLang]
+        ? translations[currentLang].inc_loading_dict
+        : "Загрузка словаря переводов...";
     window.showLoading(dictText);
     try {
-      const sessTok = typeof window.getSessionToken === "function" ? window.getSessionToken() : (localStorage.getItem("session_token") || "");
+      const sessTok =
+        typeof window.getSessionToken === "function"
+          ? window.getSessionToken()
+          : localStorage.getItem("session_token") || "";
       const fetchUrl = `${typeof APPS_SCRIPT_URL !== "undefined" ? APPS_SCRIPT_URL : ""}?action=getInitialData&api_key=${encodeURIComponent(typeof CLIENT_API_KEY !== "undefined" ? CLIENT_API_KEY : "")}&session_token=${encodeURIComponent(sessTok)}&t=${Date.now()}&last_sync=0`;
       const res = await fetch(fetchUrl);
       const text = await res.text();
@@ -2689,24 +4931,16 @@ window.processInvoiceFile = async function () {
         }
         if (data.synonyms && Object.keys(data.synonyms).length > 0) {
           if (typeof invoiceSynonyms !== "undefined") Object.assign(invoiceSynonyms, data.synonyms);
-          window.invoiceSynonyms = typeof invoiceSynonyms !== "undefined" ? invoiceSynonyms : data.synonyms;
+          window.invoiceSynonyms =
+            typeof invoiceSynonyms !== "undefined" ? invoiceSynonyms : data.synonyms;
         }
         if (Array.isArray(data.logisticsBlocks)) {
           window.logisticsBlocks = data.logisticsBlocks;
-          localStorage.setItem(
-            "logistics_blocks_cache",
-            JSON.stringify(data.logisticsBlocks),
-          );
+          localStorage.setItem("logistics_blocks_cache", JSON.stringify(data.logisticsBlocks));
         }
-        if (
-          data.logisticsBlockMarkers &&
-          typeof data.logisticsBlockMarkers === "object"
-        ) {
+        if (data.logisticsBlockMarkers && typeof data.logisticsBlockMarkers === "object") {
           window.logisticsBlockMarkers = data.logisticsBlockMarkers;
-          localStorage.setItem(
-            "logistics_markers_cache",
-            JSON.stringify(data.logisticsBlockMarkers),
-          );
+          localStorage.setItem("logistics_markers_cache", JSON.stringify(data.logisticsBlockMarkers));
         }
       }
     } catch (err) {
@@ -2729,9 +4963,7 @@ window.processInvoiceFile = async function () {
       templateData = window.kaspiTemplateCache[templateName];
       window.showLoading(tr("inc_reading_invoice"));
     } else {
-      let tText = tr("kaspi_download_tpl");
-      window.showLoading(tText);
-
+      window.showLoading(tr("kaspi_download_tpl"));
       try {
         const payload = {
           action: "getKaspiTemplate",
@@ -2744,8 +4976,7 @@ window.processInvoiceFile = async function () {
         if (res && res.success && headersRaw) {
           templateData = typeof headersRaw === "string" ? JSON.parse(headersRaw) : headersRaw;
           if (res.memoryJson) templateData.memoryJson = res.memoryJson;
-          
-          // ⚡ ВАЖНО: Засасываем куски файла из ответа бэкенда в память фронтенда
+
           let i = 1;
           while (res[`base64_part_${i}`]) {
             templateData[`base64_part_${i}`] = res[`base64_part_${i}`];
@@ -2786,179 +5017,53 @@ window.processInvoiceFile = async function () {
     });
     const arrayBuffer = await dataPromise;
 
-    // 🔥 ПРЕПРОЦЕССИНГ ОБЪЕДИНЕННЫХ ЯЧЕЕК И ПОИСК ЛИСТОВ (SheetJS)
+    // Читаем книгу и оцениваем все листы через mergeModel (без мутации ws)
     const workbook = XLSX.read(arrayBuffer, { type: "array" });
-    let validSheets = [];
-
-    for (let sName of workbook.SheetNames) {
-      let sheet = workbook.Sheets[sName];
-      if (!sheet) continue;
-
-      // Клонируем лист для распаковки !merges под парсер, чтобы оригинал остался «как есть» для предпросмотра
-      let unpackedSheet = Object.assign({}, sheet);
-
-      // 1. Распаковываем объединенные ячейки (!merges) в копии листа
-      if (unpackedSheet["!merges"]) {
-        unpackedSheet["!merges"].forEach((merge) => {
-          let startCellAddress = XLSX.utils.encode_cell({
-            c: merge.s.c,
-            r: merge.s.r,
-          });
-          let mainVal = unpackedSheet[startCellAddress]
-            ? unpackedSheet[startCellAddress].v
-            : undefined;
-
-          if (mainVal !== undefined) {
-            for (let r = merge.s.r; r <= merge.e.r; r++) {
-              for (let c = merge.s.c; c <= merge.e.c; c++) {
-                if (r === merge.s.r && c === merge.s.c) continue;
-                let targetCell = XLSX.utils.encode_cell({ c: c, r: r });
-                unpackedSheet[targetCell] = { t: "s", v: mainVal };
-              }
-            }
-          }
-        });
-      }
-
-      let sheetRowOffset = 0;
-      if (sheet["!ref"]) {
-        try {
-          sheetRowOffset = Math.max(0, XLSX.utils.decode_range(sheet["!ref"]).s.r);
-        } catch (_) {
-          sheetRowOffset = 0;
-        }
-      }
-
-      let sRows = XLSX.utils.sheet_to_json(unpackedSheet, { header: 1 });
-      if (sRows && sRows.length > 0) {
-        // Проверяем, есть ли на листе реальные данные, а не просто пустые строки
-        let hasContent = sRows.some((row) =>
-          row.some((cell) => String(cell || "").trim() !== ""),
-        );
-        if (hasContent) {
-          validSheets.push({
-            name: sName,
-            rows: sRows,
-            rawSheet: sheet,
-            sheetRowOffset: sheetRowOffset,
-          });
-        }
-      }
-    }
-
-    const tLang =
-      typeof translations !== "undefined" && translations[currentLang]
-        ? translations[currentLang]
-        : {};
-    if (validSheets.length === 0)
-      throw new Error(tLang.inc_empty_file || "Пустой файл");
-
-    // ⚡ ВЫБОР ЛИСТА С ПРЕДПРОСМОТРОМ «КАК ЕСТЬ» (СТАВИМ КОД НА ПАУЗУ)
-    let selectedSheetInfo = null;
-    if (validSheets.length === 1) {
-      selectedSheetInfo = {
-        name: validSheets[0].name,
-        rows: validSheets[0].rows,
-        rawSheet: validSheets[0].rawSheet,
-        sheetRowOffset: validSheets[0].sheetRowOffset || 0,
-      };
-    } else {
-      // Инициализируем реестр обработанных листов для этого файла
-      const fileRegistryKey = `processed_${window.mapper2State.fileName}`;
-      let processedSheets = [];
-      try {
-        processedSheets = JSON.parse(
-          sessionStorage.getItem(fileRegistryKey) || "[]",
-        );
-        if (!Array.isArray(processedSheets)) processedSheets = [];
-      } catch (storageErr) {
-        processedSheets = [];
-      }
-
-      // Если листов несколько — прячем системный лоадер и открываем выбор/предпросмотр
-      window.hideLoading();
-      selectedSheetInfo = await openExcelSheetSelectorModal(
-        validSheets,
-        processedSheets,
-        fileRegistryKey,
-      );
-    }
-
-    if (!selectedSheetInfo) return; // Если пользователь нажал "Отмена", прерываем весь импорт
-
-    let rows = selectedSheetInfo.rows;
-    let selectedSheetName = selectedSheetInfo.name;
-    let selectedRawSheet = selectedSheetInfo.rawSheet || null;
-    let selectedSheetRowOffset = selectedSheetInfo.sheetRowOffset || 0;
-
-    window.mapper2State.rawSheet = selectedRawSheet;
-    window.mapper2State.rawRows = rows;
-    window.mapper2State.sheetRowOffset = selectedSheetRowOffset;
-    window.mapper2State.selectedSheetName = selectedSheetName;
-
-    const detectedInitialStock = isInitialStockUpload(
-      window.mapper2State.fileName,
-      selectedSheetName,
-    );
-    window.mapper2State.isInitialStock = detectedInitialStock;
-    if (detectedInitialStock) {
-      selectCurrency("KZT");
-    }
-
-    let file_doc_no = "UNKNOWN";
-    let file_supplier = "UNKNOWN";
-    let dict =
+    const dict =
       typeof invoiceSynonyms !== "undefined" && invoiceSynonyms
         ? invoiceSynonyms
         : window.invoiceSynonyms || {};
 
-    const detectedSupplier = extractInvoiceSupplier(rows, dict);
-    if (detectedSupplier) {
-      file_supplier = detectedSupplier;
+    const fileRegistryKey = `processed_${window.mapper2State.fileName}`;
+    let processedSheets = [];
+    try {
+      processedSheets = JSON.parse(sessionStorage.getItem(fileRegistryKey) || "[]");
+      if (!Array.isArray(processedSheets)) processedSheets = [];
+    } catch (_) {
+      processedSheets = [];
     }
 
-    const detectedDocNo = extractInvoiceDocNo(rows, dict);
-    if (detectedDocNo) {
-      file_doc_no = detectedDocNo;
-    }
-
-    window.mapper2State.supplier =
-      file_supplier !== "UNKNOWN" ? file_supplier : "Не указан";
-    if (file_doc_no !== "UNKNOWN" && file_doc_no !== "") {
-      window.mapper2State.docNo = file_doc_no;
-    } else {
-      let now = new Date();
-      window.mapper2State.docNo = `IN-${String(now.getDate()).padStart(2, "0")}.${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
-    }
-
-    // 🔥 УМНОЕ АВТО-ОПРЕДЕЛЕНИЕ ШАПКИ, СКЛЕЙКА 2-ЭТАЖНОЙ ШАПКИ И ОТСЕЧЕНИЕ ПОДВАЛА
-    const parsedOk = applyParsedInvoiceTable(
-      rows,
-      selectedRawSheet,
-      selectedSheetRowOffset,
-      selectedSheetName,
+    const { sheets, recommendedIdx } = evaluateWorkbookSheets(
+      workbook,
+      dict,
+      window.mapper2State.fileName,
+      templateData,
+      processedSheets,
     );
 
-    if (parsedOk) {
-      // ⚡ ИСПРАВЛЕНИЕ: Принудительно прячем системный лоадер, чтобы он не перекрывал Сито!
-      if (typeof window.hideLoading === "function") window.hideLoading();
-
-      window.currentTemplateData = templateData;
-
-      let smartHeaders = window.mapper2State.invoiceHeaders || [];
-      let smartRows = window.mapper2State.invoiceRows || [];  
-
-      // 🔥 МАРШРУТИЗАТОР РЕЖИМОВ
-      if (window.currentImportMode === "kaspi") {
-        // Режим "База + Kaspi": запускаем умное Сито
-        window.showComplexColumnSelector(smartHeaders, smartRows, templateData);
-      } else {
-        // Режим "Только в базу": пропускаем Сито и сразу открываем простой Маппер
-        window.renderMapper2Cards(templateData);
-      }
-    } else {
-      throw new Error(tr("inc_no_table_found"));
+    const hasAnyContent = sheets.some((sh) => sh && !sh.model.isEmpty);
+    if (!hasAnyContent) {
+      throw new Error(tr("inc_empty_file") || "Пустой файл");
     }
+
+    // Единый интерактивный предпросмотр открывается ВСЕГДА (и для 1 листа, и для нескольких)
+    window.hideLoading();
+    const selection = await openInvoiceLayoutPreviewModal({
+      sheets,
+      initialSheetIdx: recommendedIdx,
+      processedSheets,
+      fileRegistryKey,
+      fileName: window.mapper2State.fileName,
+      dict,
+      templateData,
+    });
+
+    if (!selection) return; // Отмена пользователем
+
+    const applyRes = applyInvoiceLayoutToState(selection, templateData, {
+      resetMapping: true,
+    });
+    routeAfterInvoiceLayout(applyRes, templateData);
   } catch (err) {
     window.hideLoading();
     console.error(err);
@@ -5516,6 +7621,34 @@ window.applyMapper2Logic = function () {
           }
         }
       }
+
+      // Защита мультитегов: если колонка составная (2+ тега в предпросмотре) и для этого поля нет splitRule,
+      // НЕ копируем всю длинную строку целиком — извлекаем однозначное совпадение из словаря values или возвращаем ""
+      const compTargets = state.compositeTargetSysKeys || {};
+      const compMeta =
+        compTargets[primaryKey] || (kaspiKey ? compTargets[kaspiKey] : null);
+      if (
+        compMeta &&
+        compMeta.colIdx === colIdx &&
+        primaryKey !== "name"
+      ) {
+        const targetDict =
+          typeof window.resolveKaspiDictForAttr === "function"
+            ? window.resolveKaspiDictForAttr(compMeta.humanName || primaryKey, primaryKey)
+            : null;
+        if (
+          targetDict &&
+          targetDict.length > 0 &&
+          typeof window.extractDictMatchFromCompositeString === "function"
+        ) {
+          const dictMatch = window.extractDictMatchFromCompositeString(rawVal, targetDict);
+          if (dictMatch && dictMatch.matched) {
+            return dictMatch.value;
+          }
+        }
+        return "";
+      }
+
       return rawVal;
     };
 
@@ -7030,6 +9163,16 @@ window.renderPreviewTable = function () {
     addMetaItem("inc_doc_short", "Док:", realDocNo || "");
     addMetaItem("inc_pos", "Поз:", (window.parsedInvoiceData || []).length);
     metaContainer.appendChild(metaBox);
+  }
+
+  // Кнопка возврата к разметке таблицы (строго только в ветке приёмки при наличии сохранённой книги)
+  const backToLayoutBtn = document.getElementById("btnBackToLayoutPreview");
+  if (backToLayoutBtn) {
+    const canReopenLayout =
+      !isExportBranch &&
+      Array.isArray(state.workbookSheets) &&
+      state.workbookSheets.length > 0;
+    backToLayoutBtn.style.display = canReopenLayout ? "inline-flex" : "none";
   }
 
   // Тулбар предпросмотра и колонка чекбоксов — СТРОГО только в ветке выгрузки
@@ -8767,19 +10910,26 @@ async function sendInvoiceToBackend() {
   if (!window.parsedInvoiceData || window.parsedInvoiceData.length === 0)
     return window.showKaspiNotice(trSend("inc_empty_cart"), { type: "warning" });
 
-  const docKeys = Object.keys(window.invoiceGroups);
-  const docInput = document.getElementById("ui-doc-no");
+  // Сквозная гарантия утверждённых supplier и docNo из mapper2State (без мёртвого #ui-doc-no)
+  const stSend = window.mapper2State || {};
+  const confirmedDocNo = String(stSend.docNo || "").trim();
+  const confirmedSupplier = String(stSend.supplier || "").trim();
+  const docKeys = Object.keys(window.invoiceGroups || {});
 
-  if (docKeys.length === 1 && docInput) {
-    const finalDocNo = docInput.value.trim();
-    if (!finalDocNo)
-      return window.showKaspiNotice(trSend("inc_doc_empty"), { type: "warning" });
-    if (finalDocNo !== docKeys[0]) {
-      window.invoiceGroups[finalDocNo] = window.invoiceGroups[docKeys[0]];
+  if (docKeys.length === 1 && confirmedDocNo) {
+    if (confirmedDocNo !== docKeys[0]) {
+      window.invoiceGroups[confirmedDocNo] = window.invoiceGroups[docKeys[0]];
       delete window.invoiceGroups[docKeys[0]];
-      window.invoiceGroups[finalDocNo].items.forEach(
-        (i) => (i.doc_no = finalDocNo),
-      );
+    }
+    const grp = window.invoiceGroups[confirmedDocNo];
+    if (grp) {
+      if (confirmedSupplier) grp.supplier = confirmedSupplier;
+      if (Array.isArray(grp.items)) {
+        grp.items.forEach((it) => {
+          it.doc_no = confirmedDocNo;
+          if (confirmedSupplier) it.supplier = confirmedSupplier;
+        });
+      }
     }
   }
 

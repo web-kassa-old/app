@@ -158,6 +158,17 @@ window.renderSmartMapperModal = function (complexColumns) {
     let kaspiParams = [];
     const tData = window.currentTemplateData;
 
+    window.mapper2State = window.mapper2State || {};
+    const savedRules = window.mapper2State.smartRules || {};
+    const preselectedParamSet = new Set();
+    Object.keys(savedRules).forEach((k) => {
+        if (Array.isArray(savedRules[k])) {
+            savedRules[k].forEach((p) => {
+                if (p) preselectedParamSet.add(String(p).trim());
+            });
+        }
+    });
+
     if (tData && tData.humanNames) {
         const excludeFromSmart = [
             "Артикул", "Название товара", "Бренд", "Цена", "Название модели", 
@@ -168,28 +179,40 @@ window.renderSmartMapperModal = function (complexColumns) {
             "Вес для расчета логистики", "Объединить в одну карточку", "В наличии",
         ];
 
+        const seenKaspiParam = new Set();
         for (let i = 0; i < tData.humanNames.length; i++) {
             const paramName = tData.humanNames[i];
+            if (!paramName || seenKaspiParam.has(paramName)) continue;
             const dictData = tData.dictionary ? tData.dictionary[paramName] : null;
+            const validExamples = Array.isArray(dictData)
+                ? dictData.filter((val) => val && String(val).trim() !== "")
+                : [];
+            const isPreselected = preselectedParamSet.has(String(paramName).trim());
 
-            if (Array.isArray(dictData)) {
-                const validExamples = dictData.filter((val) => val && String(val).trim() !== "");
-                if (validExamples.length > 0 && !excludeFromSmart.includes(paramName)) {
-                    const isCodeOrNumber = validExamples.some((ex) => {
-                        const str = String(ex).trim();
-                        return (/\d/.test(str) || (/^[a-zA-Z]+$/.test(str) && str.length <= 3));
-                    });
+            if (isPreselected) {
+                seenKaspiParam.add(paramName);
+                kaspiParams.push({
+                    id: paramName,
+                    name: paramName,
+                    examples: validExamples.slice(0, 3),
+                });
+                continue;
+            }
 
-                    if (isCodeOrNumber) {
-                        kaspiParams.push({ id: paramName, name: paramName, examples: validExamples.slice(0, 3) });
-                    }
+            if (validExamples.length > 0 && !excludeFromSmart.includes(paramName)) {
+                const isCodeOrNumber = validExamples.some((ex) => {
+                    const str = String(ex).trim();
+                    return (/\d/.test(str) || (/^[a-zA-Z]+$/.test(str) && str.length <= 3));
+                });
+
+                if (isCodeOrNumber) {
+                    seenKaspiParam.add(paramName);
+                    kaspiParams.push({ id: paramName, name: paramName, examples: validExamples.slice(0, 3) });
                 }
             }
         }
     }
 
-    window.mapper2State = window.mapper2State || {};
-    const savedRules = window.mapper2State.smartRules || {};
     const headers = window.mapper2State.invoiceHeaders || [];
     const rows = window.mapper2State.invoiceRows || [];
 
@@ -334,7 +357,17 @@ window.renderSmartMapperModal = function (complexColumns) {
     }
 
     document.getElementById("smartBackBtn").addEventListener("click", () => {
-        if (typeof window.navigateIncomeStep === "function") window.navigateIncomeStep(1);
+        if (
+            typeof window.reopenInvoiceLayoutPreview === "function" &&
+            window.mapper2State &&
+            Array.isArray(window.mapper2State.workbookSheets) &&
+            window.mapper2State.workbookSheets.length > 0
+        ) {
+            if (container) container.style.display = "none";
+            window.reopenInvoiceLayoutPreview("smart");
+        } else if (typeof window.navigateIncomeStep === "function") {
+            window.navigateIncomeStep(1);
+        }
     });
 
     document.getElementById("smartConfirmBtn").addEventListener("click", () => {
@@ -984,6 +1017,83 @@ function getCleanDictValues(sysKey) {
     });
 }
 
+// Безопасное словарное извлечение одного атрибута из составной строки (для мультитегов предпросмотра).
+// Возвращает совпадение ТОЛЬКО если в строке однозначно найдено ровно 1 значение из словаря values;
+// никогда не копирует всю длинную исходную строку целиком.
+window.extractDictMatchFromCompositeString = function (rawString, dictArray) {
+    const cleanRaw = String(rawString === undefined || rawString === null ? "" : rawString)
+        .replace(/[\r\n]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    if (!cleanRaw || !Array.isArray(dictArray) || dictArray.length === 0) {
+        return { matched: false, value: "" };
+    }
+
+    // 1. Сначала проверяем точное/каноничное совпадение всей ячейки целиком
+    const direct = window.matchValueInKaspiDict(cleanRaw, dictArray);
+    if (direct && direct.matched && direct.value) {
+        return { matched: true, value: direct.value };
+    }
+
+    const canonToDictVal = new Map();
+    const multiWordEntries = [];
+    const seenMulti = new Set();
+
+    for (let i = 0; i < dictArray.length; i++) {
+        const dv = String(dictArray[i] || "").trim();
+        if (!dv) continue;
+        const baseDv = dv.includes("(") ? dv.split("(")[0].trim() : dv;
+        const cFull = window.canonicalizeForDictCompare(dv);
+        const cBase = window.canonicalizeForDictCompare(baseDv);
+        if (cFull && !canonToDictVal.has(cFull)) canonToDictVal.set(cFull, dv);
+        if (cBase && !canonToDictVal.has(cBase)) canonToDictVal.set(cBase, dv);
+
+        if (/\s/.test(baseDv) && baseDv.length >= 3) {
+            const normPhrase = baseDv.replace(/\s+/g, " ").trim().toLowerCase();
+            if (!seenMulti.has(normPhrase)) {
+                seenMulti.add(normPhrase);
+                multiWordEntries.push({ normPhrase, dv, len: normPhrase.length });
+            }
+        }
+    }
+
+    const foundValues = new Set();
+    const rawLower = cleanRaw.toLowerCase();
+
+    // 2. Поиск многословных фраз по границам слов (Longest-Match)
+    if (multiWordEntries.length > 0) {
+        multiWordEntries.sort((a, b) => b.len - a.len);
+        for (let i = 0; i < multiWordEntries.length; i++) {
+            const ent = multiWordEntries[i];
+            const escaped = ent.normPhrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            try {
+                const rx = new RegExp(`(?:^|[^a-zа-яё0-9])${escaped}(?=$|[^a-zа-яё0-9])`, "i");
+                if (rx.test(rawLower)) {
+                    foundValues.add(ent.dv);
+                }
+            } catch (_) {}
+        }
+    }
+
+    // 3. Поиск по атомарным токенам (слова и числа)
+    const atoms = tokenizeAtomStream(cleanRaw);
+    for (let i = 0; i < atoms.length; i++) {
+        const a = atoms[i];
+        if (a.type !== "W" && a.type !== "N") continue;
+        // Слишком короткие однобуквенные слова (вроде "в", "с", "a") игнорируем при автоизвлечении из длинного текста
+        if (a.type === "W" && a.norm.length < 2) continue;
+        const cTok = window.canonicalizeForDictCompare(a.text);
+        if (cTok && canonToDictVal.has(cTok)) {
+            foundValues.add(canonToDictVal.get(cTok));
+        }
+    }
+
+    if (foundValues.size === 1) {
+        return { matched: true, value: Array.from(foundValues)[0] };
+    }
+    return { matched: false, value: "" };
+};
+
 // Единый расчёт сигнатуры структуры токенов (для карантина, Токенизатора и applyMapper2Logic)
 window.computeSmartTokenSignature = function (tokens) {
     if (!Array.isArray(tokens) || tokens.length === 0) return "";
@@ -995,9 +1105,17 @@ window.computeSmartTokenSignature = function (tokens) {
         if (!t.isPhrase && /^[a-zA-Zа-яА-ЯёЁ]+$/.test(clean)) return false;
         return true;
     });
-    return sigTokens
-        .map((t) => (/\d/.test(t.cleanText) || t.isPhrase ? "N" : "S"))
-        .join("-");
+    if (sigTokens.length > 0) {
+        return sigTokens
+            .map((t) => (/\d/.test(t.cleanText) || t.isPhrase ? "N" : "S"))
+            .join("-");
+    }
+    // Фоллбэк для чисто текстовых составных строк (например, "Nike Air Black") с совпадениями по словарю
+    const activeWordTokens = tokens.filter((t) => t.isActive && String(t.cleanText || "").trim() !== "");
+    if (activeWordTokens.length > 0) {
+        return activeWordTokens.map(() => "W").join("-");
+    }
+    return "";
 };
 
 // Главная функция пре-матчинга: Longest-Match масочная и фразовая склейка + сверка с values выбранных колонок

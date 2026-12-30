@@ -998,6 +998,8 @@ function closeAllPosModalsForSessionReset_() {
     "complexColsOverlay",
     "sheet-selector-overlay",
     "header-row-picker-overlay",
+    "col-config-modal",
+    "layout-supplier-picker-overlay",
     "kaspi-export-warn-overlay",
     "kaspi-notice-overlay",
     "editorMainModal",

@@ -11,10 +11,10 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="/icon-512.png?v=6.0.78"
+      href="/icon-512.png?v=6.0.79"
     />
-    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.78" />
-    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.78" />
+    <link rel="apple-touch-icon" href="/icon-512.png?v=6.0.79" />
+    <link rel="icon" type="image/png" href="/icon-512.png?v=6.0.79" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Trade Control" />
@@ -45,7 +45,7 @@
       }
     </style>
 
-    <script src="config.js?v=6.0.78"></script>
+    <script src="config.js?v=6.0.79"></script>
 
     <script>
       (function setupDynamicManifestForJoinLink() {
@@ -228,7 +228,7 @@
       rel="stylesheet"
     />
 
-    <link rel="stylesheet" href="style.css?v=6.0.78" />
+    <link rel="stylesheet" href="style.css?v=6.0.79" />
     <script
       src="https://accounts.google.com/gsi/client"
       onload="initGoogleAuth()"
@@ -3191,6 +3191,17 @@
               "
             ></div>
 
+            <button
+              type="button"
+              id="btnBackToLayoutPreview"
+              class="preview-reopen-layout-btn"
+              style="display: none"
+              onclick="window.reopenInvoiceLayoutPreview('preview')"
+            >
+              <span>📐</span>
+              <span data-i18n="layout_btn_back_to_markup">Разметка таблицы</span>
+            </button>
+
             <!-- Тулбар предпросмотра (ТОЛЬКО для ветки выгрузки isKaspiExportMode === true) -->
             <div
               id="exportPreviewToolbar"
@@ -4881,7 +4892,7 @@
     <script>
       (function () {
         // Статическая версия сборки для корректного HTTP-кэширования (обновляется при релизе)
-        const buildVersion = "6.0.78";
+        const buildVersion = "6.0.79";
         const version = buildVersion;
 
         const localScripts = [
