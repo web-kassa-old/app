@@ -988,6 +988,12 @@ function closeAllPosModalsForSessionReset_() {
     if (el) el.style.display = "none";
   });
 
+  if (typeof window._closeIosExcelDownloadModalForReset_ === "function") {
+    try {
+      window._closeIosExcelDownloadModalForReset_();
+    } catch (e) {}
+  }
+
   const dynamicModalIds = [
     "quickEditModal",
     "context-help-modal",
@@ -1004,6 +1010,7 @@ function closeAllPosModalsForSessionReset_() {
     "kaspi-notice-overlay",
     "editorMainModal",
     "editorFieldModal",
+    "ios-excel-download-modal",
   ];
   dynamicModalIds.forEach((id) => {
     const el = document.getElementById(id);
@@ -13698,13 +13705,6 @@ window.mapper2State = {
   dictValues: {}, // Единые значения (Словарь): sysKey -> "Value"
   docNo: "UNKNOWN",
   supplier: "UNKNOWN",
-  originalBase64: "",
-  fileName: "",
-  currentSysKey: "",
-  currentReqName: "",
-};
-
-// =======================================================
 // УДЕРЖАНИЕ КНОПКИ "С" (Сброс кэша / Очистка ввода)
 // =======================================================
 let pinHoldTimer = null;
@@ -14791,10 +14791,16 @@ let lastLoginClickTime = 0; // НОВОЕ: переменная для фикс�
 
 // Детектор возврата из кэша браузера (bfcache)
 window.addEventListener("pageshow", (event) => {
-  // Если страница восстановлена из "замороженного" состояния
-  if (event.persisted) {
-    console.log("Страница восстановлена из кэша. Жесткая перезагрузка...");
-    window.location.reload(true);
+  if (!event || !event.persisted) return;
+  isAuthPending = false;
+  // Не перезагружаем активную кассовую сессию или открытую модалку выгрузки Excel:
+  // возврат из системного окна iOS (Share Sheet / QuickLook / Скачать файл) не должен сбрасывать сессию на ПИН-код
+  const isExportActive =
+    Boolean(window._iosExportModalActive) ||
+    Date.now() < (Number(window._iosExportInteractionUntil) || 0) ||
+    Boolean(document.getElementById("ios-excel-download-modal"));
+  if (isExportActive || (typeof currentUser !== "undefined" && currentUser)) {
+    return;
   }
 });
 
@@ -17810,12 +17816,21 @@ window.startSmartMerge = function (fileId, fileDate) {
 // Добавляем переменную для хранения таймера
 var backgroundPulseTimer = null;
 
+function isIosExportTransitionActive_() {
+  return (
+    Boolean(window._iosExportModalActive) ||
+    Date.now() < (Number(window._iosExportInteractionUntil) || 0) ||
+    Boolean(document.getElementById("ios-excel-download-modal"))
+  );
+}
+
 function startBackgroundPulse() {
   // На всякий случай очищаем старый таймер, чтобы не плодить двойников
   if (backgroundPulseTimer) clearInterval(backgroundPulseTimer);
 
   // Запускаем пульс
   backgroundPulseTimer = setInterval(() => {
+    if (isIosExportTransitionActive_()) return;
     if (navigator.onLine && typeof currentUser !== "undefined" && currentUser) {
       console.log("⏳ Фоновый пульс: проверка обновлений...");
       refreshPosData(true);
@@ -17834,6 +17849,7 @@ function stopBackgroundPulse() {
 // 2. Пробуждение браузера: проверка при возврате на вкладку кассы
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
+    if (isIosExportTransitionActive_()) return;
     if (navigator.onLine && typeof currentUser !== "undefined" && currentUser) {
       console.log("👀 Кассир вернулся во вкладку: проверка обновлений...");
       refreshPosData(true);
@@ -17945,15 +17961,45 @@ window.resolveExportMerchantSku = function (item, cabinetId) {
 };
 
 // Генерация итогового прайс-листа для Kaspi
+window._iosExportModalActive = false;
+window._iosExportInteractionUntil = 0;
+window._iosExportModalCleanup = null;
+
+window._closeIosExcelDownloadModalForReset_ = function () {
+  if (typeof window._iosExportModalCleanup === "function") {
+    try {
+      window._iosExportModalCleanup(true);
+    } catch (e) {}
+  } else {
+    const existing = document.getElementById("ios-excel-download-modal");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    window._iosExportModalActive = false;
+    window._iosExportInteractionUntil = 0;
+  }
+};
+
 window.downloadExcelBlobSmart = function (blob, fileName) {
   const safeName = String(fileName || "export.xlsx");
   const blobUrl = URL.createObjectURL(blob);
-  const scheduleRevoke = () => {
-    setTimeout(() => {
-      try {
-        URL.revokeObjectURL(blobUrl);
-      } catch (e) {}
-    }, 60000);
+  let blobUrlRevoked = false;
+  let revokeTimerId = null;
+
+  const revokeBlobUrlNow = () => {
+    if (revokeTimerId) {
+      clearTimeout(revokeTimerId);
+      revokeTimerId = null;
+    }
+    if (blobUrlRevoked) return;
+    blobUrlRevoked = true;
+    try {
+      URL.revokeObjectURL(blobUrl);
+    } catch (e) {}
+  };
+
+  const scheduleRevoke = (delayMs = 60000) => {
+    if (blobUrlRevoked) return;
+    if (revokeTimerId) clearTimeout(revokeTimerId);
+    revokeTimerId = setTimeout(revokeBlobUrlNow, delayMs);
   };
 
   const triggerAnchorDownload = () => {
@@ -17973,14 +18019,16 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
         ((Number(navigator.maxTouchPoints) || 0) > 1 &&
           /Macintosh/i.test(navigator.userAgent || ""));
 
+  // На ПК и Android сохраняем мгновенное скачивание без модалки
   if (!isIos) {
     triggerAnchorDownload();
-    scheduleRevoke();
+    scheduleRevoke(60000);
     return Promise.resolve(true);
   }
 
-  // На iOS длинный await сбрасывает user gesture, поэтому дополнительно показываем
-  // явное окно с кнопкой «Сохранить / Поделиться» (navigator.share) и прямой blob:-ссылкой.
+  // На iOS / iPadOS / iOS PWA НЕ запускаем автоматическое скачивание (a.click / window.open / XLSX.writeFile),
+  // чтобы системный предпросмотр QuickLook не перекрывал модалку и не вызывал bfcache-сброс.
+  // Сразу формируем File в памяти и открываем модалку «Файл готов к сохранению».
   let shareFile = null;
   let canShareFile = false;
   try {
@@ -18021,8 +18069,19 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
   const doneText = dict.ios_export_btn_done || "Готово";
 
   return new Promise((resolve) => {
-    const existing = document.getElementById("ios-excel-download-modal");
-    if (existing) existing.remove();
+    if (typeof window._iosExportModalCleanup === "function") {
+      try {
+        window._iosExportModalCleanup(true);
+      } catch (e) {}
+    } else {
+      const existing = document.getElementById("ios-excel-download-modal");
+      if (existing && existing.parentNode) {
+        existing.parentNode.removeChild(existing);
+      }
+    }
+
+    let settled = false;
+    let downloadTriggeredAt = 0;
 
     const overlay = document.createElement("div");
     overlay.id = "ios-excel-download-modal";
@@ -18048,11 +18107,34 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
     const actionsEl = document.createElement("div");
     actionsEl.className = "ios-export-modal-actions";
 
-    const finish = () => {
+    const finish = (isForcedReset = false) => {
+      if (settled) return;
+      settled = true;
+      window._iosExportModalActive = false;
+      if (window._iosExportModalCleanup === finish) {
+        window._iosExportModalCleanup = null;
+      }
+      if (isForcedReset) {
+        window._iosExportInteractionUntil = 0;
+      } else {
+        window._iosExportInteractionUntil = Math.max(
+          Number(window._iosExportInteractionUntil) || 0,
+          Date.now() + 1500,
+        );
+      }
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      scheduleRevoke();
-      resolve(true);
+      // Если пользователь только что нажал «Скачать файл», даём WebKit короткое окно на завершение чтения blob:
+      // иначе освобождаем Blob URL сразу при нажатии «Готово».
+      if (!isForcedReset && downloadTriggeredAt > 0 && Date.now() - downloadTriggeredAt < 4000) {
+        scheduleRevoke(4000);
+      } else {
+        revokeBlobUrlNow();
+      }
+      resolve(!isForcedReset);
     };
+
+    window._iosExportModalActive = true;
+    window._iosExportModalCleanup = finish;
 
     if (canShareFile && shareFile) {
       const shareBtn = document.createElement("button");
@@ -18060,34 +18142,53 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
       shareBtn.className = "ios-export-btn ios-export-btn--primary";
       shareBtn.textContent = "↗ " + shareText;
       shareBtn.addEventListener("click", async () => {
+        window._iosExportInteractionUntil = Date.now() + 60000;
         try {
           await navigator.share({ files: [shareFile], title: safeName });
         } catch (err) {
-          // Если пользователь отменил системный Share Sheet или браузер отказал — оставляем окно открытым
+          // Пользователь закрыл системный Share Sheet (AbortError) — не показываем ошибку,
+          // не закрываем модалку и не сбрасываем сессию
           if (err && err.name !== "AbortError") {
             console.warn("iOS navigator.share fallback:", err);
           }
+        } finally {
+          window._iosExportInteractionUntil = Date.now() + 2500;
         }
       });
       actionsEl.appendChild(shareBtn);
     }
 
+    const isStandaloneIos =
+      typeof window.isStandalonePwaMode === "function"
+        ? window.isStandalonePwaMode()
+        : Boolean(
+            (window.matchMedia &&
+              window.matchMedia("(display-mode: standalone)").matches) ||
+              window.navigator.standalone === true,
+          );
+
     const downloadLink = document.createElement("a");
     downloadLink.href = blobUrl;
     downloadLink.download = safeName;
-    downloadLink.target = "_blank";
+    if (isStandaloneIos) {
+      downloadLink.target = "_blank";
+    }
     downloadLink.rel = "noopener";
     downloadLink.className = canShareFile
       ? "ios-export-btn ios-export-btn--secondary"
       : "ios-export-btn ios-export-btn--primary";
     downloadLink.textContent = "⬇ " + downloadText;
+    downloadLink.addEventListener("click", () => {
+      downloadTriggeredAt = Date.now();
+      window._iosExportInteractionUntil = Date.now() + 5000;
+    });
     actionsEl.appendChild(downloadLink);
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "ios-export-btn ios-export-btn--ghost";
     closeBtn.textContent = doneText;
-    closeBtn.addEventListener("click", finish);
+    closeBtn.addEventListener("click", () => finish(false));
     actionsEl.appendChild(closeBtn);
 
     card.appendChild(titleEl);
@@ -18096,11 +18197,6 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
     card.appendChild(actionsEl);
     overlay.appendChild(card);
     document.body.appendChild(overlay);
-
-    // Пробуем также нативное скачивание (может сработать, если жест ещё активен)
-    try {
-      triggerAnchorDownload();
-    } catch (e) {}
   });
 };
 
@@ -18868,7 +18964,7 @@ window.generateExportFile = async function (target = "local") {
     }
 
     if (target === "local") {
-      // ШАГ 2: Скачиваем сформированный Excel-файл (с надёжным iOS-фолбэком и revokeObjectURL через 60с)
+      // ШАГ 2: Скачиваем сформированный Excel-файл (на iOS сразу открываем модалку «Файл готов к сохранению» без авто-предпросмотра)
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
@@ -18879,7 +18975,10 @@ window.generateExportFile = async function (target = "local") {
       ) {
         window.hideLoading();
       }
-      await window.downloadExcelBlobSmart(blob, fileName);
+      const downloadCompleted = await window.downloadExcelBlobSmart(blob, fileName);
+      if (downloadCompleted === false) {
+        return;
+      }
 
       // ШАГ 3 (строгий await): Пометка выгруженных позиций в базе
       const exportMode = String(activeCtx.mode || "pending_batch").trim();
@@ -18905,29 +19004,48 @@ window.generateExportFile = async function (target = "local") {
           window.showLoading(formatTr("exp_marking_status"), "exp_marking_status");
         }
         try {
-          const markPayload = {
-            action: "markKaspiExportedBackend",
-            api_key: apiKey,
-            session_token: sessToken,
-            mode: exportMode,
-            doc_no: exportDocNo,
-            templateHash: exportTemplateHash,
-            rowIndexes: exportedRowIndexes,
-            exportedItemIds: exportedItemIds,
-            exportedBarcodes: exportedBarcodes,
+          let activeMarkToken =
+            typeof window.getSessionToken === "function"
+              ? window.getSessionToken()
+              : localStorage.getItem("session_token") || sessToken;
+          const sendMarkRequest = async (tok) => {
+            const markPayload = {
+              action: "markKaspiExportedBackend",
+              api_key: apiKey,
+              session_token: tok,
+              mode: exportMode,
+              doc_no: exportDocNo,
+              templateHash: exportTemplateHash,
+              rowIndexes: exportedRowIndexes,
+              exportedItemIds: exportedItemIds,
+              exportedBarcodes: exportedBarcodes,
+            };
+            const markStaffJk =
+              typeof window.getStaffJoinKey === "function"
+                ? window.getStaffJoinKey()
+                : "";
+            if (markStaffJk) {
+              markPayload.join_key = markStaffJk;
+            }
+            const markResp = await fetch(apiUrl, {
+              method: "POST",
+              body: JSON.stringify(markPayload),
+            });
+            return markResp.json();
           };
-          const markStaffJk =
-            typeof window.getStaffJoinKey === "function"
-              ? window.getStaffJoinKey()
-              : "";
-          if (markStaffJk) {
-            markPayload.join_key = markStaffJk;
+
+          let markRes = await sendMarkRequest(activeMarkToken);
+          if (
+            markRes &&
+            markRes.error === "AUTH_EXPIRED" &&
+            typeof window.ensureSilentSessionReauth === "function"
+          ) {
+            const reauth = await window.ensureSilentSessionReauth(true);
+            if (reauth && reauth.ok && reauth.token) {
+              activeMarkToken = reauth.token;
+              markRes = await sendMarkRequest(activeMarkToken);
+            }
           }
-          const markResp = await fetch(apiUrl, {
-            method: "POST",
-            body: JSON.stringify(markPayload),
-          });
-          const markRes = await markResp.json();
           if (markRes && markRes.error === "STAFF_KEY_REVOKED") {
             if (typeof window.handleStaffKeyRevoked === "function") {
               window.handleStaffKeyRevoked(markRes.message);
