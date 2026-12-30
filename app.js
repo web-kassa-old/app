@@ -18044,8 +18044,7 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
       });
       if (
         typeof navigator.share === "function" &&
-        typeof navigator.canShare === "function" &&
-        navigator.canShare({ files: [shareFile] })
+        (!navigator.canShare || navigator.canShare({ files: [shareFile] }))
       ) {
         canShareFile = true;
       }
@@ -18068,8 +18067,12 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
   const descText =
     dict.ios_export_modal_desc ||
     "Нажмите кнопку ниже, чтобы скачать или сохранить Excel-файл на iPhone/iPad:";
-  const shareText = dict.ios_export_btn_share || "Сохранить / Поделиться";
+  const shareText =
+    dict.ios_export_btn_share || "Сохранить в Файлы / Поделиться";
   const downloadText = dict.ios_export_btn_download || "Скачать файл";
+  const shareFallbackHintText =
+    dict.ios_export_share_fallback_hint ||
+    "Не удалось открыть системное меню — используйте кнопку «Скачать файл» ниже.";
   const doneText = dict.ios_export_btn_done || "Готово";
 
   return new Promise((resolve) => {
@@ -18140,28 +18143,6 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
     window._iosExportModalActive = true;
     window._iosExportModalCleanup = finish;
 
-    if (canShareFile && shareFile) {
-      const shareBtn = document.createElement("button");
-      shareBtn.type = "button";
-      shareBtn.className = "ios-export-btn ios-export-btn--primary";
-      shareBtn.textContent = "↗ " + shareText;
-      shareBtn.addEventListener("click", async () => {
-        window._iosExportInteractionUntil = Date.now() + 60000;
-        try {
-          await navigator.share({ files: [shareFile], title: safeName });
-        } catch (err) {
-          // Пользователь закрыл системный Share Sheet (AbortError) — не показываем ошибку,
-          // не закрываем модалку и не сбрасываем сессию
-          if (err && err.name !== "AbortError") {
-            console.warn("iOS navigator.share fallback:", err);
-          }
-        } finally {
-          window._iosExportInteractionUntil = Date.now() + 2500;
-        }
-      });
-      actionsEl.appendChild(shareBtn);
-    }
-
     const isStandaloneIos =
       typeof window.isStandalonePwaMode === "function"
         ? window.isStandalonePwaMode()
@@ -18170,6 +18151,11 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
               window.matchMedia("(display-mode: standalone)").matches) ||
               window.navigator.standalone === true,
           );
+
+    const fallbackHintEl = document.createElement("div");
+    fallbackHintEl.className = "ios-export-fallback-hint";
+    fallbackHintEl.textContent = shareFallbackHintText;
+    fallbackHintEl.style.display = "none";
 
     const downloadLink = document.createElement("a");
     downloadLink.href = blobUrl;
@@ -18186,7 +18172,39 @@ window.downloadExcelBlobSmart = function (blob, fileName) {
       downloadTriggeredAt = Date.now();
       window._iosExportInteractionUntil = Date.now() + 5000;
     });
-    actionsEl.appendChild(downloadLink);
+
+    if (canShareFile && shareFile) {
+      // На современных iOS / iOS PWA скрываем запасную кнопку «Скачать файл»,
+      // чтобы не открывать QuickLook; показываем её только при реальном сбое navigator.share (не AbortError)
+      downloadLink.style.display = "none";
+
+      const shareBtn = document.createElement("button");
+      shareBtn.type = "button";
+      shareBtn.className = "ios-export-btn ios-export-btn--primary";
+      shareBtn.textContent = "↗ " + shareText;
+      shareBtn.addEventListener("click", async () => {
+        window._iosExportInteractionUntil = Date.now() + 60000;
+        try {
+          await navigator.share({ files: [shareFile], title: safeName });
+        } catch (err) {
+          // Пользователь закрыл системный Share Sheet (AbortError) — не показываем ошибку,
+          // не закрываем модалку и не сбрасываем сессию
+          if (err && err.name !== "AbortError") {
+            console.warn("iOS navigator.share fallback:", err);
+            fallbackHintEl.style.display = "block";
+            downloadLink.style.display = "flex";
+          }
+        } finally {
+          window._iosExportInteractionUntil = Date.now() + 2500;
+        }
+      });
+      actionsEl.appendChild(shareBtn);
+      actionsEl.appendChild(fallbackHintEl);
+      actionsEl.appendChild(downloadLink);
+    } else {
+      // На старых iOS/браузерах без Share Sheet для файлов показываем «Скачать файл» сразу
+      actionsEl.appendChild(downloadLink);
+    }
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";

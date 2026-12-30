@@ -995,8 +995,10 @@ const translations = {
     ios_export_modal_title: "Файл готов к сохранению",
     ios_export_modal_desc:
       "Нажмите кнопку ниже, чтобы скачать или сохранить Excel-файл на iPhone/iPad:",
-    ios_export_btn_share: "Сохранить / Поделиться",
+    ios_export_btn_share: "Сохранить в Файлы / Поделиться",
     ios_export_btn_download: "Скачать файл",
+    ios_export_share_fallback_hint:
+      "Не удалось открыть системное меню — используйте кнопку «Скачать файл» ниже.",
     ios_export_btn_done: "Готово",
     download_local: "Скачать файл",
     save_drive: "Сохранить на Диск",
@@ -2210,8 +2212,10 @@ const translations = {
     ios_export_modal_title: "Файл сақтауға дайын",
     ios_export_modal_desc:
       "Excel файлын iPhone/iPad құрылғысына жүктеу немесе сақтау үшін төмендегі батырманы басыңыз:",
-    ios_export_btn_share: "Сақтау / Бөлісу",
+    ios_export_btn_share: "Файлдарға сақтау / Бөлісу",
     ios_export_btn_download: "Файлды жүктеу",
+    ios_export_share_fallback_hint:
+      "Жүйелік мәзірді ашу мүмкін болмады — төмендегі «Файлды жүктеу» батырмасын пайдаланыңыз.",
     ios_export_btn_done: "Дайын",
     download_local: "Файлды жүктеу",
     save_drive: "Дискіге сақтау",

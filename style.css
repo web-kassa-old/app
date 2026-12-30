@@ -7677,6 +7677,16 @@ body.light-theme .staff-install-ios-safari-link {
     color: var(--text-main);
 }
 
+.ios-export-fallback-hint {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--accent-yellow, var(--text-muted));
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--bg-card, var(--bg-body));
+    border: 1px solid var(--border-light);
+}
+
 /* === СТАТУС ФОНОВОЙ СИНХРОНИЗАЦИИ (POS INSTALLER) В НАСТРОЙКАХ === */
 .bg-sync-card {
     background: var(--bg-card);
