@@ -61,9 +61,26 @@
                 var nextParams = new URLSearchParams();
                 if (theme) nextParams.set("theme", theme);
                 if (params && params.get("v")) nextParams.set("v", params.get("v"));
+                var embPage = params
+                    ? String(params.get("page") || "")
+                          .trim()
+                          .toLowerCase()
+                          .replace(/-(ru|kz)(\.html?)?$/i, "")
+                          .replace(/\.html?$/i, "")
+                    : "";
+                var embBase =
+                    embPage === "setup" ||
+                    embPage === "pos" ||
+                    embPage === "income" ||
+                    embPage === "kaspi" ||
+                    embPage === "reports" ||
+                    embPage === "database" ||
+                    embPage === "faq"
+                        ? embPage
+                        : "index";
                 var qs = nextParams.toString();
                 window.location.replace(
-                    "./index-" + lang + ".html" + (qs ? "?" + qs : "") + (window.location.hash || "")
+                    "./" + embBase + "-" + lang + ".html" + (qs ? "?" + qs : "") + (window.location.hash || "")
                 );
                 return;
             }
@@ -379,7 +396,8 @@
                     income: "Приёмка товара",
                     kaspi: "Kaspi Магазин",
                     reports: "Отчёты и синхронизация",
-                    database: "Google Таблицы и база"
+                    database: "Google Таблицы и база",
+                    faq: "Частые вопросы (FAQ)"
                 },
                 kz: {
                     index: "Анықтама",
@@ -388,7 +406,8 @@
                     income: "Тауар қабылдау",
                     kaspi: "Kaspi Дүкен",
                     reports: "Есептер және синхрондау",
-                    database: "Google Кестелер және база"
+                    database: "Google Кестелер және база",
+                    faq: "Жиі қойылатын сұрақтар"
                 }
             };
 
@@ -416,7 +435,8 @@
                 income: true,
                 kaspi: true,
                 reports: true,
-                database: true
+                database: true,
+                faq: true
             };
 
             var MAX_SHELL_HISTORY = 50;

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#121212">
+    <title>Жиі қойылатын сұрақтар (FAQ) — Trade Control анықтамасы</title>
+    <link rel="icon" type="image/png" href="../icon-512.png">
+    <script src="./help-theme.js?v=6.0.87"></script>
+    <link rel="stylesheet" href="./help-theme.css?v=6.0.87">
+</head>
+<body>
+    <main class="container" id="faq-page-root">
+        <header class="hero">
+            <div class="hero-top">
+                <div class="brand-pill">Trade Control · Анықтама (KZ)</div>
+                <nav class="lang-switch" aria-label="Тілді таңдау">
+                    <a class="lang-link" href="./faq-ru.html">RU</a>
+                    <span class="lang-sep" aria-hidden="true">|</span>
+                    <span class="lang-active" aria-current="page">KZ</span>
+                </nav>
+            </div>
+            <h1>❓ Жиі қойылатын сұрақтар (FAQ)</h1>
+            <p>Орнату, касса, Excel қабылдау, Kaspi Дүкен, есептер, офлайн жұмыс және Google Кестелер бойынша жылдам жауаптар. Іздеу жолына бірнеше сөз жазыңыз немесе қажетті санатты таңдаңыз.</p>
+        </header>
+
+        <section class="faq-toolbar-card" aria-label="Сұрақтарды іздеу және сүзу">
+            <div class="faq-search-box">
+                <span class="faq-search-icon" aria-hidden="true">🔍</span>
+                <input
+                    type="search"
+                    id="faq-search-input"
+                    class="faq-search-input"
+                    placeholder="Сұрақтар, сөздер және тақырыптар бойынша іздеу…"
+                    autocomplete="off"
+                    autocorrect="off"
+                    spellcheck="false"
+                    aria-label="Жиі қойылатын сұрақтар бойынша іздеу"
+                >
+                <button
+                    type="button"
+                    id="faq-search-clear"
+                    class="faq-search-clear"
+                    aria-label="Іздеуді тазарту"
+                    title="Іздеуді тазарту"
+                    hidden
+                >✕</button>
+            </div>
+
+            <div class="faq-chips" id="faq-chips" role="group" aria-label="Сұрақ санаттары"></div>
+            <div class="faq-results-meta" id="faq-results-meta" aria-live="polite"></div>
+        </section>
+
+        <section class="faq-results-section" aria-label="Сұрақтар мен жауаптар тізімі">
+            <div class="faq-list faq-list--page" id="faq-list"></div>
+            <div class="faq-empty" id="faq-empty" hidden></div>
+        </section>
+
+        <section class="faq-tg-card" aria-label="Telegram қолдауы">
+            <div class="faq-tg-head">
+                <div class="faq-tg-title">💬 Сұрағыңызға жауап таппадыңыз ба?</div>
+                <a class="faq-tg-btn" href="https://t.me/tc_hub_pos" target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M21.94 4.66a1.5 1.5 0 0 0-1.64-.26L2.9 11.44a1.25 1.25 0 0 0 .06 2.34l4.18 1.47 1.63 5.14a1.1 1.1 0 0 0 1.84.45l2.33-2.29 4.53 3.31a1.45 1.45 0 0 0 2.27-.87l2.58-14.7a1.5 1.5 0 0 0-.38-1.63Zm-4.08 3.63-7.79 6.95-.31 3.12-1.15-3.63 9.25-6.44Z"/>
+                    </svg>
+                    <span>@tc_hub_pos</span>
+                    <span aria-hidden="true">↗</span>
+                </a>
+            </div>
+            <p class="faq-tg-desc">Бізге тікелей <strong>@tc_hub_pos</strong> Telegram-арнасының хабарламасына жазыңыз — қосуға, баптауға және жағдайыңызды шешуге көмектесеміз.</p>
+        </section>
+    </main>
+
+    <script src="./faq-data.js?v=6.0.87"></script>
+    <script src="./faq-ui.js?v=6.0.87"></script>
+</body>
+</html>

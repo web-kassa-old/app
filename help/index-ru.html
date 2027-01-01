@@ -7,8 +7,8 @@
     <meta name="theme-color" content="#121212">
     <title>Руководство пользователя — Справка Trade Control</title>
     <link rel="icon" type="image/png" href="../icon-512.png">
-    <script src="./help-theme.js?v=6.0.86"></script>
-    <link rel="stylesheet" href="./help-theme.css?v=6.0.86">
+    <script src="./help-theme.js?v=6.0.87"></script>
+    <link rel="stylesheet" href="./help-theme.css?v=6.0.87">
 </head>
 <body>
     <main class="container">
@@ -24,6 +24,38 @@
             <h1>📖 Руководство пользователя</h1>
             <p>Пошаговые инструкции по установке, ежедневной работе кассы, приёмке товара и настройке базы Trade Control. Выберите нужный раздел ниже.</p>
         </header>
+
+        <section class="hub-faq-search-card" id="hub-faq-search-root" aria-label="Поиск по частым вопросам (FAQ)">
+            <div class="faq-search-box">
+                <span class="faq-search-icon" aria-hidden="true">🔍</span>
+                <input
+                    type="search"
+                    id="hub-faq-search-input"
+                    class="faq-search-input"
+                    placeholder="Поиск по частым вопросам (FAQ)…"
+                    autocomplete="off"
+                    autocorrect="off"
+                    spellcheck="false"
+                    aria-label="Поиск по частым вопросам (FAQ)"
+                >
+                <button
+                    type="button"
+                    id="hub-faq-search-clear"
+                    class="faq-search-clear"
+                    aria-label="Очистить поиск"
+                    title="Очистить поиск"
+                    hidden
+                >✕</button>
+            </div>
+            <div class="hub-faq-results" id="hub-faq-results" hidden>
+                <div class="hub-faq-results-head">
+                    <span class="hub-faq-results-meta" id="hub-faq-results-meta" aria-live="polite"></span>
+                    <a class="hub-faq-open-all" id="hub-faq-open-all" href="./faq-ru.html">Открыть весь FAQ →</a>
+                </div>
+                <div class="faq-list" id="hub-faq-results-list"></div>
+                <div class="hub-faq-empty" id="hub-faq-empty" hidden></div>
+            </div>
+        </section>
 
         <section class="hub-grid" aria-label="Разделы руководства">
             <a class="hub-card" href="./setup-ru.html">
@@ -79,7 +111,19 @@
                 <h2 class="hub-card-title">Google Таблицы и база</h2>
                 <p class="hub-card-desc">Доступ к базе на Google Диске, фоновая синхронизация и бэкапы, основные листы и правила работы менеджера.</p>
             </a>
+
+            <a class="hub-card" href="./faq-ru.html">
+                <div class="hub-card-top">
+                    <span class="hub-card-icon" aria-hidden="true">❓</span>
+                    <span class="hub-card-arrow" aria-hidden="true">→</span>
+                </div>
+                <h2 class="hub-card-title">Частые вопросы (FAQ)</h2>
+                <p class="hub-card-desc">Мгновенный поиск по 43 ответам: фискализация, установка, PIN, сканер, Excel, Kaspi, отчёты, бэкапы и техвопросы.</p>
+            </a>
         </section>
     </main>
+
+    <script src="./faq-data.js?v=6.0.87"></script>
+    <script src="./faq-ui.js?v=6.0.87"></script>
 </body>
 </html>
