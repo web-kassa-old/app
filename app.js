@@ -19526,6 +19526,7 @@ window.openContextHelp = function (sectionKey) {
     },
     reports: { ru: "reports-ru.html", kz: "reports-kz.html" },
     database: { ru: "database-ru.html", kz: "database-kz.html" },
+    faq: { ru: "faq-ru.html", kz: "faq-kz.html" },
   };
   const sectionEntry =
     typeof HELP_LINKS !== "undefined" &&
@@ -19798,8 +19799,11 @@ function extractHelpFileName(rawUrl) {
   } catch (e) {
     pathPart = cleaned.split("?")[0].split("#")[0];
   }
-  const file = (pathPart.split("/").pop() || "").trim();
-  return /^[a-z0-9._-]+\.html?$/i.test(file) ? file : "";
+  const file = (pathPart.replace(/\/+$/, "").split("/").pop() || "").trim();
+  if (/^[a-z0-9._-]+\.html?$/i.test(file)) return file;
+  if (/^[a-z0-9._-]+-(ru|kz)$/i.test(file)) return file + ".html";
+  if (/^index$/i.test(file)) return "index.html";
+  return "";
 }
 
 function extractHelpBaseUrl(rawUrl) {
@@ -19838,11 +19842,17 @@ function getHelpArticleBase(fileName) {
 
 function applyLangToHelpFile(fileName, lang) {
   const safeLang = lang === "kz" ? "kz" : "ru";
-  const cleaned = String(fileName || "").trim();
-  if (/^index\.html?$/i.test(cleaned)) {
+  const cleaned = extractHelpFileName(fileName) || String(fileName || "").trim();
+  if (!cleaned || /^index(\.html?)?$/i.test(cleaned)) {
     return getHelpIndexFile(safeLang);
   }
-  return cleaned.replace(/-(ru|kz)(\.html?)$/i, "-" + safeLang + "$2");
+  if (/-(ru|kz)(\.html?)$/i.test(cleaned)) {
+    return cleaned.replace(/-(ru|kz)(\.html?)$/i, "-" + safeLang + "$2");
+  }
+  if (/-(ru|kz)$/i.test(cleaned)) {
+    return cleaned.replace(/-(ru|kz)$/i, "-" + safeLang + ".html");
+  }
+  return cleaned;
 }
 
 function buildHelpViewerUrl(fileName, hash = "") {
@@ -19886,6 +19896,14 @@ function captureHelpViewerReadingState(iframe) {
   if (!iframe) return null;
   try {
     const win = iframe.contentWindow;
+    if (
+      win &&
+      win.__TC_HELP_READING &&
+      typeof win.__TC_HELP_READING.capture === "function"
+    ) {
+      const exactState = win.__TC_HELP_READING.capture(0);
+      if (exactState) return exactState;
+    }
     const doc = iframe.contentDocument || (win && win.document);
     if (!win || !doc || !doc.documentElement) return null;
 
@@ -19913,33 +19931,9 @@ function captureHelpViewerReadingState(iframe) {
       }
     }
 
-    let anchorId = "";
-    let anchorTop = 0;
-    if (scrollY > 4) {
-      const candidates = doc.querySelectorAll(
-        "section[id], details[id], h1[id], h2[id], h3[id], [id]",
-      );
-      let bestDist = Infinity;
-      for (let i = 0; i < candidates.length; i++) {
-        const el = candidates[i];
-        const id = el && el.id ? String(el.id).trim() : "";
-        if (!id) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.width === 0 && rect.height === 0) continue;
-        const dist = Math.abs(rect.top);
-        if (dist < bestDist) {
-          bestDist = dist;
-          anchorId = id;
-          anchorTop = rect.top;
-        }
-      }
-    }
-
     return {
       scrollY,
       scrollRatio,
-      anchorId,
-      anchorTop,
       openDetails,
     };
   } catch (e) {
@@ -19951,101 +19945,16 @@ function restoreHelpViewerReadingState(iframe, state) {
   if (!iframe || !state) return;
   try {
     const win = iframe.contentWindow;
-    const doc = iframe.contentDocument || (win && win.document);
-    if (!win || !doc || !doc.documentElement) return;
-
-    if (Array.isArray(state.openDetails)) {
-      const detailsList = doc.querySelectorAll("details");
-      for (let i = 0; i < detailsList.length; i++) {
-        if (detailsList[i]) {
-          detailsList[i].open = state.openDetails.includes(i);
-        }
-      }
+    if (
+      win &&
+      win.__TC_HELP_READING &&
+      typeof win.__TC_HELP_READING.restore === "function"
+    ) {
+      win.__TC_HELP_READING.restore(state, 0);
+      return;
     }
-
-    let userScrolled = false;
-    const stopRestore = () => {
-      userScrolled = true;
-    };
-    win.addEventListener("wheel", stopRestore, { passive: true, once: true });
-    win.addEventListener("touchstart", stopRestore, {
-      passive: true,
-      once: true,
-    });
-
-    const applyPosition = () => {
-      if (userScrolled) return;
-      try {
-        const root = doc.documentElement;
-        const prevBehavior = root ? root.style.scrollBehavior : "";
-        if (root) root.style.scrollBehavior = "auto";
-
-        let targetY = null;
-        if (state.scrollY <= 4) {
-          targetY = 0;
-        } else if (state.anchorId) {
-          const targetEl = doc.getElementById(state.anchorId);
-          if (targetEl) {
-            let parent = targetEl;
-            while (parent && parent.nodeType === 1) {
-              if (parent.tagName === "DETAILS" && !parent.open) {
-                parent.open = true;
-              }
-              parent = parent.parentElement;
-            }
-            const rect = targetEl.getBoundingClientRect();
-            if (rect.width > 0 || rect.height > 0) {
-              const curY =
-                win.scrollY !== undefined
-                  ? win.scrollY
-                  : root.scrollTop || 0;
-              targetY = Math.max(0, Math.round(curY + rect.top - state.anchorTop));
-            }
-          }
-        }
-
-        if (targetY === null) {
-          const maxScroll = Math.max(
-            0,
-            (root.scrollHeight || 0) - (win.innerHeight || 0),
-          );
-          targetY = Math.max(0, Math.round(state.scrollRatio * maxScroll));
-        }
-
-        try {
-          win.scrollTo({ top: targetY, left: 0, behavior: "instant" });
-        } catch (scrollErr) {
-          win.scrollTo(0, targetY);
-        }
-
-        if (root) root.style.scrollBehavior = prevBehavior;
-      } catch (e) {}
-    };
-
-    const raf =
-      typeof win.requestAnimationFrame === "function"
-        ? win.requestAnimationFrame.bind(win)
-        : typeof window.requestAnimationFrame === "function"
-          ? window.requestAnimationFrame.bind(window)
-          : null;
-
-    if (raf) {
-      raf(() => {
-        applyPosition();
-        raf(applyPosition);
-      });
-    } else {
-      applyPosition();
-    }
-
-    if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === "function") {
-      doc.fonts.ready.then(() => {
-        if (raf) {
-          raf(applyPosition);
-        } else {
-          applyPosition();
-        }
-      });
+    if (win && typeof win.postMessage === "function") {
+      win.postMessage({ type: "tc-help-restore-reading", state }, "*");
     }
   } catch (e) {}
 }
@@ -20148,6 +20057,16 @@ function switchHelpViewerLang(targetLang) {
   let liveHash = "";
 
   try {
+    if (
+      iframe.contentWindow &&
+      iframe.contentWindow.__TC_HELP_READING &&
+      typeof iframe.contentWindow.__TC_HELP_READING.getPageFile === "function"
+    ) {
+      const apiFile = extractHelpFileName(
+        iframe.contentWindow.__TC_HELP_READING.getPageFile(),
+      );
+      if (apiFile) currentFile = apiFile;
+    }
     if (iframe.contentWindow && iframe.contentWindow.location) {
       const livePath = String(iframe.contentWindow.location.pathname || "");
       const liveFile = extractHelpFileName(livePath);
@@ -20160,10 +20079,15 @@ function switchHelpViewerLang(targetLang) {
     currentFile = extractHelpFileName(iframe.src) || getHelpIndexFile(safeLang);
   }
 
-  const preservedHash =
-    liveHash ||
-    normalizeHelpHash(currentHelpViewerHash) ||
-    extractHelpHash(iframe.src);
+  const savedReadingState = captureHelpViewerReadingState(iframe);
+  const useSavedReadingPos = Boolean(
+    savedReadingState && Number(savedReadingState.scrollY) > 4,
+  );
+  const preservedHash = useSavedReadingPos
+    ? ""
+    : liveHash ||
+      normalizeHelpHash(currentHelpViewerHash) ||
+      extractHelpHash(iframe.src);
 
   const nextFile = applyLangToHelpFile(currentFile, safeLang);
   updateHelpViewerLocalChrome_(safeLang);
@@ -20171,10 +20095,6 @@ function switchHelpViewerLang(targetLang) {
   if (nextFile.toLowerCase() === String(currentFile || "").toLowerCase()) {
     return;
   }
-
-  const savedReadingState = preservedHash
-    ? null
-    : captureHelpViewerReadingState(iframe);
 
   resetPendingHelpRestore();
   currentHelpViewerHash = preservedHash;
@@ -20185,16 +20105,7 @@ function switchHelpViewerLang(targetLang) {
   }
   updateHelpViewerBackBtn();
 
-  if (preservedHash) {
-    const onLangSwitchHashLoad = () => {
-      pendingHelpLangLoadCleanup = null;
-      scrollHelpViewerToHash_(iframe, preservedHash);
-    };
-    iframe.addEventListener("load", onLangSwitchHashLoad, { once: true });
-    pendingHelpLangLoadCleanup = () => {
-      iframe.removeEventListener("load", onLangSwitchHashLoad);
-    };
-  } else if (savedReadingState) {
+  if (savedReadingState && (useSavedReadingPos || !preservedHash)) {
     const onLangSwitchLoad = () => {
       pendingHelpLangLoadCleanup = null;
       restoreHelpViewerReadingState(iframe, savedReadingState);
@@ -20202,6 +20113,15 @@ function switchHelpViewerLang(targetLang) {
     iframe.addEventListener("load", onLangSwitchLoad, { once: true });
     pendingHelpLangLoadCleanup = () => {
       iframe.removeEventListener("load", onLangSwitchLoad);
+    };
+  } else if (preservedHash) {
+    const onLangSwitchHashLoad = () => {
+      pendingHelpLangLoadCleanup = null;
+      scrollHelpViewerToHash_(iframe, preservedHash);
+    };
+    iframe.addEventListener("load", onLangSwitchHashLoad, { once: true });
+    pendingHelpLangLoadCleanup = () => {
+      iframe.removeEventListener("load", onLangSwitchHashLoad);
     };
   }
 
