@@ -20205,9 +20205,27 @@ function switchHelpViewerLang(targetLang) {
     };
   }
 
-  iframe.src = buildHelpViewerUrl(nextFile, preservedHash);
+  replaceHelpViewerIframeUrl(iframe, buildHelpViewerUrl(nextFile, preservedHash));
 }
 window.switchHelpViewerLang = switchHelpViewerLang;
+
+function replaceHelpViewerIframeUrl(iframe, url) {
+  if (!iframe || !url) return;
+  try {
+    if (
+      iframe.contentWindow &&
+      iframe.contentWindow.location &&
+      typeof iframe.contentWindow.location.replace === "function"
+    ) {
+      const currentHref = String(iframe.contentWindow.location.href || "");
+      if (currentHref && currentHref !== "about:blank") {
+        iframe.contentWindow.location.replace(url);
+        return;
+      }
+    }
+  } catch (e) {}
+  iframe.src = url;
+}
 
 function sendHelpRestoreScroll(
   iframe,
@@ -20323,7 +20341,7 @@ function goHelpBack() {
   updateHelpViewerLocalChrome_(detectHelpFileLang(localizedFile, activeLang));
 
   if (iframe) {
-    iframe.src = buildHelpViewerUrl(localizedFile);
+    replaceHelpViewerIframeUrl(iframe, buildHelpViewerUrl(localizedFile));
   } else {
     resetPendingHelpRestore();
   }
@@ -20540,41 +20558,6 @@ if (!window._tcHelpLangListenerBound) {
       if (isHelpGoingBack && pendingHelpNavReceived) {
         resetPendingHelpRestore();
       }
-      const anchorFile = extractHelpFileName(event.data.file);
-      const fromY = Math.max(0, Math.round(Number(event.data.fromScrollY) || 0));
-      const openDetails = normalizeHelpOpenDetails(event.data.openDetails);
-      if (helpHistoryStack.length === 0) {
-        if (!anchorFile) return;
-        helpHistoryStack.push({
-          file: anchorFile,
-          scrollY: fromY,
-          openDetails: openDetails || [],
-        });
-      } else {
-        const topEntry = helpHistoryStack[helpHistoryStack.length - 1];
-        if (
-          !anchorFile ||
-          getHelpArticleBase(topEntry.file) === getHelpArticleBase(anchorFile)
-        ) {
-          topEntry.scrollY = fromY;
-          if (openDetails !== null) topEntry.openDetails = openDetails;
-          if (anchorFile) topEntry.file = anchorFile;
-        } else {
-          helpHistoryStack.push({
-            file: anchorFile,
-            scrollY: fromY,
-            openDetails: openDetails || [],
-          });
-        }
-      }
-      const currentTop = helpHistoryStack[helpHistoryStack.length - 1];
-      helpHistoryStack.push({
-        file: currentTop.file,
-        scrollY: 0,
-        openDetails: openDetails || [],
-        isAnchor: true,
-      });
-      updateHelpViewerBackBtn();
       return;
     }
 
