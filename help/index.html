@@ -98,6 +98,7 @@
     <noscript>
         <meta http-equiv="refresh" content="0; url=./index-ru.html">
     </noscript>
+    <link rel="stylesheet" href="./ai-chat.css?v=6.0.89">
     <style>
         :root,
         html[data-theme="dark"] {
@@ -384,6 +385,7 @@
                 isStandalone = false;
             }
             if (!isStandalone) return;
+            window.__TC_HELP_SHELL_HOST = true;
 
             var HELP_THEME_KEY = "tc_help_theme";
             var POS_LANG_KEY = "pos_lang";
@@ -451,6 +453,7 @@
             var pendingNavReceived = false;
             var pendingIframeLoaded = false;
             var pendingLangLoadCleanup = null;
+            var pendingOpenAnchorHash = "";
 
             var iframe = document.getElementById("help-shell-frame");
             var backBtn = document.getElementById("help-shell-back-btn");
@@ -537,6 +540,7 @@
                 pendingRestoreDetails = null;
                 pendingNavReceived = false;
                 pendingIframeLoaded = false;
+                pendingOpenAnchorHash = "";
             }
 
             function captureLiveFrameState() {
@@ -892,6 +896,9 @@
                 var nextFile = applyLangToFile(liveFile, currentLang);
                 updateHeaderUI(nextFile);
                 syncBrowserUrl(nextFile, nextHash);
+                if (window.__TC_HELP_AI_CHAT && typeof window.__TC_HELP_AI_CHAT.setLang === "function") {
+                    window.__TC_HELP_AI_CHAT.setLang(currentLang);
+                }
 
                 if (nextFile.toLowerCase() === String(liveFile || "").toLowerCase()) {
                     return;
@@ -997,9 +1004,59 @@
                     if (pendingNavReceived) {
                         resetPendingRestore();
                     }
+                } else if (pendingOpenAnchorHash && iframe.contentWindow) {
+                    var targetAnchor = pendingOpenAnchorHash;
+                    pendingOpenAnchorHash = "";
+                    try {
+                        iframe.contentWindow.postMessage(
+                            { type: "tc-help-scroll-anchor", hash: targetAnchor },
+                            "*"
+                        );
+                    } catch (e) {}
                 }
                 updateHeaderUI(currentFile);
             });
+
+            window.__TC_HELP_SHELL_OPEN_LINK = function (targetFile, targetHash) {
+                var leavingFile = getLiveIframeFile();
+                var nextHash = normalizeHash(targetHash);
+                var nextFile = extractFileName(targetFile) || leavingFile;
+                if (!nextFile) return;
+
+                if (leavingFile.toLowerCase() === nextFile.toLowerCase()) {
+                    if (iframe && iframe.contentWindow) {
+                        try {
+                            iframe.contentWindow.postMessage(
+                                { type: "tc-help-scroll-anchor", hash: nextHash },
+                                "*"
+                            );
+                        } catch (e) {}
+                    }
+                    syncBrowserUrl(leavingFile, nextHash);
+                    return;
+                }
+
+                var liveState = captureLiveFrameState();
+                saveTopHistoryState(leavingFile, liveState.scrollY, liveState.openDetails);
+                resetPendingRestore();
+                pendingOpenAnchorHash = nextHash;
+                currentFile = nextFile;
+
+                var targetLang = detectFileLang(nextFile, currentLang);
+                if (targetLang !== currentLang) {
+                    currentLang = targetLang;
+                    try {
+                        window.localStorage.setItem(POS_LANG_KEY, currentLang);
+                    } catch (e) {}
+                    if (window.__TC_HELP_AI_CHAT && typeof window.__TC_HELP_AI_CHAT.setLang === "function") {
+                        window.__TC_HELP_AI_CHAT.setLang(currentLang);
+                    }
+                }
+
+                updateHeaderUI(nextFile);
+                syncBrowserUrl(nextFile, nextHash);
+                loadIframeUrl(buildFrameUrl(nextFile, nextHash));
+            };
 
             window.addEventListener("message", function (event) {
                 if (!event || !event.data || typeof event.data !== "object") return;
@@ -1036,6 +1093,9 @@
                         try {
                             window.localStorage.setItem(POS_LANG_KEY, currentLang);
                         } catch (e) {}
+                        if (window.__TC_HELP_AI_CHAT && typeof window.__TC_HELP_AI_CHAT.setLang === "function") {
+                            window.__TC_HELP_AI_CHAT.setLang(currentLang);
+                        }
                     }
 
                     if (isGoingBack) {
@@ -1118,5 +1178,7 @@
             loadIframeUrl(buildFrameUrl(startFile, startHash));
         })();
     </script>
+    <script src="./faq-data.js?v=6.0.89"></script>
+    <script src="./ai-chat.js?v=6.0.89"></script>
 </body>
 </html>
