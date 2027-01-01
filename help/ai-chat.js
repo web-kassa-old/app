@@ -35,10 +35,12 @@
     var MAX_CONTEXT_ITEMS = 8;
     var MAX_HISTORY_ITEMS = 4;
     var MAX_HISTORY_TEXT_LEN = 600;
+    var MAX_TRANSLATE_TEXT_LEN = 2500;
+    var TRANSLATE_MIN_GAP_MS = 1000;
     var REQUEST_TIMEOUT_MS = 20000;
     var COOLDOWN_MS = 3000;
     var MOBILE_BREAKPOINT = 640;
-    var SESSION_STORAGE_KEY = "tc_help_ai_chat_state_v1";
+    var SESSION_STORAGE_KEY = "tc_help_ai_chat_state_v2";
 
     var UI_STRINGS = {
         ru: {
@@ -56,6 +58,8 @@
             placeholder: "Задайте вопрос по справке…",
             sendAria: "Отправить вопрос",
             thinking: "Думаю…",
+            translating: "Перевожу…",
+            translateErrorFallback: "Не удалось перевести ответ — показан оригинал.",
             hintDefault: "Enter — отправить · Shift+Enter — перенос",
             cooldownText: "Подождите {s} сек…",
             networkError: "Не удалось связаться с помощником (ошибка сети или таймаут). Проверьте интернет и попробуйте снова — ваш вопрос сохранён в поле ввода.",
@@ -79,6 +83,8 @@
             placeholder: "Анықтама бойынша сұрақ жазыңыз…",
             sendAria: "Сұрақты жіберу",
             thinking: "Ойланудамын…",
+            translating: "Аударылуда…",
+            translateErrorFallback: "Жауапты аудару мүмкін болмады — түпнұсқасы көрсетілген.",
             hintDefault: "Enter — жіберу · Shift+Enter — жаңа жол",
             cooldownText: "{s} сек күтіңіз…",
             networkError: "Көмекшімен байланысу мүмкін болмады (желі қатесі немесе күту уақыты аяқталды). Интернетті тексеріп қайта көріңіз — сұрағыңыз енгізу өрісінде сақталды.",
@@ -322,6 +328,10 @@
         isSending: false,
         cooldownUntil: 0,
         cooldownTimer: null,
+        lastRequestAt: 0,
+        translateSeq: 0,
+        translateAbortController: null,
+        translateDelayTimer: null,
         messages: [],
         abortController: null
     };
@@ -684,7 +694,7 @@
                     var helpHash = parsed.hash || "";
                     return {
                         href: getHelpRelativePrefix() + helpFile + (parsed.search || "") + helpHash,
-                        helpFile: helpFile,
+                        helpFile: helpFile + (parsed.search || ""),
                         helpHash: helpHash,
                         isInternalHelp: true,
                         isExternalOrigin: false
@@ -748,7 +758,7 @@
         var prefix = isCurrentlyInHelpDir() ? getHelpRelativePrefix() : "./help/";
         return {
             href: prefix + cleanedPath + queryPart + hashPart,
-            helpFile: cleanedPath,
+            helpFile: cleanedPath + queryPart,
             helpHash: hashPart,
             isInternalHelp: true,
             isExternalOrigin: false
@@ -930,39 +940,132 @@
         return svg;
     }
 
-    function saveSessionMessages() {
+    // Обновляет суффиксы внутренних ссылок (-ru.html <-> -kz.html) в Markdown-ответе под целевой язык
+    function localizeHelpLinksInMarkdown(markdownText, targetLang) {
+        var safeLang = targetLang === "kz" ? "kz" : "ru";
+        var otherLang = safeLang === "kz" ? "ru" : "kz";
+        var suffixRe = new RegExp("([a-z0-9._-]+)-" + otherLang + "(\\.html?(?:\\?[^)\\s#]*)?(?:#[^)\\s]*)?)$", "i");
+        return String(markdownText || "").replace(/(\[[^\]\n]+?\]\()([^)\s]+?)(\))/g, function (full, open, url, close) {
+            if (!resolveSafeHelpLink(url)) return full;
+            if (!suffixRe.test(url)) return full;
+            return open + url.replace(suffixRe, "$1-" + safeLang + "$2") + close;
+        });
+    }
+
+    function getAssistantDisplayText(msg, lang) {
+        if (!msg) return "";
+        var safeLang = lang === "kz" ? "kz" : "ru";
+        if (msg.variants && typeof msg.variants[safeLang] === "string" && msg.variants[safeLang].trim()) {
+            return msg.variants[safeLang];
+        }
+        return String(msg.text || "");
+    }
+
+    function getAssistantSourceText(msg) {
+        if (!msg) return "";
+        if (msg.variants) {
+            if (msg.lang && typeof msg.variants[msg.lang] === "string" && msg.variants[msg.lang].trim()) {
+                return msg.variants[msg.lang];
+            }
+            if (typeof msg.variants.ru === "string" && msg.variants.ru.trim()) return msg.variants.ru;
+            if (typeof msg.variants.kz === "string" && msg.variants.kz.trim()) return msg.variants.kz;
+        }
+        return String(msg.text || "");
+    }
+
+    function getLastAssistantMessage() {
+        for (var i = state.messages.length - 1; i >= 0; i--) {
+            if (state.messages[i] && state.messages[i].role === "assistant") {
+                return state.messages[i];
+            }
+        }
+        return null;
+    }
+
+    function saveSessionState(extra) {
         try {
             var toStore = [];
             for (var i = 0; i < state.messages.length; i++) {
                 var m = state.messages[i];
-                if (m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string") {
-                    toStore.push({ role: m.role, text: m.text });
+                if (!m || typeof m.text !== "string") continue;
+                if (m.role === "user") {
+                    toStore.push({ role: "user", text: m.text });
+                } else if (m.role === "assistant") {
+                    var cleanVariants = {};
+                    if (m.variants && typeof m.variants === "object") {
+                        if (typeof m.variants.ru === "string" && m.variants.ru.trim()) cleanVariants.ru = m.variants.ru;
+                        if (typeof m.variants.kz === "string" && m.variants.kz.trim()) cleanVariants.kz = m.variants.kz;
+                    }
+                    var baseLang = m.lang === "kz" ? "kz" : "ru";
+                    if (!cleanVariants[baseLang] && m.text.trim()) {
+                        cleanVariants[baseLang] = m.text;
+                    }
+                    toStore.push({
+                        role: "assistant",
+                        lang: baseLang,
+                        text: m.text,
+                        variants: cleanVariants
+                    });
                 }
             }
-            if (!toStore.length) {
+            var payload = {
+                v: 2,
+                isOpen: Boolean(state.isOpen),
+                lastRequestAt: Number(state.lastRequestAt || 0),
+                pendingTranslateLang: extra && typeof extra.pendingTranslateLang === "string" ? extra.pendingTranslateLang : "",
+                messages: toStore.slice(-16)
+            };
+            if (!payload.isOpen && !payload.messages.length && !payload.pendingTranslateLang) {
                 global.sessionStorage.removeItem(SESSION_STORAGE_KEY);
             } else {
-                global.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(toStore.slice(-16)));
+                global.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
             }
         } catch (e) {}
     }
 
-    function loadSessionMessages() {
+    function loadSessionState() {
+        var empty = { isOpen: false, lastRequestAt: 0, pendingTranslateLang: "", messages: [] };
         try {
             var raw = global.sessionStorage.getItem(SESSION_STORAGE_KEY);
-            if (!raw) return [];
+            if (!raw) return empty;
             var parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed)) return [];
+            if (!parsed || typeof parsed !== "object") return empty;
+
+            var list = Array.isArray(parsed.messages) ? parsed.messages : (Array.isArray(parsed) ? parsed : []);
             var valid = [];
-            for (var i = 0; i < parsed.length; i++) {
-                var m = parsed[i];
-                if (m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string" && m.text.trim()) {
-                    valid.push({ role: m.role, text: m.text });
+            for (var i = 0; i < list.length; i++) {
+                var m = list[i];
+                if (!m || typeof m.text !== "string" || !m.text.trim()) continue;
+                if (m.role === "user") {
+                    valid.push({ role: "user", text: m.text });
+                } else if (m.role === "assistant") {
+                    var msgLang = m.lang === "kz" ? "kz" : "ru";
+                    var variants = {};
+                    if (m.variants && typeof m.variants === "object") {
+                        if (typeof m.variants.ru === "string" && m.variants.ru.trim()) variants.ru = m.variants.ru;
+                        if (typeof m.variants.kz === "string" && m.variants.kz.trim()) variants.kz = m.variants.kz;
+                    }
+                    if (!variants[msgLang]) {
+                        variants[msgLang] = m.text;
+                    }
+                    valid.push({
+                        role: "assistant",
+                        lang: msgLang,
+                        text: m.text,
+                        variants: variants,
+                        translating: false,
+                        translateError: ""
+                    });
                 }
             }
-            return valid;
+            return {
+                isOpen: Boolean(parsed.isOpen),
+                lastRequestAt: Number(parsed.lastRequestAt || 0) || 0,
+                pendingTranslateLang: parsed.pendingTranslateLang === "kz" || parsed.pendingTranslateLang === "ru" ? parsed.pendingTranslateLang : "",
+                messages: valid
+            };
         } catch (e) {
-            return [];
+            return empty;
         }
     }
 
@@ -971,9 +1074,10 @@
         for (var i = 0; i < state.messages.length; i++) {
             var m = state.messages[i];
             if (m && (m.role === "user" || m.role === "assistant") && m.text) {
+                var txt = m.role === "assistant" ? getAssistantDisplayText(m, state.lang) : m.text;
                 clean.push({
                     role: m.role,
-                    text: String(m.text).slice(0, MAX_HISTORY_TEXT_LEN)
+                    text: String(txt).slice(0, MAX_HISTORY_TEXT_LEN)
                 });
             }
         }
@@ -1080,7 +1184,32 @@
                     bubble.textContent = m.text;
                 } else {
                     bubble.className = "tc-ai-msg tc-ai-msg--assistant";
-                    bubble.appendChild(renderSafeMarkdownFragment(m.text));
+                    bubble.appendChild(renderSafeMarkdownFragment(getAssistantDisplayText(m, state.lang)));
+                    if (m.translating) {
+                        var trStatus = document.createElement("div");
+                        trStatus.className = "tc-ai-translate-status";
+                        trStatus.setAttribute("role", "status");
+                        trStatus.setAttribute("aria-live", "polite");
+
+                        var trDots = document.createElement("span");
+                        trDots.className = "tc-ai-dots tc-ai-dots--sm";
+                        trDots.setAttribute("aria-hidden", "true");
+                        trDots.appendChild(document.createElement("span"));
+                        trDots.appendChild(document.createElement("span"));
+                        trDots.appendChild(document.createElement("span"));
+
+                        var trText = document.createElement("span");
+                        trText.textContent = ui.translating;
+
+                        trStatus.appendChild(trDots);
+                        trStatus.appendChild(trText);
+                        bubble.appendChild(trStatus);
+                    } else if (m.translateError) {
+                        var trErr = document.createElement("div");
+                        trErr.className = "tc-ai-translate-err";
+                        trErr.textContent = m.translateError;
+                        bubble.appendChild(trErr);
+                    }
                 }
                 els.messages.appendChild(bubble);
             }
@@ -1151,19 +1280,176 @@
         }
     }
 
-    function openPanel() {
+    function cancelPendingTranslation() {
+        state.translateSeq += 1;
+        if (state.translateDelayTimer) {
+            clearTimeout(state.translateDelayTimer);
+            state.translateDelayTimer = null;
+        }
+        if (state.translateAbortController) {
+            try {
+                state.translateAbortController.abort();
+            } catch (e) {}
+            state.translateAbortController = null;
+        }
+        for (var i = 0; i < state.messages.length; i++) {
+            if (state.messages[i] && state.messages[i].role === "assistant") {
+                state.messages[i].translating = false;
+            }
+        }
+    }
+
+    function translateLastAssistantMessageIfNeeded(targetLang) {
+        var safeLang = targetLang === "kz" ? "kz" : "ru";
+        cancelPendingTranslation();
+
+        if (state.isSending) return;
+        var lastMsg = getLastAssistantMessage();
+        if (!lastMsg) return;
+
+        lastMsg.translateError = "";
+        if (!lastMsg.variants || typeof lastMsg.variants !== "object") {
+            lastMsg.variants = {};
+            lastMsg.variants[lastMsg.lang === "kz" ? "kz" : "ru"] = String(lastMsg.text || "");
+        }
+
+        // Если вариант для выбранного языка уже есть — подставляем мгновенно без запроса
+        if (typeof lastMsg.variants[safeLang] === "string" && lastMsg.variants[safeLang].trim()) {
+            saveSessionState();
+            renderMessages();
+            return;
+        }
+
+        var sourceText = getAssistantSourceText(lastMsg).trim().slice(0, MAX_TRANSLATE_TEXT_LEN);
+        if (!sourceText) return;
+
+        var mySeq = ++state.translateSeq;
+        lastMsg.translating = true;
+        lastMsg.translateError = "";
+        renderMessages();
+
+        var runTranslateFetch = function () {
+            state.translateDelayTimer = null;
+            if (mySeq !== state.translateSeq || state.lang !== safeLang) return;
+
+            var controller = typeof global.AbortController === "function" ? new global.AbortController() : null;
+            state.translateAbortController = controller;
+            var timedOut = false;
+            var timeoutId = setTimeout(function () {
+                timedOut = true;
+                if (controller) {
+                    try {
+                        controller.abort();
+                    } catch (e) {}
+                }
+            }, REQUEST_TIMEOUT_MS);
+
+            state.lastRequestAt = Date.now();
+            saveSessionState();
+
+            var fetchOpts = {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    mode: "translate",
+                    lang: safeLang,
+                    text: sourceText
+                })
+            };
+            if (controller) {
+                fetchOpts.signal = controller.signal;
+            }
+
+            global.fetch(AI_ENDPOINT, fetchOpts)
+                .then(function (res) {
+                    return res.text().then(function (txt) {
+                        var parsed = null;
+                        try {
+                            parsed = txt ? JSON.parse(txt) : null;
+                        } catch (e) {
+                            parsed = null;
+                        }
+                        return { status: res.status, ok: res.ok, data: parsed };
+                    });
+                })
+                .then(function (result) {
+                    clearTimeout(timeoutId);
+                    if (state.translateAbortController === controller) {
+                        state.translateAbortController = null;
+                    }
+                    state.lastRequestAt = Date.now();
+
+                    // Игнорируем запоздавший ответ, если язык уже переключили обратно или запустили новый запрос
+                    if (mySeq !== state.translateSeq || state.lang !== safeLang) {
+                        return;
+                    }
+
+                    lastMsg.translating = false;
+                    var data = result.data;
+
+                    if (result.status === 200 && result.ok && data && data.ok === true && typeof data.answer === "string" && data.answer.trim()) {
+                        lastMsg.variants[safeLang] = localizeHelpLinksInMarkdown(data.answer.trim(), safeLang);
+                        lastMsg.translateError = "";
+                        saveSessionState();
+                    } else {
+                        var errMsg =
+                            data && typeof data.message === "string" && data.message.trim()
+                                ? data.message.trim()
+                                : getUi().translateErrorFallback;
+                        lastMsg.translateError = errMsg;
+                    }
+                    renderMessages();
+                })
+                .catch(function (err) {
+                    clearTimeout(timeoutId);
+                    if (state.translateAbortController === controller) {
+                        state.translateAbortController = null;
+                    }
+                    if (!timedOut && err && err.name === "AbortError") {
+                        return;
+                    }
+                    if (mySeq !== state.translateSeq || state.lang !== safeLang) {
+                        return;
+                    }
+                    lastMsg.translating = false;
+                    lastMsg.translateError = getUi().translateErrorFallback;
+                    renderMessages();
+                });
+        };
+
+        var elapsed = Date.now() - Number(state.lastRequestAt || 0);
+        var waitMs = elapsed >= 0 && elapsed < TRANSLATE_MIN_GAP_MS ? TRANSLATE_MIN_GAP_MS - elapsed : 0;
+        if (waitMs > 0) {
+            state.translateDelayTimer = setTimeout(runTranslateFetch, waitMs);
+        } else {
+            runTranslateFetch();
+        }
+    }
+
+    function handleLanguageChange(nextLang) {
+        var safeLang = nextLang === "kz" ? "kz" : "ru";
+        if (safeLang === state.lang) return;
+        state.lang = safeLang;
+        applyUiLanguage();
+        translateLastAssistantMessageIfNeeded(safeLang);
+    }
+
+    function openPanel(opts) {
         if (!els.panel || !els.fab) return;
         state.isOpen = true;
         els.panel.hidden = false;
         els.fab.classList.add("is-hidden");
         els.fab.setAttribute("aria-expanded", "true");
+        saveSessionState();
         syncVisualViewport();
         renderMessages();
-        setTimeout(function () {
-            if (els.input && state.isOpen && global.innerWidth > MOBILE_BREAKPOINT) {
-                els.input.focus();
-            }
-        }, 60);
+        if (!(opts && opts.skipFocus)) {
+            setTimeout(function () {
+                if (els.input && state.isOpen && global.innerWidth > MOBILE_BREAKPOINT) {
+                    els.input.focus();
+                }
+            }, 60);
+        }
     }
 
     function closePanel() {
@@ -1172,9 +1458,11 @@
         els.panel.hidden = true;
         els.fab.classList.remove("is-hidden");
         els.fab.setAttribute("aria-expanded", "false");
+        saveSessionState();
     }
 
     function clearDialog() {
+        cancelPendingTranslation();
         if (state.abortController) {
             try {
                 state.abortController.abort();
@@ -1183,7 +1471,7 @@
         }
         state.isSending = false;
         state.messages = [];
-        saveSessionMessages();
+        saveSessionState();
         renderMessages();
         if (els.input) {
             els.input.focus();
@@ -1195,10 +1483,11 @@
         var cleanQuestion = String(rawQuestion || "").trim().slice(0, MAX_QUESTION_LEN);
         if (!cleanQuestion) return;
 
-        var ui = getUi();
+        cancelPendingTranslation();
         var lang = state.lang;
         var historyPayload = buildHistoryPayload();
         var contextPayload = buildRelevantContext(cleanQuestion, lang);
+        state.lastRequestAt = Date.now();
 
         // Оптимистично добавляем вопрос пользователя в ленту;
         // при сетевой ошибке/таймауте вернём текст в поле ввода и не потеряем его
@@ -1258,6 +1547,7 @@
                     state.abortController = null;
                 }
                 state.isSending = false;
+                state.lastRequestAt = Date.now();
 
                 var data = result.data;
                 var latestUi = getUi();
@@ -1265,8 +1555,21 @@
                 if (result.status === 200 && result.ok && data && data.ok === true) {
                     var answer = typeof data.answer === "string" ? data.answer.trim() : "";
                     if (answer) {
-                        state.messages.push({ role: "assistant", text: answer });
-                        saveSessionMessages();
+                        var localizedAnswer = localizeHelpLinksInMarkdown(answer, lang);
+                        var variants = {};
+                        variants[lang] = localizedAnswer;
+                        state.messages.push({
+                            role: "assistant",
+                            lang: lang,
+                            text: localizedAnswer,
+                            variants: variants,
+                            translating: false,
+                            translateError: ""
+                        });
+                        saveSessionState();
+                        if (state.lang !== lang) {
+                            translateLastAssistantMessageIfNeeded(state.lang);
+                        }
                     } else {
                         state.messages.push({ role: "error", text: latestUi.emptyAnswerFallback });
                     }
@@ -1350,7 +1653,9 @@
         if (!document.body || document.getElementById("tc-ai-chat-root")) return;
 
         state.lang = detectActiveLang();
-        state.messages = loadSessionMessages();
+        var savedSession = loadSessionState();
+        state.messages = savedSession.messages;
+        state.lastRequestAt = savedSession.lastRequestAt;
         document.body.classList.add("tc-ai-mounted");
 
         var root = document.createElement("div");
@@ -1546,8 +1851,7 @@
             var langObserver = new global.MutationObserver(function () {
                 var nextLang = detectActiveLang();
                 if (nextLang !== state.lang) {
-                    state.lang = nextLang;
-                    applyUiLanguage();
+                    handleLanguageChange(nextLang);
                 }
             });
             langObserver.observe(document.documentElement, {
@@ -1559,18 +1863,17 @@
         global.addEventListener("tc-help-lang-changed", function (ev) {
             var nextLang = ev && ev.detail && ev.detail.lang === "kz" ? "kz" : "ru";
             if (nextLang !== state.lang) {
-                state.lang = nextLang;
-                applyUiLanguage();
+                handleLanguageChange(nextLang);
             }
         });
 
         global.__TC_HELP_AI_CHAT = {
             setLang: function (nextLang) {
-                var safe = nextLang === "kz" ? "kz" : "ru";
-                if (safe !== state.lang) {
-                    state.lang = safe;
-                    applyUiLanguage();
-                }
+                handleLanguageChange(nextLang);
+            },
+            prepareForLangReload: function (targetLang) {
+                var safeTarget = targetLang === "kz" ? "kz" : "ru";
+                saveSessionState({ pendingTranslateLang: safeTarget });
             },
             open: openPanel,
             close: closePanel,
@@ -1578,6 +1881,22 @@
         };
 
         applyUiLanguage();
+
+        // На прямых страницах при переключении RU <-> KZ сразу восстанавливаем открытое окно чата и переводим видимый ответ ИИ
+        if (savedSession.isOpen) {
+            openPanel({ skipFocus: true });
+        }
+        var lastBotAfterMount = getLastAssistantMessage();
+        if (
+            lastBotAfterMount &&
+            (savedSession.pendingTranslateLang === state.lang ||
+                (savedSession.isOpen && !(lastBotAfterMount.variants && lastBotAfterMount.variants[state.lang])))
+        ) {
+            saveSessionState({ pendingTranslateLang: "" });
+            translateLastAssistantMessageIfNeeded(state.lang);
+        } else if (savedSession.pendingTranslateLang) {
+            saveSessionState({ pendingTranslateLang: "" });
+        }
     }
 
     if (document.readyState === "loading") {

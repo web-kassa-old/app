@@ -79,6 +79,9 @@
         if (!seg) return "";
         if (/^[a-z0-9._-]+\.html?$/i.test(seg)) return seg;
         if (/^[a-z0-9._-]+-(ru|kz)$/i.test(seg)) return seg + ".html";
+        if (/^(setup|pos|income|kaspi|reports|database|faq)$/i.test(seg)) {
+            return seg.toLowerCase() + "-" + (detectPageLang() || "ru") + ".html";
+        }
         if (/^index$/i.test(seg)) return "index.html";
         return "";
     }
@@ -1078,7 +1081,15 @@
             window.sessionStorage.setItem(STANDALONE_LANG_STATE_KEY, JSON.stringify(state));
         } catch (e) {}
         var targetFile = (isIndexPage ? "index" : pageBase) + "-" + safeTarget + ".html";
-        var preserveHash = Number(state.scrollY || 0) <= 4 ? window.location.hash || "" : "";
+        var preserveHash = window.location.hash || "";
+        try {
+            if (
+                window.__TC_HELP_AI_CHAT &&
+                typeof window.__TC_HELP_AI_CHAT.prepareForLangReload === "function"
+            ) {
+                window.__TC_HELP_AI_CHAT.prepareForLangReload(safeTarget);
+            }
+        } catch (e) {}
         window.location.replace("./" + targetFile + "?theme=" + activeTheme + preserveHash);
     }
 
@@ -1648,6 +1659,9 @@
             if (Date.now() - Number(state.ts || 0) > 15000) return false;
             var currentBase = getStandalonePageBase(detectPageFile());
             if (state.base && currentBase && state.base !== currentBase) return false;
+            if (Number(state.scrollY || 0) <= 4 && window.location.hash) {
+                return false;
+            }
 
             return restoreLineReadingState(state);
         } catch (e) {
