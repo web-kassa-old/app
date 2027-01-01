@@ -673,6 +673,16 @@
             padding-top: 12px;
         }
 
+        .faq-more-action {
+            margin-top: 14px;
+        }
+
+        .btn-faq-more {
+            min-height: 44px;
+            padding: 11px 16px;
+            font-size: 14.5px;
+        }
+
         /* CTA Block */
         .cta-actions {
             display: flex;
@@ -1017,6 +1027,10 @@
                     <div class="faq-answer" data-i18n="faq_a6">Да. Ваша база и резервные копии хранятся только на вашем личном Google Диске — только вы являетесь её владельцем. У продавцов нет доступа ни к вашему Google-аккаунту, ни к Диску, ни к закупочным ценам.</div>
                 </details>
             </div>
+
+            <div class="faq-more-action">
+                <a href="./help/index.html?page=faq" id="welcome-faq-link" class="btn btn-secondary btn-faq-more" data-i18n="faq_more_btn">Все ответы и поиск в расширенном FAQ →</a>
+            </div>
         </section>
 
         <!-- 8. Final CTA -->
@@ -1122,6 +1136,7 @@
                     faq_a5: 'Привязывать карту не нужно, никаких скрытых списаний нет. Через 14 дней вы сможете выбрать месячную или годовую подписку, либо не продлевать — вся ваша база всё равно останется на вашем Google Диске.',
                     faq_q6: 'Безопасно ли подключать свой Google-аккаунт?',
                     faq_a6: 'Да. Ваша база и резервные копии хранятся только на вашем личном Google Диске — только вы являетесь её владельцем. У продавцов нет доступа ни к вашему Google-аккаунту, ни к Диску, ни к закупочным ценам.',
+                    faq_more_btn: 'Все ответы и поиск в расширенном FAQ →',
 
                     cta_badge: '🎁 14 дней бесплатно',
                     cta_title: 'Наведите порядок в деньгах и товаре уже сегодня',
@@ -1201,6 +1216,7 @@
                     faq_a5: 'Карта тіркеудің қажеті жоқ, жасырын ақша шешу мүлде жоқ. 14 күннен кейін айлық не жылдық жазылымды таңдауға немесе жалғастырмауға болады — бүкіл базаңыз кез келген жағдайда өз Google Дискіңізде қалады.',
                     faq_q6: 'Жеке Google аккаунтымды қосу қауіпсіз бе?',
                     faq_a6: 'Иә. База мен сақтық көшірмелер тек сіздің жеке Google Дискіңізде сақталады — оның жалғыз иесі сізсіз. Сатушыларда сіздің Google аккаунтыңызға, Дискіге және сатып алу бағаларына ешқандай қолжетімділік болмайды.',
+                    faq_more_btn: 'Барлық жауаптар мен іздеу — кеңейтілген FAQ →',
 
                     cta_badge: '🎁 14 күн тегін',
                     cta_title: 'Ақша мен тауарыңызда бүгіннен бастап тәртіп орнатыңыз',
@@ -1235,6 +1251,10 @@
                 var link = document.getElementById('welcome-help-link');
                 if (link) {
                     link.setAttribute('href', './help/index.html?lang=' + currentLang + '&theme=' + currentTheme);
+                }
+                var faqLink = document.getElementById('welcome-faq-link');
+                if (faqLink) {
+                    faqLink.setAttribute('href', './help/index.html?page=faq&lang=' + currentLang + '&theme=' + currentTheme);
                 }
                 var installLink = document.getElementById('welcome-install-link');
                 if (installLink) {
@@ -1434,6 +1454,17 @@
                 helpLink.addEventListener('click', function () {
                     try {
                         sessionStorage.setItem(RETURN_SCROLL_KEY, String(Math.round(window.scrollY || 0)));
+                        sessionStorage.removeItem('tc_help_index_search_state');
+                    } catch (e) {}
+                });
+            }
+
+            var faqLink = document.getElementById('welcome-faq-link');
+            if (faqLink) {
+                faqLink.addEventListener('click', function () {
+                    try {
+                        sessionStorage.setItem(RETURN_SCROLL_KEY, String(Math.round(window.scrollY || 0)));
+                        sessionStorage.removeItem('tc_help_faq_page_state');
                     } catch (e) {}
                 });
             }
