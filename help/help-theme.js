@@ -140,6 +140,49 @@
         syncCtaLinks(theme);
     }
 
+    function getHelpDirPrefix(pathname) {
+        var p = String(pathname || "/");
+        var slash = p.lastIndexOf("/");
+        return slash >= 0 ? p.slice(0, slash + 1) : "/";
+    }
+
+    function isSameHelpDirectoryUrl(resolvedUrl) {
+        if (!resolvedUrl) return false;
+        if (window.location.protocol === "file:") {
+            if (resolvedUrl.protocol !== "file:") return false;
+        } else if (resolvedUrl.origin !== window.location.origin) {
+            return false;
+        }
+        var dirPrefix = getHelpDirPrefix(window.location.pathname);
+        var targetPath = String(resolvedUrl.pathname || "");
+        if (targetPath.indexOf(dirPrefix) !== 0) return false;
+        var rest = targetPath.slice(dirPrefix.length);
+        return Boolean(rest) && rest.indexOf("/") === -1 && /\.html?$/i.test(rest);
+    }
+
+    function isSameHelpDirectoryLink(anchor) {
+        if (!isInternalHelpLink(anchor)) return false;
+        try {
+            var rawHref = (anchor.getAttribute("href") || "").trim();
+            var resolved = new URL(rawHref, window.location.href);
+            return isSameHelpDirectoryUrl(resolved);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function extractFileFromUrl(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== "string") return "";
+        try {
+            var u = new URL(rawUrl, window.location.href);
+            var parts = String(u.pathname || "").split("/");
+            var file = (parts[parts.length - 1] || "").trim();
+            return /\.html?$/i.test(file) ? file : "";
+        } catch (e) {
+            return "";
+        }
+    }
+
     function detectPageLang() {
         var htmlLang = (document.documentElement.getAttribute("lang") || "")
             .trim()
@@ -676,7 +719,7 @@
                             typeof window.history.replaceState === "function"
                         ) {
                             window.history.replaceState(
-                                null,
+                                window.history.state,
                                 "",
                                 window.location.pathname + window.location.search
                             );
@@ -687,6 +730,24 @@
                     restoreScrollPosition(scrollY, e.data.openDetails);
                 }
             }
+        } else if (e.data.type === "tc-help-scroll-anchor") {
+            var reqHash = typeof e.data.hash === "string" ? e.data.hash.trim() : "";
+            var normHash = reqHash && reqHash !== "#" ? (reqHash.charAt(0) === "#" ? reqHash : "#" + reqHash) : "";
+            try {
+                if (window.history && typeof window.history.replaceState === "function") {
+                    window.history.replaceState(
+                        window.history.state,
+                        "",
+                        window.location.pathname + window.location.search + normHash
+                    );
+                }
+            } catch (err) {}
+            if (normHash) {
+                scrollToAnchor(normHash);
+            } else {
+                cancelActiveAnchorScroll();
+                applyInstantScroll(0);
+            }
         }
     });
 
@@ -694,6 +755,299 @@
     notifyParentNav();
 
     var STANDALONE_LANG_STATE_KEY = "tc_help_standalone_lang_state";
+    var STANDALONE_NAV_STACK_KEY = "tc_help_standalone_nav_stack";
+    var STANDALONE_NAV_FROM_KEY = "tc_help_standalone_nav_from";
+    var STANDALONE_BACK_RESTORE_KEY = "tc_help_standalone_back_restore";
+    var MAX_STANDALONE_NAV_STACK = 50;
+
+    var standaloneNavSessionId = "";
+    var standaloneNavStepIndex = 0;
+
+    function readStandaloneNavStore() {
+        try {
+            var raw = window.sessionStorage.getItem(STANDALONE_NAV_STACK_KEY);
+            if (!raw) return null;
+            var parsed = JSON.parse(raw);
+            if (
+                !parsed ||
+                typeof parsed !== "object" ||
+                typeof parsed.sessionId !== "string" ||
+                !parsed.sessionId ||
+                !Array.isArray(parsed.stack)
+            ) {
+                return null;
+            }
+            return parsed;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function writeStandaloneNavStore(store) {
+        try {
+            window.sessionStorage.setItem(STANDALONE_NAV_STACK_KEY, JSON.stringify(store));
+        } catch (e) {}
+    }
+
+    function peekStandaloneLangState() {
+        try {
+            var raw = window.sessionStorage.getItem(STANDALONE_LANG_STATE_KEY);
+            if (!raw) return null;
+            var parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object") return null;
+            if (Date.now() - Number(parsed.ts || 0) > 15000) return null;
+            return parsed;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function consumeStandaloneNavFrom() {
+        try {
+            var raw = window.sessionStorage.getItem(STANDALONE_NAV_FROM_KEY);
+            if (!raw) return null;
+            window.sessionStorage.removeItem(STANDALONE_NAV_FROM_KEY);
+            var parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object") return null;
+            if (Date.now() - Number(parsed.ts || 0) > 15000) return null;
+            return parsed;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function consumeStandaloneBackRestore() {
+        try {
+            var raw = window.sessionStorage.getItem(STANDALONE_BACK_RESTORE_KEY);
+            if (!raw) return null;
+            window.sessionStorage.removeItem(STANDALONE_BACK_RESTORE_KEY);
+            var parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object") return null;
+            if (Date.now() - Number(parsed.ts || 0) > 15000) return null;
+            return parsed;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function getSafeHelpReferrerFile() {
+        try {
+            var ref = String(document.referrer || "").trim();
+            if (!ref) return "";
+            var refUrl = new URL(ref, window.location.href);
+            if (!isSameHelpDirectoryUrl(refUrl)) return "";
+            var refFile = extractFileFromUrl(refUrl.href);
+            if (!refFile || /^index\.html?$/i.test(refFile)) return "";
+            return refFile;
+        } catch (e) {
+            return "";
+        }
+    }
+
+    function setStandaloneHistoryState(sessionId, stepIndex, pageFile) {
+        try {
+            if (window.history && typeof window.history.replaceState === "function") {
+                window.history.replaceState(
+                    {
+                        _tcHelpNav: true,
+                        sessionId: sessionId,
+                        stepIndex: stepIndex,
+                        file: pageFile
+                    },
+                    "",
+                    window.location.pathname + window.location.search + window.location.hash
+                );
+            }
+        } catch (e) {}
+    }
+
+    function initStandaloneNavSession() {
+        if (isEmbeddedInModal) return;
+        var pageFile = detectPageFile();
+        if (!pageFile) return;
+        var pageBase = getStandalonePageBase(pageFile) || "index";
+
+        var store = readStandaloneNavStore();
+        var langState = peekStandaloneLangState();
+        var navFrom = consumeStandaloneNavFrom();
+        var backRestore = consumeStandaloneBackRestore();
+        var histState = window.history ? window.history.state : null;
+
+        // 1. Возврат после переключения языка RU | KZ через location.replace (не дублируем шаг)
+        if (
+            langState &&
+            typeof langState.navSessionId === "string" &&
+            langState.navSessionId &&
+            typeof langState.navStepIndex === "number" &&
+            isFinite(langState.navStepIndex) &&
+            store &&
+            store.sessionId === langState.navSessionId &&
+            langState.navStepIndex >= 0 &&
+            langState.navStepIndex < store.stack.length
+        ) {
+            standaloneNavSessionId = store.sessionId;
+            standaloneNavStepIndex = langState.navStepIndex;
+            store.stack = store.stack.slice(0, standaloneNavStepIndex + 1);
+            store.stack[standaloneNavStepIndex].file = pageFile;
+            store.stack[standaloneNavStepIndex].base = pageBase;
+            writeStandaloneNavStore(store);
+            setStandaloneHistoryState(standaloneNavSessionId, standaloneNavStepIndex, pageFile);
+            return;
+        }
+
+        // 2. Повторная загрузка существующей записи истории (reload или history.back() без bfcache)
+        if (
+            histState &&
+            histState._tcHelpNav === true &&
+            typeof histState.sessionId === "string" &&
+            store &&
+            store.sessionId === histState.sessionId
+        ) {
+            var existingIdx = Number(histState.stepIndex);
+            if (isFinite(existingIdx) && existingIdx >= 0 && existingIdx < store.stack.length) {
+                standaloneNavSessionId = store.sessionId;
+                standaloneNavStepIndex = existingIdx;
+                store.stack = store.stack.slice(0, existingIdx + 1);
+                var currentEntry = store.stack[existingIdx];
+                currentEntry.file = pageFile;
+                currentEntry.base = pageBase;
+                writeStandaloneNavStore(store);
+
+                if (
+                    backRestore &&
+                    backRestore.sessionId === store.sessionId &&
+                    Number(backRestore.targetStepIndex) === existingIdx
+                ) {
+                    restoreScrollPosition(currentEntry.scrollY || 0, currentEntry.openDetails || []);
+                }
+                return;
+            }
+        }
+
+        // 3. Переход по внутренней ссылке из другой статьи внутри help/ (через sessionStorage-маркер)
+        if (
+            navFrom &&
+            typeof navFrom.sessionId === "string" &&
+            store &&
+            store.sessionId === navFrom.sessionId &&
+            getStandalonePageBase(navFrom.toFile) === pageBase
+        ) {
+            var fromIdx = Number(navFrom.fromStepIndex);
+            if (!isFinite(fromIdx) || fromIdx < 0 || fromIdx >= store.stack.length) {
+                fromIdx = store.stack.length - 1;
+            }
+            store.stack = store.stack.slice(0, fromIdx + 1);
+            if (store.stack[fromIdx]) {
+                store.stack[fromIdx].scrollY = Math.max(0, Math.round(Number(navFrom.scrollY) || 0));
+                var normFromDetails = normalizeOpenDetails(navFrom.openDetails);
+                if (normFromDetails !== null) {
+                    store.stack[fromIdx].openDetails = normFromDetails;
+                }
+            }
+            var prevTop = store.stack[store.stack.length - 1];
+            if (prevTop && prevTop.base === pageBase) {
+                prevTop.file = pageFile;
+            } else {
+                store.stack.push({ file: pageFile, base: pageBase, scrollY: 0, openDetails: [] });
+                if (store.stack.length > MAX_STANDALONE_NAV_STACK) {
+                    store.stack.shift();
+                }
+            }
+            standaloneNavSessionId = store.sessionId;
+            standaloneNavStepIndex = store.stack.length - 1;
+            writeStandaloneNavStore(store);
+            setStandaloneHistoryState(standaloneNavSessionId, standaloneNavStepIndex, pageFile);
+            return;
+        }
+
+        // 4. Fallback по document.referrer (strictly same-origin + та же папка help/)
+        var refFile = getSafeHelpReferrerFile();
+        if (refFile && getStandalonePageBase(refFile) !== pageBase) {
+            var refBase = getStandalonePageBase(refFile) || "index";
+            if (store && store.stack.length > 0 && store.stack[store.stack.length - 1].base === refBase) {
+                store.stack.push({ file: pageFile, base: pageBase, scrollY: 0, openDetails: [] });
+                if (store.stack.length > MAX_STANDALONE_NAV_STACK) {
+                    store.stack.shift();
+                }
+                standaloneNavSessionId = store.sessionId;
+                standaloneNavStepIndex = store.stack.length - 1;
+                writeStandaloneNavStore(store);
+                setStandaloneHistoryState(standaloneNavSessionId, standaloneNavStepIndex, pageFile);
+                return;
+            }
+            var refSessionId = "hs_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+            var refStore = {
+                sessionId: refSessionId,
+                stack: [
+                    { file: refFile, base: refBase, scrollY: 0, openDetails: [] },
+                    { file: pageFile, base: pageBase, scrollY: 0, openDetails: [] }
+                ]
+            };
+            standaloneNavSessionId = refSessionId;
+            standaloneNavStepIndex = 1;
+            writeStandaloneNavStore(refStore);
+            setStandaloneHistoryState(standaloneNavSessionId, standaloneNavStepIndex, pageFile);
+            return;
+        }
+
+        // 5. Прямой вход (закладка, внешняя ссылка, переход с welcome.html) — начинаем чистую сессию без выхода назад за пределы help/
+        var freshSessionId = "hs_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+        var freshStore = {
+            sessionId: freshSessionId,
+            stack: [{ file: pageFile, base: pageBase, scrollY: 0, openDetails: [] }]
+        };
+        standaloneNavSessionId = freshSessionId;
+        standaloneNavStepIndex = 0;
+        writeStandaloneNavStore(freshStore);
+        setStandaloneHistoryState(standaloneNavSessionId, standaloneNavStepIndex, pageFile);
+    }
+
+    function canStandaloneHistoryBack() {
+        if (isEmbeddedInModal) return false;
+        if (!window.history || window.history.length <= 1) return false;
+        var hs = window.history.state;
+        if (!hs || hs._tcHelpNav !== true) return false;
+        var stepIdx = Number(hs.stepIndex);
+        if (!isFinite(stepIdx) || stepIdx <= 0) return false;
+        var store = readStandaloneNavStore();
+        if (!store || store.sessionId !== hs.sessionId) return false;
+        if (!Array.isArray(store.stack) || store.stack.length <= 1 || stepIdx >= store.stack.length) {
+            return false;
+        }
+        var prevEntry = store.stack[stepIdx - 1];
+        return Boolean(prevEntry && prevEntry.file);
+    }
+
+    function performStandaloneLangSwitch(targetLang) {
+        var pageFile = detectPageFile();
+        var pageLang = detectPageLang() === "kz" ? "kz" : "ru";
+        var safeTarget = targetLang === "kz" ? "kz" : "ru";
+        if (safeTarget === pageLang) return;
+        var pageBase = getStandalonePageBase(pageFile) || "index";
+        var isIndexPage = pageBase === "index";
+        try {
+            window.localStorage.setItem("pos_lang", safeTarget);
+        } catch (e) {}
+        var state = captureStandaloneReadingState() || {
+            base: pageBase,
+            scrollY: getCurrentScrollY(),
+            scrollRatio: 0,
+            anchorId: "",
+            anchorTop: 0,
+            openDetails: collectOpenDetails(),
+            ts: Date.now()
+        };
+        if (standaloneNavSessionId) {
+            state.navSessionId = standaloneNavSessionId;
+            state.navStepIndex = standaloneNavStepIndex;
+        }
+        try {
+            window.sessionStorage.setItem(STANDALONE_LANG_STATE_KEY, JSON.stringify(state));
+        } catch (e) {}
+        var targetFile = (isIndexPage ? "index" : pageBase) + "-" + safeTarget + ".html";
+        var currentHash = window.location.hash || "";
+        window.location.replace("./" + targetFile + "?theme=" + activeTheme + currentHash);
+    }
 
     var STANDALONE_TITLES = {
         ru: {
@@ -891,10 +1245,28 @@
         backBtn.textContent = pageLang === "kz" ? "← Артқа" : "← Назад";
         backBtn.addEventListener("click", function () {
             if (isEmbeddedInModal) return;
+            // 1. Если предыдущий шаг гарантированно находится внутри справочника help/ — возвращаемся через history.back()
+            if (canStandaloneHistoryBack()) {
+                var hs = window.history.state;
+                try {
+                    window.sessionStorage.setItem(
+                        STANDALONE_BACK_RESTORE_KEY,
+                        JSON.stringify({
+                            sessionId: hs.sessionId,
+                            targetStepIndex: Number(hs.stepIndex) - 1,
+                            ts: Date.now()
+                        })
+                    );
+                } catch (e) {}
+                window.history.back();
+                return;
+            }
+            // 2. Прямой вход на статью (без истории внутри help/) — ведём на оглавление Справки в текущем языке
             if (!isIndexPage) {
                 window.location.href = "./index.html?lang=" + pageLang + "&theme=" + activeTheme;
                 return;
             }
+            // 3. Корневое оглавление Справки — сохраняем переход на welcome.html
             window.location.href = "../welcome.html?lang=" + pageLang + "&theme=" + activeTheme;
         });
 
@@ -914,18 +1286,7 @@
         );
 
         var switchStandaloneLang = function (targetLang) {
-            if (targetLang === pageLang) return;
-            try {
-                window.localStorage.setItem("pos_lang", targetLang);
-            } catch (e) {}
-            var state = captureStandaloneReadingState();
-            if (state) {
-                try {
-                    window.sessionStorage.setItem(STANDALONE_LANG_STATE_KEY, JSON.stringify(state));
-                } catch (e) {}
-            }
-            var targetFile = (isIndexPage ? "index" : pageBase) + "-" + targetLang + ".html";
-            window.location.replace("./" + targetFile + "?theme=" + activeTheme);
+            performStandaloneLangSwitch(targetLang);
         };
 
         var ruBtn = document.createElement("button");
@@ -981,6 +1342,7 @@
     // 3. Дублируем класс на <body>, пробрасываем ?theme= и фиксируем scrollY при уходе со страницы
     function onReady() {
         applyTheme(activeTheme);
+        initStandaloneNavSession();
         mountStandaloneControls();
         syncInternalLinks(activeTheme);
         var restoredStandalone = consumeStandaloneReadingState();
@@ -1068,11 +1430,11 @@
                     try {
                         if (
                             window.history &&
-                            typeof window.history.pushState === "function"
+                            typeof window.history.replaceState === "function"
                         ) {
                             if (window.location.hash !== rawHref) {
-                                window.history.pushState(
-                                    null,
+                                window.history.replaceState(
+                                    window.history.state,
                                     "",
                                     window.location.pathname +
                                         window.location.search +
@@ -1080,7 +1442,11 @@
                                 );
                             }
                         } else {
-                            window.location.hash = rawHref;
+                            window.location.replace(
+                                window.location.pathname +
+                                    window.location.search +
+                                    rawHref
+                            );
                         }
                     } catch (err) {}
                     scrollToAnchor(rawHref);
@@ -1088,6 +1454,69 @@
                 return;
             }
             if (isInternalHelpLink(a)) {
+                if (isSameHelpDirectoryLink(a)) {
+                    try {
+                        var resolvedLink = new URL(rawHref, window.location.href);
+                        var nextFile = extractFileFromUrl(resolvedLink.href);
+                        var curFile = detectPageFile();
+
+                        // Переход по ссылке на ту же статью (например, с другим якорем #section) —
+                        // не дублируем шаг в истории, только прокручиваем к якорю
+                        if (nextFile && curFile && nextFile.toLowerCase() === curFile.toLowerCase()) {
+                            e.preventDefault();
+                            var sameHash = resolvedLink.hash || "";
+                            try {
+                                if (window.history && typeof window.history.replaceState === "function") {
+                                    window.history.replaceState(
+                                        window.history.state,
+                                        "",
+                                        window.location.pathname + window.location.search + sameHash
+                                    );
+                                }
+                            } catch (err) {}
+                            if (isEmbeddedInModal) {
+                                notifyParentHashChange();
+                            }
+                            if (sameHash) {
+                                scrollToAnchor(sameHash);
+                            } else {
+                                cancelActiveAnchorScroll();
+                                applyInstantScroll(0);
+                            }
+                            return;
+                        }
+
+                        if (!isEmbeddedInModal) {
+                            // Ссылка смены языка на ту же статью — используем location.replace без дубля в стеке
+                            if (
+                                a.classList &&
+                                a.classList.contains("lang-link") &&
+                                nextFile &&
+                                curFile &&
+                                getStandalonePageBase(nextFile) === getStandalonePageBase(curFile)
+                            ) {
+                                e.preventDefault();
+                                performStandaloneLangSwitch(/-kz\.html?$/i.test(nextFile) ? "kz" : "ru");
+                                return;
+                            }
+
+                            if (nextFile && standaloneNavSessionId) {
+                                window.sessionStorage.setItem(
+                                    STANDALONE_NAV_FROM_KEY,
+                                    JSON.stringify({
+                                        sessionId: standaloneNavSessionId,
+                                        fromStepIndex: standaloneNavStepIndex,
+                                        fromFile: curFile,
+                                        toFile: nextFile,
+                                        scrollY: getCurrentScrollY(),
+                                        openDetails: collectOpenDetails(),
+                                        ts: Date.now()
+                                    })
+                                );
+                            }
+                        }
+                    } catch (navErr) {}
+                }
                 leaveSentOnClick = true;
                 if (leaveClickResetTimer) {
                     clearTimeout(leaveClickResetTimer);
@@ -1100,6 +1529,35 @@
         },
         true
     );
+    window.addEventListener("pageshow", function () {
+        if (isEmbeddedInModal) return;
+        try {
+            window.sessionStorage.removeItem(STANDALONE_BACK_RESTORE_KEY);
+        } catch (e) {}
+        var hs = window.history ? window.history.state : null;
+        if (hs && hs._tcHelpNav === true) {
+            var store = readStandaloneNavStore();
+            if (store && store.sessionId === hs.sessionId) {
+                var idx = Number(hs.stepIndex);
+                if (isFinite(idx) && idx >= 0 && idx < store.stack.length) {
+                    standaloneNavSessionId = store.sessionId;
+                    standaloneNavStepIndex = idx;
+                    store.stack = store.stack.slice(0, idx + 1);
+                    writeStandaloneNavStore(store);
+                }
+            }
+        }
+        var latestTheme =
+            readStoredTheme(HELP_STORAGE_KEY) || readStoredTheme(POS_STORAGE_KEY);
+        if (latestTheme && latestTheme !== activeTheme) {
+            activeTheme = applyTheme(latestTheme);
+            syncInternalLinks(activeTheme);
+            updateStandaloneThemeButton(
+                document.getElementById("help-standalone-theme-btn"),
+                activeTheme
+            );
+        }
+    });
     window.addEventListener("pagehide", function () {
         if (!leaveSentOnClick) {
             notifyParentLeave();
