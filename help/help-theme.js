@@ -74,6 +74,15 @@
         return resolved;
     }
 
+    function normalizeHelpFileName(rawSegment) {
+        var seg = String(rawSegment || "").trim();
+        if (!seg) return "";
+        if (/^[a-z0-9._-]+\.html?$/i.test(seg)) return seg;
+        if (/^[a-z0-9._-]+-(ru|kz)$/i.test(seg)) return seg + ".html";
+        if (/^index$/i.test(seg)) return "index.html";
+        return "";
+    }
+
     function isInternalHelpLink(anchor) {
         if (!anchor || anchor.tagName !== "A") return false;
         var rawHref = (anchor.getAttribute("href") || "").trim();
@@ -90,8 +99,9 @@
 
         try {
             var resolved = new URL(rawHref, window.location.href);
-            var isHtmlFile = /\.html?$/i.test(resolved.pathname);
-            if (!isHtmlFile) return false;
+            var parts = String(resolved.pathname || "").replace(/\/+$/, "").split("/");
+            var lastSeg = parts[parts.length - 1] || "";
+            if (!normalizeHelpFileName(lastSeg)) return false;
 
             if (window.location.protocol === "file:") {
                 return resolved.protocol === "file:";
@@ -156,8 +166,8 @@
         var dirPrefix = getHelpDirPrefix(window.location.pathname);
         var targetPath = String(resolvedUrl.pathname || "");
         if (targetPath.indexOf(dirPrefix) !== 0) return false;
-        var rest = targetPath.slice(dirPrefix.length);
-        return Boolean(rest) && rest.indexOf("/") === -1 && /\.html?$/i.test(rest);
+        var rest = targetPath.slice(dirPrefix.length).replace(/\/+$/, "");
+        return Boolean(rest) && rest.indexOf("/") === -1 && Boolean(normalizeHelpFileName(rest));
     }
 
     function isSameHelpDirectoryLink(anchor) {
@@ -175,9 +185,9 @@
         if (!rawUrl || typeof rawUrl !== "string") return "";
         try {
             var u = new URL(rawUrl, window.location.href);
-            var parts = String(u.pathname || "").split("/");
+            var parts = String(u.pathname || "").replace(/\/+$/, "").split("/");
             var file = (parts[parts.length - 1] || "").trim();
-            return /\.html?$/i.test(file) ? file : "";
+            return normalizeHelpFileName(file);
         } catch (e) {
             return "";
         }
@@ -193,17 +203,37 @@
         if (htmlLang === "ru" || htmlLang.indexOf("ru-") === 0) {
             return "ru";
         }
-        var pathname = (window.location.pathname || "").toLowerCase();
-        if (/-kz\.html?$/.test(pathname)) return "kz";
-        if (/-ru\.html?$/.test(pathname)) return "ru";
+        var pathname = (window.location.pathname || "").replace(/\/+$/, "").toLowerCase();
+        if (/-kz(\.html?)?$/.test(pathname)) return "kz";
+        if (/-ru(\.html?)?$/.test(pathname)) return "ru";
         return "";
     }
 
     function detectPageFile() {
-        var pathname = String(window.location.pathname || "");
+        var pathname = String(window.location.pathname || "").replace(/\/+$/, "");
         var parts = pathname.split("/");
         var file = (parts[parts.length - 1] || "").trim();
-        return /\.html?$/i.test(file) ? file : "";
+        var normalized = normalizeHelpFileName(file);
+        if (normalized) return normalized;
+
+        var attrBase = (document.documentElement.getAttribute("data-help-page") || "").trim().toLowerCase();
+        var lang = detectPageLang() || "ru";
+        if (attrBase && /^[a-z0-9._-]+$/i.test(attrBase)) {
+            return attrBase + "-" + lang + ".html";
+        }
+
+        try {
+            var altLangLink = document.querySelector("a.lang-link[href]");
+            if (altLangLink) {
+                var altFile = extractFileFromUrl(altLangLink.getAttribute("href") || "");
+                if (altFile) {
+                    var altBase = altFile.replace(/-(ru|kz)\.html?$/i, "").replace(/\.html?$/i, "");
+                    if (altBase) return altBase + "-" + lang + ".html";
+                }
+            }
+        } catch (e) {}
+
+        return "";
     }
 
     var pendingRestoreScrollY = null;
@@ -730,6 +760,10 @@
                     restoreScrollPosition(scrollY, e.data.openDetails);
                 }
             }
+        } else if (e.data.type === "tc-help-restore-reading") {
+            if (e.data.state && typeof e.data.state === "object") {
+                restoreLineReadingState(e.data.state, 0);
+            }
         } else if (e.data.type === "tc-help-scroll-anchor") {
             var reqHash = typeof e.data.hash === "string" ? e.data.hash.trim() : "";
             var normHash = reqHash && reqHash !== "#" ? (reqHash.charAt(0) === "#" ? reqHash : "#" + reqHash) : "";
@@ -1028,13 +1062,12 @@
         try {
             window.localStorage.setItem("pos_lang", safeTarget);
         } catch (e) {}
-        var state = captureStandaloneReadingState() || {
+        var state = captureLineReadingState() || {
             base: pageBase,
             scrollY: getCurrentScrollY(),
             scrollRatio: 0,
-            anchorId: "",
-            anchorTop: 0,
             openDetails: collectOpenDetails(),
+            openFaqIds: collectOpenFaqIds(),
             ts: Date.now()
         };
         if (standaloneNavSessionId) {
@@ -1045,8 +1078,8 @@
             window.sessionStorage.setItem(STANDALONE_LANG_STATE_KEY, JSON.stringify(state));
         } catch (e) {}
         var targetFile = (isIndexPage ? "index" : pageBase) + "-" + safeTarget + ".html";
-        var currentHash = window.location.hash || "";
-        window.location.replace("./" + targetFile + "?theme=" + activeTheme + currentHash);
+        var preserveHash = Number(state.scrollY || 0) <= 4 ? window.location.hash || "" : "";
+        window.location.replace("./" + targetFile + "?theme=" + activeTheme + preserveHash);
     }
 
     var STANDALONE_TITLES = {
@@ -1080,8 +1113,180 @@
             .replace(/\.html?$/i, "");
     }
 
-    function captureStandaloneReadingState() {
+    var LINE_ANCHOR_SELECTOR =
+        "h1, h2, h3, p, li, tr, summary, .faq-item, .faq-body, .callout-tip, .callout-warn, .callout-danger, .lead-note, .hub-card, .platform-block";
+    var SEMANTIC_BLOCK_CLASSES = [
+        "faq-body",
+        "faq-item",
+        "callout-tip",
+        "callout-warn",
+        "callout-danger",
+        "lead-note",
+        "hub-card",
+        "platform-block"
+    ];
+    var activeReadingRestoreSession = null;
+
+    function cancelActiveReadingRestore() {
+        if (!activeReadingRestoreSession) return;
+        var s = activeReadingRestoreSession;
+        activeReadingRestoreSession = null;
+        s.cancelled = true;
+        if (s.raf1 && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(s.raf1);
+        if (s.raf2 && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(s.raf2);
+        if (s.imgRaf && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(s.imgRaf);
+        if (s.timeoutId) clearTimeout(s.timeoutId);
+        if (s.onUserScroll) {
+            window.removeEventListener("wheel", s.onUserScroll, true);
+            window.removeEventListener("touchstart", s.onUserScroll, true);
+            window.removeEventListener("touchmove", s.onUserScroll, true);
+            window.removeEventListener("keydown", s.onUserKeyDown, true);
+        }
+        if (s.onWindowLoad) {
+            window.removeEventListener("load", s.onWindowLoad);
+        }
+        if (s.imgCleanups) {
+            for (var i = 0; i < s.imgCleanups.length; i++) {
+                try {
+                    s.imgCleanups[i]();
+                } catch (e) {}
+            }
+        }
+    }
+
+    function getReadingTopOffset(overrideTopOffset) {
+        if (typeof overrideTopOffset === "number" && isFinite(overrideTopOffset)) {
+            return Math.max(0, overrideTopOffset);
+        }
+        if (isEmbeddedInModal) return 0;
+        var topbar = document.getElementById("help-standalone-topbar");
+        if (topbar) {
+            var r = topbar.getBoundingClientRect();
+            if (r && r.height > 0) return Math.max(0, Math.round(r.bottom));
+        }
+        return document.documentElement.classList.contains("has-standalone-topbar") ? 52 : 0;
+    }
+
+    function collectOpenFaqIds() {
+        var ids = [];
+        if (!document || typeof document.querySelectorAll !== "function") return ids;
+        var list = document.querySelectorAll("details[data-faq-id]");
+        for (var i = 0; i < list.length; i++) {
+            var el = list[i];
+            if (el && el.open) {
+                var fid = (el.getAttribute("data-faq-id") || "").trim();
+                if (fid && ids.indexOf(fid) === -1) ids.push(fid);
+            }
+        }
+        return ids;
+    }
+
+    function restoreOpenFaqIds(faqIds) {
+        if (!Array.isArray(faqIds) || !document || typeof document.querySelectorAll !== "function") return false;
+        var list = document.querySelectorAll("details[data-faq-id]");
+        if (!list.length) return false;
+        for (var i = 0; i < list.length; i++) {
+            var el = list[i];
+            var fid = (el.getAttribute("data-faq-id") || "").trim();
+            el.open = Boolean(fid && faqIds.indexOf(fid) !== -1);
+        }
+        return true;
+    }
+
+    function findFaqCardById(faqId) {
+        if (!faqId || !document || typeof document.querySelectorAll !== "function") return null;
+        var list = document.querySelectorAll("details[data-faq-id]");
+        for (var i = 0; i < list.length; i++) {
+            if ((list[i].getAttribute("data-faq-id") || "").trim() === faqId) {
+                return list[i];
+            }
+        }
+        return null;
+    }
+
+    function isHiddenInClosedDetailsForAnchor(el) {
+        if (!el || el.nodeType !== 1) return true;
+        var cur = el.parentElement;
+        var directParentIsClosedSummary =
+            el.tagName === "SUMMARY" && cur && cur.tagName === "DETAILS" && !cur.open;
+        if (directParentIsClosedSummary) {
+            cur = cur.parentElement;
+        }
+        while (cur && cur.nodeType === 1) {
+            if (cur.tagName === "DETAILS" && !cur.open) {
+                return true;
+            }
+            cur = cur.parentElement;
+        }
+        return false;
+    }
+
+    function getDomDepth(el) {
+        var depth = 0;
+        var cur = el;
+        while (cur && cur.parentElement) {
+            depth++;
+            cur = cur.parentElement;
+        }
+        return depth;
+    }
+
+    function getAnchorSelectorKey(el) {
+        if (!el || !el.tagName) return "";
+        var tag = el.tagName.toUpperCase();
+        if (
+            tag === "H1" ||
+            tag === "H2" ||
+            tag === "H3" ||
+            tag === "P" ||
+            tag === "LI" ||
+            tag === "TR" ||
+            tag === "SUMMARY"
+        ) {
+            return tag;
+        }
+        if (el.classList) {
+            for (var i = 0; i < SEMANTIC_BLOCK_CLASSES.length; i++) {
+                if (el.classList.contains(SEMANTIC_BLOCK_CLASSES[i])) {
+                    return "." + SEMANTIC_BLOCK_CLASSES[i];
+                }
+            }
+        }
+        return tag;
+    }
+
+    function findAnchorScope(el) {
+        var cur = el ? el.parentElement : null;
+        while (cur && cur.nodeType === 1) {
+            var id = cur.id ? String(cur.id).trim() : "";
+            if (id && id.indexOf("help-standalone-") !== 0) {
+                return { el: cur, id: id };
+            }
+            cur = cur.parentElement;
+        }
+        return { el: document.querySelector("main") || document.body, id: "" };
+    }
+
+    function captureFaqFilterState() {
         try {
+            if (window.__TC_FAQ_STATE && typeof window.__TC_FAQ_STATE.get === "function") {
+                return window.__TC_FAQ_STATE.get();
+            }
+            var inp = document.getElementById("faq-search-input");
+            var activeChip = document.querySelector("#faq-chips .faq-chip.is-active[data-cat]");
+            if (inp || activeChip) {
+                return {
+                    category: activeChip ? activeChip.getAttribute("data-cat") || "all" : "all",
+                    query: inp ? inp.value || "" : ""
+                };
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function captureLineReadingState(overrideTopOffset) {
+        try {
+            var topOffset = getReadingTopOffset(overrideTopOffset);
             var scrollY = getCurrentScrollY();
             var maxScroll = Math.max(
                 1,
@@ -1089,41 +1294,347 @@
             );
             var scrollRatio = Math.min(1, Math.max(0, scrollY / maxScroll));
             var openDetails = collectOpenDetails();
-            var anchorId = "";
-            var anchorTop = 0;
+            var openFaqIds = collectOpenFaqIds();
+            var faqState = captureFaqFilterState();
 
-            if (scrollY > 4) {
-                var candidates = document.querySelectorAll(
-                    "section[id], details[id], h1[id], h2[id], h3[id], [id]"
-                );
-                var bestDist = Infinity;
-                for (var i = 0; i < candidates.length; i++) {
-                    var el = candidates[i];
-                    var id = el && el.id ? String(el.id).trim() : "";
-                    if (!id || id.indexOf("help-standalone-") === 0) continue;
-                    var rect = el.getBoundingClientRect();
-                    if (rect.width === 0 && rect.height === 0) continue;
-                    var dist = Math.abs(rect.top - 56);
-                    if (dist < bestDist) {
-                        bestDist = dist;
-                        anchorId = id;
-                        anchorTop = rect.top;
+            var result = {
+                base: getStandalonePageBase(detectPageFile()),
+                scrollY: scrollY,
+                scrollRatio: scrollRatio,
+                openDetails: openDetails,
+                openFaqIds: openFaqIds,
+                faqState: faqState,
+                faqId: "",
+                faqPart: "",
+                scopeId: "",
+                selectorKey: "",
+                indexInScope: -1,
+                useInnerRatio: false,
+                innerRatio: 0,
+                deltaTop: 0,
+                ts: Date.now()
+            };
+
+            if (scrollY <= 4) {
+                return result;
+            }
+
+            var lineY = topOffset + 2;
+            var candidates = document.querySelectorAll(LINE_ANCHOR_SELECTOR);
+            var bestStraddle = null;
+            var bestStraddleHeight = Infinity;
+            var bestStraddleDepth = -1;
+            var bestBelow = null;
+            var bestBelowTop = Infinity;
+            var bestBelowDepth = -1;
+
+            for (var i = 0; i < candidates.length; i++) {
+                var el = candidates[i];
+                if (!el || el.closest("#help-standalone-topbar")) continue;
+                if (isHiddenInClosedDetailsForAnchor(el)) continue;
+                var rect = el.getBoundingClientRect();
+                if (!rect || (rect.width === 0 && rect.height === 0) || rect.height <= 0) continue;
+
+                var depth = getDomDepth(el);
+                if (rect.top <= lineY && rect.bottom > lineY) {
+                    if (
+                        rect.height < bestStraddleHeight - 4 ||
+                        (Math.abs(rect.height - bestStraddleHeight) <= 4 && depth > bestStraddleDepth)
+                    ) {
+                        bestStraddle = el;
+                        bestStraddleHeight = rect.height;
+                        bestStraddleDepth = depth;
+                    }
+                } else if (rect.top > lineY) {
+                    if (
+                        rect.top < bestBelowTop - 2 ||
+                        (Math.abs(rect.top - bestBelowTop) <= 2 && depth > bestBelowDepth)
+                    ) {
+                        bestBelow = el;
+                        bestBelowTop = rect.top;
+                        bestBelowDepth = depth;
                     }
                 }
             }
 
-            return {
-                base: getStandalonePageBase(detectPageFile()),
-                scrollY: scrollY,
-                scrollRatio: scrollRatio,
-                anchorId: anchorId,
-                anchorTop: anchorTop,
-                openDetails: openDetails,
-                ts: Date.now()
-            };
+            var chosen = bestStraddle || bestBelow;
+            if (!chosen) return result;
+
+            var chosenRect = chosen.getBoundingClientRect();
+            var faqCard = typeof chosen.closest === "function" ? chosen.closest("details[data-faq-id]") : null;
+            if (faqCard) {
+                result.faqId = (faqCard.getAttribute("data-faq-id") || "").trim();
+                if (chosen.closest("summary")) {
+                    result.faqPart = "summary";
+                    var sumEl = faqCard.querySelector("summary");
+                    if (sumEl) chosenRect = sumEl.getBoundingClientRect();
+                } else if (chosen.closest(".faq-body")) {
+                    result.faqPart = "body";
+                    var bodyEl = faqCard.querySelector(".faq-body");
+                    if (bodyEl) chosenRect = bodyEl.getBoundingClientRect();
+                } else {
+                    result.faqPart = "item";
+                    chosenRect = faqCard.getBoundingClientRect();
+                }
+            } else {
+                var scope = findAnchorScope(chosen);
+                var selKey = getAnchorSelectorKey(chosen);
+                var inScope = scope.el ? scope.el.querySelectorAll(selKey) : [];
+                var idx = -1;
+                for (var k = 0; k < inScope.length; k++) {
+                    if (inScope[k] === chosen) {
+                        idx = k;
+                        break;
+                    }
+                }
+                result.scopeId = scope.id;
+                result.selectorKey = selKey;
+                result.indexInScope = idx;
+            }
+
+            if (chosenRect && chosenRect.height > 0 && chosenRect.top < topOffset && chosenRect.bottom > topOffset) {
+                result.useInnerRatio = true;
+                result.innerRatio = Math.min(0.99, Math.max(0, (topOffset - chosenRect.top) / chosenRect.height));
+                result.deltaTop = 0;
+            } else if (chosenRect) {
+                result.useInnerRatio = false;
+                result.innerRatio = 0;
+                result.deltaTop = Math.round(chosenRect.top - topOffset);
+            }
+
+            return result;
         } catch (e) {
             return null;
         }
+    }
+
+    function resolveLineAnchorTarget(state) {
+        if (!state || typeof state !== "object") return null;
+
+        if (state.faqId) {
+            var faqCard = findFaqCardById(state.faqId);
+            if (faqCard) {
+                if (state.faqPart === "body" && !faqCard.open) {
+                    faqCard.open = true;
+                }
+                if (state.faqPart === "summary") {
+                    return faqCard.querySelector("summary") || faqCard;
+                }
+                if (state.faqPart === "body") {
+                    return faqCard.querySelector(".faq-body") || faqCard;
+                }
+                return faqCard;
+            }
+        }
+
+        if (state.selectorKey && typeof state.indexInScope === "number" && state.indexInScope >= 0) {
+            var scopeEl = state.scopeId
+                ? document.getElementById(state.scopeId)
+                : document.querySelector("main") || document.body;
+            if (scopeEl) {
+                try {
+                    var matches = scopeEl.querySelectorAll(state.selectorKey);
+                    if (matches && state.indexInScope < matches.length) {
+                        return matches[state.indexInScope];
+                    }
+                } catch (e) {}
+            }
+        }
+
+        if (state.scopeId) {
+            var scopeFallback = document.getElementById(state.scopeId);
+            if (scopeFallback) return scopeFallback;
+        }
+
+        return null;
+    }
+
+    function restoreLineReadingState(state, overrideTopOffset) {
+        if (!state || typeof state !== "object" || !document || !document.documentElement) return false;
+        cancelActiveAnchorScroll();
+        cancelActiveReadingRestore();
+
+        // 1. Восстанавливаем фильтр/поиск FAQ (если контроллер доступен)
+        if (state.faqState && window.__TC_FAQ_STATE && typeof window.__TC_FAQ_STATE.apply === "function") {
+            try {
+                window.__TC_FAQ_STATE.apply(state.faqState.category, state.faqState.query);
+            } catch (e) {}
+        }
+
+        // 2. Восстанавливаем раскрытые карточки (сначала по стабильным data-faq-id, иначе по индексам)
+        var restoredByFaqId = false;
+        if (Array.isArray(state.openFaqIds) && document.querySelector("details[data-faq-id]")) {
+            restoredByFaqId = restoreOpenFaqIds(state.openFaqIds);
+        }
+        if (!restoredByFaqId && Array.isArray(state.openDetails)) {
+            restoreOpenDetails(state.openDetails);
+        }
+
+        // 3. Находим целевой элемент строки/блока и раскрываем предков <details>
+        var targetEl = Number(state.scrollY) <= 4 ? null : resolveLineAnchorTarget(state);
+        var ancestorDetails = targetEl ? openAncestorDetails(targetEl) : [];
+        var pendingImgs = targetEl ? collectImagesToWatchForAnchor(targetEl, ancestorDetails) : [];
+
+        var session = {
+            cancelled: false,
+            remainingImgs: pendingImgs.length,
+            raf1: 0,
+            raf2: 0,
+            imgRaf: 0,
+            timeoutId: 0,
+            imgCleanups: [],
+            onUserScroll: null,
+            onUserKeyDown: null,
+            onWindowLoad: null
+        };
+        activeReadingRestoreSession = session;
+
+        var applyPos = function () {
+            if (session.cancelled || activeReadingRestoreSession !== session) return;
+            var topOffset = getReadingTopOffset(overrideTopOffset);
+            var targetY = null;
+
+            if (Number(state.scrollY) <= 4) {
+                targetY = 0;
+            } else {
+                var liveTarget = targetEl && targetEl.isConnected ? targetEl : resolveLineAnchorTarget(state);
+                if (liveTarget) {
+                    openAncestorDetails(liveTarget);
+                    var rect = liveTarget.getBoundingClientRect();
+                    if (rect && (rect.width > 0 || rect.height > 0)) {
+                        var elTopInDoc = getCurrentScrollY() + rect.top;
+                        if (state.useInnerRatio && rect.height > 0) {
+                            targetY = Math.max(
+                                0,
+                                Math.round(elTopInDoc + Number(state.innerRatio || 0) * rect.height - topOffset)
+                            );
+                        } else {
+                            targetY = Math.max(
+                                0,
+                                Math.round(elTopInDoc - topOffset - Number(state.deltaTop || 0))
+                            );
+                        }
+                    }
+                }
+            }
+
+            if (targetY === null) {
+                var maxScroll = Math.max(
+                    0,
+                    (document.documentElement.scrollHeight || 0) - (window.innerHeight || 0)
+                );
+                targetY = Math.max(0, Math.round(Number(state.scrollRatio || 0) * maxScroll));
+            }
+
+            applyInstantScroll(targetY);
+        };
+
+        session.onUserScroll = function () {
+            cancelActiveReadingRestore();
+        };
+        session.onUserKeyDown = function (ev) {
+            if (!ev) return;
+            var k = ev.key;
+            if (
+                k === "ArrowDown" ||
+                k === "ArrowUp" ||
+                k === "PageDown" ||
+                k === "PageUp" ||
+                k === "Home" ||
+                k === "End" ||
+                k === " "
+            ) {
+                cancelActiveReadingRestore();
+            }
+        };
+
+        window.addEventListener("wheel", session.onUserScroll, { passive: true, capture: true });
+        window.addEventListener("touchstart", session.onUserScroll, { passive: true, capture: true });
+        window.addEventListener("touchmove", session.onUserScroll, { passive: true, capture: true });
+        window.addEventListener("keydown", session.onUserKeyDown, true);
+
+        var scheduleRecorrect = function () {
+            if (session.cancelled || activeReadingRestoreSession !== session) return;
+            if (typeof window.requestAnimationFrame === "function") {
+                if (session.imgRaf) window.cancelAnimationFrame(session.imgRaf);
+                session.imgRaf = window.requestAnimationFrame(function () {
+                    session.imgRaf = 0;
+                    applyPos();
+                    if (session.remainingImgs <= 0 && pageLoaded && fontsReady) {
+                        cancelActiveReadingRestore();
+                    }
+                });
+            } else {
+                applyPos();
+            }
+        };
+
+        for (var i = 0; i < pendingImgs.length; i++) {
+            (function (imgEl) {
+                var done = false;
+                var onSettled = function () {
+                    if (done) return;
+                    done = true;
+                    imgEl.removeEventListener("load", onSettled);
+                    imgEl.removeEventListener("error", onSettled);
+                    session.remainingImgs = Math.max(0, session.remainingImgs - 1);
+                    scheduleRecorrect();
+                };
+                imgEl.addEventListener("load", onSettled);
+                imgEl.addEventListener("error", onSettled);
+                session.imgCleanups.push(function () {
+                    imgEl.removeEventListener("load", onSettled);
+                    imgEl.removeEventListener("error", onSettled);
+                });
+            })(pendingImgs[i]);
+        }
+
+        if (!pageLoaded) {
+            session.onWindowLoad = function () {
+                scheduleRecorrect();
+            };
+            window.addEventListener("load", session.onWindowLoad, { once: true });
+        }
+
+        applyPos();
+        if (typeof window.requestAnimationFrame === "function") {
+            session.raf1 = window.requestAnimationFrame(function () {
+                session.raf1 = 0;
+                applyPos();
+                session.raf2 = window.requestAnimationFrame(function () {
+                    session.raf2 = 0;
+                    applyPos();
+                    if (session.remainingImgs <= 0 && pageLoaded && fontsReady) {
+                        cancelActiveReadingRestore();
+                    }
+                });
+            });
+        }
+
+        if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+            document.fonts.ready.then(function () {
+                scheduleRecorrect();
+            });
+        }
+
+        session.timeoutId = setTimeout(function () {
+            if (activeReadingRestoreSession === session) {
+                cancelActiveReadingRestore();
+            }
+        }, 5000);
+
+        return true;
+    }
+
+    window.__TC_HELP_READING = {
+        capture: captureLineReadingState,
+        restore: restoreLineReadingState,
+        getPageFile: detectPageFile,
+        getPageLang: detectPageLang
+    };
+
+    function captureStandaloneReadingState() {
+        return captureLineReadingState();
     }
 
     function consumeStandaloneReadingState() {
@@ -1138,61 +1649,7 @@
             var currentBase = getStandalonePageBase(detectPageFile());
             if (state.base && currentBase && state.base !== currentBase) return false;
 
-            if (Array.isArray(state.openDetails)) {
-                restoreOpenDetails(state.openDetails);
-            }
-
-            var stopped = false;
-            var stop = function () {
-                stopped = true;
-            };
-            window.addEventListener("wheel", stop, { passive: true, once: true });
-            window.addEventListener("touchstart", stop, { passive: true, once: true });
-
-            var applyPos = function () {
-                if (stopped) return;
-                var targetY = null;
-                if (Number(state.scrollY) <= 4) {
-                    targetY = 0;
-                } else if (state.anchorId) {
-                    var targetEl = document.getElementById(state.anchorId);
-                    if (targetEl) {
-                        openAncestorDetails(targetEl);
-                        var rect = targetEl.getBoundingClientRect();
-                        if (rect.width > 0 || rect.height > 0) {
-                            targetY = Math.max(0, Math.round(getCurrentScrollY() + rect.top - Number(state.anchorTop || 0)));
-                        }
-                    }
-                }
-                if (targetY === null) {
-                    var maxScroll = Math.max(
-                        0,
-                        (document.documentElement.scrollHeight || 0) - (window.innerHeight || 0)
-                    );
-                    targetY = Math.max(0, Math.round(Number(state.scrollRatio || 0) * maxScroll));
-                }
-                applyInstantScroll(targetY);
-            };
-
-            if (typeof window.requestAnimationFrame === "function") {
-                window.requestAnimationFrame(function () {
-                    applyPos();
-                    window.requestAnimationFrame(applyPos);
-                });
-            } else {
-                applyPos();
-            }
-
-            if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
-                document.fonts.ready.then(function () {
-                    if (typeof window.requestAnimationFrame === "function") {
-                        window.requestAnimationFrame(applyPos);
-                    } else {
-                        applyPos();
-                    }
-                });
-            }
-            return true;
+            return restoreLineReadingState(state);
         } catch (e) {
             return false;
         }

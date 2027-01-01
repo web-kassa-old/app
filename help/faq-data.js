@@ -6,7 +6,7 @@
     "use strict";
 
     var TC_HELP_FAQ = {
-        version: "6.0.87",
+        version: "6.0.88",
         categories: [
             {
                 id: "general",

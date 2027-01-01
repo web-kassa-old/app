@@ -475,8 +475,11 @@
                 try {
                     pathPart = new URL(cleaned, window.location.href).pathname || pathPart;
                 } catch (e) {}
-                var file = (pathPart.split("/").pop() || "").trim();
-                return /^[a-z0-9._-]+\.html?$/i.test(file) ? file : "";
+                var file = (pathPart.replace(/\/+$/, "").split("/").pop() || "").trim();
+                if (/^[a-z0-9._-]+\.html?$/i.test(file)) return file;
+                if (/^[a-z0-9._-]+-(ru|kz)$/i.test(file)) return file + ".html";
+                if (/^index$/i.test(file)) return "index.html";
+                return "";
             }
 
             function getArticleBase(fileName) {
@@ -578,6 +581,7 @@
 
             function getHelpDirPrefix(pathname) {
                 var p = String(pathname || "/");
+                if (/\/help$/i.test(p)) return p + "/";
                 var slash = p.lastIndexOf("/");
                 return slash >= 0 ? p.slice(0, slash + 1) : "/";
             }
@@ -586,8 +590,8 @@
                 var prefix = getHelpDirPrefix(window.location.pathname);
                 var p = String(pathname || "");
                 if (p.indexOf(prefix) !== 0) return false;
-                var rest = p.slice(prefix.length);
-                return Boolean(rest) && rest.indexOf("/") === -1 && /\.html?$/i.test(rest);
+                var rest = p.slice(prefix.length).replace(/\/+$/, "");
+                return Boolean(rest) && rest.indexOf("/") === -1 && Boolean(extractFileName(rest));
             }
 
             function loadIframeUrl(url) {
@@ -610,6 +614,15 @@
 
             function getLiveIframeFile() {
                 try {
+                    if (
+                        iframe &&
+                        iframe.contentWindow &&
+                        iframe.contentWindow.__TC_HELP_READING &&
+                        typeof iframe.contentWindow.__TC_HELP_READING.getPageFile === "function"
+                    ) {
+                        var apiFile = extractFileName(iframe.contentWindow.__TC_HELP_READING.getPageFile());
+                        if (apiFile) return apiFile;
+                    }
                     if (iframe && iframe.contentWindow && iframe.contentWindow.location) {
                         var liveFile = extractFileName(iframe.contentWindow.location.pathname || "");
                         if (liveFile) return liveFile;
@@ -667,6 +680,7 @@
                                 var liveState = captureLiveFrameState();
                                 saveTopHistoryState(leavingFile, liveState.scrollY, liveState.openDetails);
                                 resetPendingRestore();
+                                currentFile = nextFile;
                                 resolved.searchParams.set("theme", currentTheme);
                                 try {
                                     var outerParams = new URLSearchParams(window.location.search || "");
@@ -692,7 +706,11 @@
                     if (ver) urlParams.set("v", ver);
                 } catch (e) {}
                 var h = normalizeHash(hash);
-                return "./" + fileName + "?" + urlParams.toString() + h;
+                var basePrefix =
+                    window.location.protocol === "file:"
+                        ? "./"
+                        : getHelpDirPrefix(window.location.pathname);
+                return basePrefix + fileName + "?" + urlParams.toString() + h;
             }
 
             function syncBrowserUrl(fileName, hash) {
@@ -803,6 +821,14 @@
                 if (!iframe) return null;
                 try {
                     var win = iframe.contentWindow;
+                    if (
+                        win &&
+                        win.__TC_HELP_READING &&
+                        typeof win.__TC_HELP_READING.capture === "function"
+                    ) {
+                        var exactState = win.__TC_HELP_READING.capture(0);
+                        if (exactState) return exactState;
+                    }
                     var doc = iframe.contentDocument || (win && win.document);
                     if (!win || !doc || !doc.documentElement) return null;
 
@@ -819,31 +845,9 @@
                         if (detailsList[i] && detailsList[i].open) openDetails.push(i);
                     }
 
-                    var anchorId = "";
-                    var anchorTop = 0;
-                    if (scrollY > 4) {
-                        var candidates = doc.querySelectorAll("section[id], details[id], h1[id], h2[id], h3[id], [id]");
-                        var bestDist = Infinity;
-                        for (var j = 0; j < candidates.length; j++) {
-                            var el = candidates[j];
-                            var id = el && el.id ? String(el.id).trim() : "";
-                            if (!id) continue;
-                            var rect = el.getBoundingClientRect();
-                            if (rect.width === 0 && rect.height === 0) continue;
-                            var dist = Math.abs(rect.top);
-                            if (dist < bestDist) {
-                                bestDist = dist;
-                                anchorId = id;
-                                anchorTop = rect.top;
-                            }
-                        }
-                    }
-
                     return {
                         scrollY: scrollY,
                         scrollRatio: scrollRatio,
-                        anchorId: anchorId,
-                        anchorTop: anchorTop,
                         openDetails: openDetails
                     };
                 } catch (e) {
@@ -855,87 +859,16 @@
                 if (!iframe || !state) return;
                 try {
                     var win = iframe.contentWindow;
-                    var doc = iframe.contentDocument || (win && win.document);
-                    if (!win || !doc || !doc.documentElement) return;
-
-                    if (Array.isArray(state.openDetails)) {
-                        var detailsList = doc.querySelectorAll("details");
-                        for (var i = 0; i < detailsList.length; i++) {
-                            if (detailsList[i]) {
-                                detailsList[i].open = state.openDetails.indexOf(i) !== -1;
-                            }
-                        }
+                    if (
+                        win &&
+                        win.__TC_HELP_READING &&
+                        typeof win.__TC_HELP_READING.restore === "function"
+                    ) {
+                        win.__TC_HELP_READING.restore(state, 0);
+                        return;
                     }
-
-                    var userScrolled = false;
-                    var stopRestore = function () {
-                        userScrolled = true;
-                    };
-                    win.addEventListener("wheel", stopRestore, { passive: true, once: true });
-                    win.addEventListener("touchstart", stopRestore, { passive: true, once: true });
-
-                    var applyPosition = function () {
-                        if (userScrolled) return;
-                        try {
-                            var root = doc.documentElement;
-                            var prevBehavior = root ? root.style.scrollBehavior : "";
-                            if (root) root.style.scrollBehavior = "auto";
-
-                            var targetY = null;
-                            if (state.scrollY <= 4) {
-                                targetY = 0;
-                            } else if (state.anchorId) {
-                                var targetEl = doc.getElementById(state.anchorId);
-                                if (targetEl) {
-                                    var parent = targetEl;
-                                    while (parent && parent.nodeType === 1) {
-                                        if (parent.tagName === "DETAILS" && !parent.open) parent.open = true;
-                                        parent = parent.parentElement;
-                                    }
-                                    var rect = targetEl.getBoundingClientRect();
-                                    if (rect.width > 0 || rect.height > 0) {
-                                        var curY = win.scrollY !== undefined ? win.scrollY : root.scrollTop || 0;
-                                        targetY = Math.max(0, Math.round(curY + rect.top - state.anchorTop));
-                                    }
-                                }
-                            }
-
-                            if (targetY === null) {
-                                var maxScroll = Math.max(0, (root.scrollHeight || 0) - (win.innerHeight || 0));
-                                targetY = Math.max(0, Math.round(state.scrollRatio * maxScroll));
-                            }
-
-                            try {
-                                win.scrollTo({ top: targetY, left: 0, behavior: "instant" });
-                            } catch (scrollErr) {
-                                win.scrollTo(0, targetY);
-                            }
-
-                            if (root) root.style.scrollBehavior = prevBehavior;
-                        } catch (e) {}
-                    };
-
-                    var raf =
-                        typeof win.requestAnimationFrame === "function"
-                            ? win.requestAnimationFrame.bind(win)
-                            : typeof window.requestAnimationFrame === "function"
-                              ? window.requestAnimationFrame.bind(window)
-                              : null;
-
-                    if (raf) {
-                        raf(function () {
-                            applyPosition();
-                            raf(applyPosition);
-                        });
-                    } else {
-                        applyPosition();
-                    }
-
-                    if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === "function") {
-                        doc.fonts.ready.then(function () {
-                            if (raf) raf(applyPosition);
-                            else applyPosition();
-                        });
+                    if (win && typeof win.postMessage === "function") {
+                        win.postMessage({ type: "tc-help-restore-reading", state: state }, "*");
                     }
                 } catch (e) {}
             }
@@ -954,15 +887,16 @@
                         liveHash = normalizeHash(iframe.contentWindow.location.hash || "");
                     }
                 } catch (e) {}
+                var savedState = captureReadingState();
+                var nextHash = savedState && Number(savedState.scrollY) > 4 ? "" : liveHash;
                 var nextFile = applyLangToFile(liveFile, currentLang);
                 updateHeaderUI(nextFile);
-                syncBrowserUrl(nextFile, liveHash);
+                syncBrowserUrl(nextFile, nextHash);
 
                 if (nextFile.toLowerCase() === String(liveFile || "").toLowerCase()) {
                     return;
                 }
 
-                var savedState = captureReadingState();
                 resetPendingRestore();
                 currentFile = nextFile;
                 if (shellHistoryStack.length > 0) {

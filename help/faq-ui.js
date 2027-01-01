@@ -9,7 +9,7 @@
     var UI_TEXT = {
         ru: {
             allCategory: "Все",
-            searchPlaceholder: "Поиск по вопросам, словам и темам…",
+            searchPlaceholder: "Поиск по вопросам и словам…",
             searchClearAria: "Очистить поиск",
             morePrefix: "Подробнее в разделе:",
             emptyTitle: "По вашему запросу ничего не найдено",
@@ -25,7 +25,7 @@
         },
         kz: {
             allCategory: "Барлығы",
-            searchPlaceholder: "Сұрақтар, сөздер және тақырыптар бойынша іздеу…",
+            searchPlaceholder: "Сұрақтар мен сөздер бойынша іздеу…",
             searchClearAria: "Іздеуді тазарту",
             morePrefix: "Бөлімде толығырақ:",
             emptyTitle: "Сұрауыңыз бойынша ештеңе табылмады",
@@ -387,12 +387,22 @@
             allBtn.setAttribute("data-cat", "all");
             allBtn.setAttribute("aria-pressed", activeCategory === "all" ? "true" : "false");
 
+            var allMain = document.createElement("span");
+            allMain.className = "faq-chip-main";
+            var allIco = document.createElement("span");
+            allIco.className = "faq-chip-icon";
+            allIco.setAttribute("aria-hidden", "true");
+            allIco.textContent = "📚";
             var allLabel = document.createElement("span");
+            allLabel.className = "faq-chip-name";
             allLabel.textContent = ui.allCategory;
+            allMain.appendChild(allIco);
+            allMain.appendChild(allLabel);
+
             var allCount = document.createElement("span");
             allCount.className = "faq-chip-count";
             allCount.textContent = String(items.length);
-            allBtn.appendChild(allLabel);
+            allBtn.appendChild(allMain);
             allBtn.appendChild(allCount);
             chipsEl.appendChild(allBtn);
 
@@ -405,20 +415,27 @@
                 btn.setAttribute("data-cat", cat.id);
                 btn.setAttribute("aria-pressed", isActive ? "true" : "false");
 
+                var mainSpan = document.createElement("span");
+                mainSpan.className = "faq-chip-main";
+
                 if (cat.icon) {
                     var ico = document.createElement("span");
+                    ico.className = "faq-chip-icon";
                     ico.setAttribute("aria-hidden", "true");
                     ico.textContent = cat.icon;
-                    btn.appendChild(ico);
+                    mainSpan.appendChild(ico);
                 }
 
                 var nameSpan = document.createElement("span");
+                nameSpan.className = "faq-chip-name";
                 nameSpan.textContent = (cat.name && (cat.name[lang] || cat.name.ru)) || cat.id;
-                btn.appendChild(nameSpan);
+                mainSpan.appendChild(nameSpan);
 
                 var cntSpan = document.createElement("span");
                 cntSpan.className = "faq-chip-count";
                 cntSpan.textContent = String(catCounts[cat.id] || 0);
+
+                btn.appendChild(mainSpan);
                 btn.appendChild(cntSpan);
 
                 chipsEl.appendChild(btn);
@@ -543,6 +560,29 @@
         // Синхронный первичный рендер сразу при инициализации DOM — до DOMContentLoaded / tc-help-restore-scroll
         renderChips();
         renderList();
+
+        window.__TC_FAQ_STATE = {
+            get: function () {
+                return { category: activeCategory, query: currentQuery };
+            },
+            apply: function (nextCategory, nextQuery) {
+                var changed = false;
+                if (typeof nextCategory === "string" && catIds[nextCategory] && nextCategory !== activeCategory) {
+                    activeCategory = nextCategory;
+                    changed = true;
+                }
+                if (typeof nextQuery === "string" && nextQuery !== currentQuery) {
+                    currentQuery = nextQuery;
+                    inputEl.value = currentQuery;
+                    changed = true;
+                }
+                if (changed) {
+                    persistState();
+                    renderChips();
+                    renderList();
+                }
+            }
+        };
     }
 
     function initIndexFaqSearch(searchRoot, faqData, lang, ui) {
