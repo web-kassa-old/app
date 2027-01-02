@@ -1228,10 +1228,10 @@ const translations = {
     bulk_price_base_label: "Считать от:",
     bulk_price_base_price: "Текущей цены",
     bulk_price_base_cost: "Себестоимости",
-    bulk_price_round_100: "Округлять до 100 ₸",
     bulk_price_sign_aria: "Сменить знак +/−",
-    bulk_price_ph_delta: "Напр. -10 или 500",
-    bulk_price_ph_set: "Новая цена в ₸",
+    bulk_price_ph_percent: "Напр. 15 или -10 (%)",
+    bulk_price_ph_fix: "Напр. 500 или -500 (₸)",
+    bulk_price_ph_set: "Напр. 25 000 ₸",
     bulk_price_err_val: "Введите корректное числовое значение",
     bulk_price_err_set_positive: "Новая цена должна быть больше 0",
     bulk_price_err_non_positive:
@@ -1244,7 +1244,8 @@ const translations = {
     bulk_kaspi_mode_all: "Выгружать весь остаток",
     bulk_kaspi_mode_all_hint: "На витрину Kaspi уходит полный доступный остаток",
     bulk_kaspi_mode_reserve: "Задать резерв (шт.)",
-    bulk_kaspi_mode_reserve_hint: "На Kaspi уйдёт: остаток − резерв (минимум 0)",
+    bulk_kaspi_mode_reserve_hint:
+      'На Kaspi уйдёт: остаток − <strong class="bulk-kaspi-reserve-accent">резерв</strong> (минимум 0)',
     bulk_kaspi_reserve_ph: "Например, 2",
     bulk_kaspi_mode_off: "Отключить от Kaspi (OFF)",
     bulk_kaspi_mode_off_hint:
@@ -2493,10 +2494,10 @@ const translations = {
     bulk_price_base_label: "Есептеу негізі:",
     bulk_price_base_price: "Ағымдағы бағадан",
     bulk_price_base_cost: "Өзіндік құннан",
-    bulk_price_round_100: "100 ₸ дейін дөңгелектеу",
     bulk_price_sign_aria: "Таңбаны ауыстыру +/−",
-    bulk_price_ph_delta: "Мыс. -10 немесе 500",
-    bulk_price_ph_set: "Жаңа баға (₸)",
+    bulk_price_ph_percent: "Мыс. 15 немесе -10 (%)",
+    bulk_price_ph_fix: "Мыс. 500 немесе -500 (₸)",
+    bulk_price_ph_set: "Мыс. 25 000 ₸",
     bulk_price_err_val: "Дұрыс сандық мәнді енгізіңіз",
     bulk_price_err_set_positive: "Жаңа баға 0-ден үлкен болуы керек",
     bulk_price_err_non_positive:
@@ -2509,7 +2510,8 @@ const translations = {
     bulk_kaspi_mode_all: "Барлық қалдықты шығару",
     bulk_kaspi_mode_all_hint: "Kaspi витринасына барлық қолжетімді қалдық кетеді",
     bulk_kaspi_mode_reserve: "Резерв орнату (дана)",
-    bulk_kaspi_mode_reserve_hint: "Kaspi-ге кетеді: қалдық − резерв (кемі 0)",
+    bulk_kaspi_mode_reserve_hint:
+      'Kaspi-ге кетеді: қалдық − <strong class="bulk-kaspi-reserve-accent">резерв</strong> (кемі 0)',
     bulk_kaspi_reserve_ph: "Мысалы, 2",
     bulk_kaspi_mode_off: "Kaspi-ден өшіру (OFF)",
     bulk_kaspi_mode_off_hint:

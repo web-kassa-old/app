@@ -14089,16 +14089,17 @@ function openCategoryMarkup(catName) {
   if (baseWrap) baseWrap.style.display = "none";
   const signBtn = document.getElementById("btn-markup-sign");
   if (signBtn) signBtn.style.display = "none";
-  const roundWrap = document.getElementById("bulk-price-round-wrap");
-  if (roundWrap) roundWrap.style.display = "none";
   const hintEl = document.getElementById("bulk-price-hint");
   if (hintEl) {
     hintEl.style.display = "none";
     hintEl.textContent = "";
   }
+  const unitBadge = document.getElementById("markup-unit-badge");
+  if (unitBadge) unitBadge.textContent = "%";
   const valInput = document.getElementById("catMarkupValue");
   if (valInput) {
     valInput.value = "";
+    valInput.readOnly = window.matchMedia("(pointer: coarse)").matches;
     valInput.setAttribute("data-i18n-placeholder", "markup_placeholder");
     valInput.placeholder = dict.markup_placeholder || "Значение...";
   }
@@ -14130,8 +14131,10 @@ function applyCategoryMarkup() {
   }
   const isPercent = document.getElementById("catTypePercent").checked;
   const rawValue = document.getElementById("catMarkupValue").value;
-  // Умный парсинг: если ввели запятую, меняем ее на точку
-  const value = parseFloat(rawValue.replace(",", "."));
+  // Умный парсинг: убираем пробелы-разделители, запятую меняем на точку
+  const value = parseFloat(
+    String(rawValue || "").replace(/[\s\u00A0]+/g, "").replace(",", "."),
+  );
 
   if (isNaN(value) || value <= 0)
     return alert(translations[currentLang].markup_err_val);
@@ -14724,7 +14727,7 @@ function showBulkToast_(icon, text) {
 function setBulkModalBusy_(modalId, isBusy) {
   const modal = document.getElementById(modalId);
   if (!modal) return;
-  modal.querySelectorAll("button, input").forEach((el) => {
+  modal.querySelectorAll("button, input, select").forEach((el) => {
     if (isBusy) {
       el.dataset.prevDisabled = el.disabled ? "1" : "0";
       el.disabled = true;
@@ -14878,16 +14881,16 @@ async function executeBulkUpdateRequest_(operation, params, modalId) {
   }
 }
 
-// --- 1. МАССОВАЯ СМЕНА КАТЕГОРИИ ---
+// --- 1. МАССОВАЯ СМЕНА КАТЕГОРИИ (<select>, единый стиль с переименованием) ---
 window.openBulkCategoryModal = function () {
   if (!isBulkSelectActive_()) return;
   const tr = getBulkDict_();
   const modal = document.getElementById("bulk-category-modal");
   const subEl = document.getElementById("bulk-cat-subtitle");
-  const listEl = document.getElementById("bulk-cat-list");
+  const selectEl = document.getElementById("bulk-cat-select");
   const newWrap = document.getElementById("bulk-cat-new-wrap");
   const newInput = document.getElementById("bulk-cat-new-input");
-  if (!modal || !listEl) return;
+  if (!modal || !selectEl) return;
 
   if (subEl) {
     subEl.textContent = String(
@@ -14912,47 +14915,75 @@ window.openBulkCategoryModal = function () {
     ),
   ).sort((a, b) => a.localeCompare(b, "ru"));
 
-  listEl.innerHTML = "";
+  selectEl.innerHTML = "";
 
-  const appendOption = (val, label, isNew) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "bulk-cat-opt" + (isNew ? " bulk-cat-opt--new" : "");
-    btn.dataset.val = val;
-    if (val === preselectedCat) btn.classList.add("is-active");
-    btn.textContent = label;
-    btn.addEventListener("click", () => {
-      window._bulkCategoryChoice = val;
-      listEl
-        .querySelectorAll(".bulk-cat-opt")
-        .forEach((b) => b.classList.toggle("is-active", b === btn));
-      if (newWrap) {
-        newWrap.style.display = isNew ? "block" : "none";
-      }
-      if (isNew && newInput) {
-        newInput.value = "";
-        newInput.focus();
-      }
-    });
-    listEl.appendChild(btn);
+  const addOpt = (val, label, opts) => {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    if (opts && opts.disabled) opt.disabled = true;
+    if (opts && opts.selected) opt.selected = true;
+    selectEl.appendChild(opt);
   };
 
-  appendOption(
-    "Без категории",
-    tr.cat_uncategorized || "Без категории",
-    false,
-  );
-  uniqueCats.forEach((cat) => appendOption(cat, cat, false));
-  appendOption(
+  if (!preselectedCat) {
+    addOpt("", tr.cat_rename_not_selected || "Не выбрано", {
+      disabled: true,
+      selected: true,
+    });
+  }
+
+  addOpt("Без категории", tr.cat_uncategorized || "Без категории", {
+    selected: preselectedCat === "Без категории",
+  });
+  uniqueCats.forEach((cat) => {
+    addOpt(cat, cat, { selected: preselectedCat === cat });
+  });
+  addOpt(
     "__new__",
     tr.cat_rename_new_btn || tr.qe_new_category || "+ Новая категория",
-    true,
   );
 
+  selectEl.style.display = "block";
   if (newWrap) newWrap.style.display = "none";
   if (newInput) newInput.value = "";
 
   modal.style.display = "flex";
+};
+
+window.onBulkCategorySelectChange_ = function (val) {
+  window._bulkCategoryChoice = String(val || "").trim();
+  const selectEl = document.getElementById("bulk-cat-select");
+  const newWrap = document.getElementById("bulk-cat-new-wrap");
+  const newInput = document.getElementById("bulk-cat-new-input");
+  const isNew = window._bulkCategoryChoice === "__new__";
+
+  if (selectEl) selectEl.style.display = isNew ? "none" : "block";
+  if (newWrap) newWrap.style.display = isNew ? "flex" : "none";
+  if (isNew && newInput) {
+    newInput.value = "";
+    setTimeout(() => {
+      try {
+        newInput.focus();
+      } catch (_) {}
+    }, 30);
+  }
+};
+
+window.cancelBulkNewCategory_ = function () {
+  const selectEl = document.getElementById("bulk-cat-select");
+  const newWrap = document.getElementById("bulk-cat-new-wrap");
+  const newInput = document.getElementById("bulk-cat-new-input");
+  if (newWrap) newWrap.style.display = "none";
+  if (newInput) newInput.value = "";
+  if (selectEl) {
+    selectEl.style.display = "block";
+    selectEl.value = selectEl.options.length > 0 ? selectEl.options[0].value : "";
+    window._bulkCategoryChoice =
+      selectEl.value === "__new__" ? "" : String(selectEl.value || "").trim();
+  } else {
+    window._bulkCategoryChoice = "";
+  }
 };
 
 window.closeBulkCategoryModal = function () {
@@ -14986,7 +15017,7 @@ window.applyBulkCategoryChange = async function () {
   }
 };
 
-// --- 2. МАССОВОЕ ИЗМЕНЕНИЕ ЦЕНЫ (ПЕРЕИСПОЛЬЗОВАНИЕ #category-markup-modal) ---
+// --- 2. МАССОВОЕ ИЗМЕНЕНИЕ ЦЕНЫ (ПЕРЕИСПОЛЬЗОВАНИЕ #category-markup-modal + КАСТОМНЫЙ NUMPAD) ---
 function getSelectedBulkPriceMode_() {
   const setR = document.getElementById("catTypeSet");
   const fixR = document.getElementById("catTypeFix");
@@ -15000,11 +15031,98 @@ function getSelectedBulkPriceBase_() {
   return costR && costR.checked ? "cost" : "price";
 }
 
+function formatMarkupDisplayVal_(rawStr, formatSpaces) {
+  const str = String(rawStr || "").replace(/[\s\u00A0]+/g, "");
+  if (!str) return "";
+  if (str === "-") return "-";
+  const isNeg = str.startsWith("-");
+  const digits = (isNeg ? str.slice(1) : str).replace(/\D/g, "");
+  if (!digits) return isNeg ? "-" : "";
+  const formatted = formatSpaces
+    ? Number(digits).toLocaleString("ru-RU").replace(/,/g, " ")
+    : digits;
+  return isNeg ? "-" + formatted : formatted;
+}
+
+window.markupNumpadInput_ = function (key, ev) {
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  const valInput = document.getElementById("catMarkupValue");
+  if (!valInput || valInput.disabled) return;
+
+  const isBulk = window._bulkMarkupActive === true;
+  const priceMode = isBulk
+    ? getSelectedBulkPriceMode_()
+    : document.getElementById("catTypeFix") &&
+        document.getElementById("catTypeFix").checked
+      ? "fix"
+      : "percent";
+  const allowNeg = isBulk && priceMode !== "set";
+  const useSpaces = priceMode !== "percent";
+
+  let clean = String(valInput.value || "").replace(/[\s\u00A0]+/g, "");
+  const isNeg = allowNeg && clean.startsWith("-");
+  let digits = (clean.startsWith("-") ? clean.slice(1) : clean).replace(
+    /\D/g,
+    "",
+  );
+
+  if (key === "C") {
+    valInput.value = "";
+  } else if (key === "DEL") {
+    if (digits.length > 0) {
+      digits = digits.slice(0, -1);
+      valInput.value = formatMarkupDisplayVal_(
+        (isNeg ? "-" : "") + digits,
+        useSpaces,
+      );
+    } else if (isNeg) {
+      valInput.value = "";
+    }
+  } else if (/^\d$/.test(String(key))) {
+    if (digits === "0") digits = "";
+    if (digits.length < 9) {
+      digits += String(key);
+    }
+    valInput.value = formatMarkupDisplayVal_(
+      (isNeg ? "-" : "") + digits,
+      useSpaces,
+    );
+  }
+
+  if (isBulk) {
+    window.updateBulkPricePreview_();
+  }
+};
+
 window.onMarkupModeChange_ = function () {
-  if (window._bulkMarkupActive !== true) return;
   const tr = getBulkDict_();
-  const priceMode = getSelectedBulkPriceMode_();
-  const isSet = priceMode === "set";
+  const isBulk = window._bulkMarkupActive === true;
+  const priceMode = isBulk
+    ? getSelectedBulkPriceMode_()
+    : document.getElementById("catTypeFix") &&
+        document.getElementById("catTypeFix").checked
+      ? "fix"
+      : "percent";
+  const isSet = isBulk && priceMode === "set";
+
+  const unitBadge = document.getElementById("markup-unit-badge");
+  if (unitBadge) {
+    unitBadge.textContent = priceMode === "percent" ? "%" : "₸";
+  }
+
+  if (!isBulk) {
+    const valInputCat = document.getElementById("catMarkupValue");
+    if (valInputCat && valInputCat.value) {
+      valInputCat.value = formatMarkupDisplayVal_(
+        valInputCat.value.replace(/^-+/, ""),
+        priceMode === "fix",
+      );
+    }
+    return;
+  }
 
   const baseWrap = document.getElementById("bulk-price-base-wrap");
   if (baseWrap) baseWrap.style.display = isSet ? "none" : "block";
@@ -15014,12 +15132,24 @@ window.onMarkupModeChange_ = function () {
 
   const valInput = document.getElementById("catMarkupValue");
   if (valInput) {
-    const phKey = isSet ? "bulk_price_ph_set" : "bulk_price_ph_delta";
+    let phKey = "bulk_price_ph_percent";
+    let phFallback = "Напр. 15 или -10 (%)";
+    if (priceMode === "fix") {
+      phKey = "bulk_price_ph_fix";
+      phFallback = "Напр. 500 или -500 (₸)";
+    } else if (priceMode === "set") {
+      phKey = "bulk_price_ph_set";
+      phFallback = "Напр. 25 000 ₸";
+    }
     valInput.setAttribute("data-i18n-placeholder", phKey);
-    valInput.placeholder =
-      tr[phKey] || (isSet ? "Новая цена в ₸" : "Напр. -10 или 500");
-    if (isSet && valInput.value.trim().startsWith("-")) {
-      valInput.value = valInput.value.trim().replace(/^-+/, "");
+    valInput.placeholder = tr[phKey] || phFallback;
+
+    let curVal = String(valInput.value || "").trim();
+    if (isSet && curVal.startsWith("-")) {
+      curVal = curVal.replace(/^-+/, "");
+    }
+    if (curVal) {
+      valInput.value = formatMarkupDisplayVal_(curVal, priceMode !== "percent");
     }
   }
 
@@ -15037,15 +15167,15 @@ window.toggleMarkupInputSign_ = function () {
   } else {
     valInput.value = "-" + raw.replace(/^\+/, "");
   }
-  valInput.focus();
   window.updateBulkPricePreview_();
 };
 
 function computeBulkPriceValidation_() {
   const priceMode = getSelectedBulkPriceMode_();
   const baseType = getSelectedBulkPriceBase_();
-  const roundCb = document.getElementById("bulkPriceRound100");
-  const roundTo100 = roundCb ? Boolean(roundCb.checked) : true;
+  // Округление до 100 ₸ включено автоматически в расчётных режимах (% и ₸),
+  // а для вкладки «Новая цена» сохраняется точная введённая цена без принудительного округления.
+  const roundTo100 = priceMode !== "set";
   const valInput = document.getElementById("catMarkupValue");
   const rawStr = valInput
     ? String(valInput.value || "").replace(/[\s\u00A0]+/g, "").replace(",", ".")
@@ -15184,12 +15314,11 @@ window.openBulkPriceModal = function () {
   if (setLabel) setLabel.style.display = "";
   const basePriceRadio = document.getElementById("bulkPriceBasePrice");
   if (basePriceRadio) basePriceRadio.checked = true;
-  const roundWrap = document.getElementById("bulk-price-round-wrap");
-  if (roundWrap) roundWrap.style.display = "flex";
-  const roundCb = document.getElementById("bulkPriceRound100");
-  if (roundCb) roundCb.checked = true;
   const valInput = document.getElementById("catMarkupValue");
-  if (valInput) valInput.value = "";
+  if (valInput) {
+    valInput.value = "";
+    valInput.readOnly = window.matchMedia("(pointer: coarse)").matches;
+  }
 
   window.onMarkupModeChange_();
 
@@ -15249,7 +15378,28 @@ window.applyBulkPriceChange = async function () {
   }
 };
 
-// --- 3. МАССОВОЕ УПРАВЛЕНИЕ KASPI (РЕЗЕРВ / OFF / ВЕСЬ ОСТАТОК) ---
+// --- 3. МАССОВОЕ УПРАВЛЕНИЕ KASPI (РЕЗЕРВ / OFF / ВЕСЬ ОСТАТОК + КАСТОМНЫЙ NUMPAD) ---
+window.bulkKaspiNumpadInput_ = function (key, ev) {
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  const inp = document.getElementById("bulk-kaspi-reserve-input");
+  if (!inp || inp.disabled) return;
+  let digits = String(inp.value || "").replace(/\D/g, "");
+  if (key === "C") {
+    digits = "";
+  } else if (key === "DEL") {
+    digits = digits.slice(0, -1);
+  } else if (/^\d$/.test(String(key))) {
+    if (digits === "0") digits = "";
+    if (digits.length < 6) {
+      digits += String(key);
+    }
+  }
+  inp.value = digits;
+};
+
 window.onBulkKaspiModeChange_ = function () {
   const modeRes = document.getElementById("bulkKaspiModeReserve");
   const modeOff = document.getElementById("bulkKaspiModeOff");
@@ -15268,11 +15418,14 @@ window.onBulkKaspiModeChange_ = function () {
   if (optOff) optOff.classList.toggle("is-active", Boolean(modeOff && modeOff.checked));
 
   if (isReserve && inp) {
-    setTimeout(() => {
-      try {
-        inp.focus();
-      } catch (_) {}
-    }, 30);
+    inp.readOnly = window.matchMedia("(pointer: coarse)").matches;
+    if (!inp.readOnly) {
+      setTimeout(() => {
+        try {
+          inp.focus();
+        } catch (_) {}
+      }, 30);
+    }
   }
 };
 
@@ -15434,8 +15587,18 @@ window.triggerCategoryRename = function() {
     const t = typeof translations !== 'undefined' && translations[currentLang] ? translations[currentLang] : {};
     
     // БЕЗОПАСНАЯ ПРИВЯЗКА (проверяем наличие элементов)
+    // Название текущей категории всегда выводим с новой строки, чтобы оно не разрывалось
     const titleEl = document.getElementById("rename-modal-title");
-    if (titleEl) titleEl.innerText = (t.cat_rename_title || "ПЕРЕИМЕНОВАНИЕ") + ` "${oldName}"`;
+    if (titleEl) {
+        const actionLabel = t.cat_rename_title || "ПЕРЕИМЕНОВАНИЕ";
+        const displayOldName =
+            oldName === "Без категории"
+                ? (t.cat_uncategorized || "Без категории")
+                : oldName;
+        titleEl.innerHTML =
+            `<span class="rename-modal-title-main">${window.escapeHtml(actionLabel)}</span>` +
+            `<span class="rename-modal-title-cat">&laquo;${window.escapeHtml(displayOldName)}&raquo;</span>`;
+    }
     
     const saveBtn = document.getElementById("btn-rename-save");
     if (saveBtn) saveBtn.innerText = t.cat_rename_save || "СОХРАНИТЬ";

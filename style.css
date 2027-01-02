@@ -10898,6 +10898,16 @@ body.light-theme .i-stock.is-selected {
 }
 
 /* Модалка цены (расширение #category-markup-modal) */
+#category-markup-modal .markup-box {
+    max-height: 92dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+#category-markup-modal .m-toggle {
+    margin-bottom: 12px;
+}
+
 #category-markup-modal .m-toggle label {
     padding: 9px 4px;
     font-size: 12.5px;
@@ -10905,7 +10915,7 @@ body.light-theme .i-stock.is-selected {
 }
 
 .m-toggle--compact {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     padding: 3px;
 }
 
@@ -10930,7 +10940,7 @@ body.light-theme .i-stock.is-selected {
     display: flex;
     align-items: stretch;
     gap: 8px;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
 }
 
 .markup-sign-btn {
@@ -10953,12 +10963,20 @@ body.light-theme .i-stock.is-selected {
     transform: scale(0.95);
 }
 
+.markup-val-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
 .markup-val-input {
     flex: 1 1 auto;
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
-    padding: 14px 12px;
+    padding: 12px 32px 12px 12px;
     background: var(--bg-card);
     border: 1px solid var(--border-focus);
     color: var(--text-main);
@@ -10967,28 +10985,88 @@ body.light-theme .i-stock.is-selected {
     outline: none;
     text-align: center;
     font-weight: bold;
+    font-family: 'Roboto', sans-serif !important;
+}
+
+.markup-val-input::placeholder {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-placeholder);
 }
 
 .markup-val-input:focus {
     border-color: var(--accent-green);
 }
 
-.bulk-price-round-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-    font-size: 13px;
-    color: var(--text-main);
-    cursor: pointer;
-    user-select: none;
+.markup-unit-badge {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--accent-yellow);
+    pointer-events: none;
+    font-family: 'Roboto', sans-serif !important;
 }
 
-.bulk-price-round-row input[type="checkbox"] {
-    width: 17px;
-    height: 17px;
-    accent-color: var(--accent-green);
+/* Кастомный Numpad (единый стиль с Quick Edit для dark / light) */
+.bulk-numpad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin-bottom: 12px;
+}
+
+.bulk-numpad--compact {
+    margin-top: 8px;
+    margin-bottom: 2px;
+}
+
+.bulk-np-btn {
+    height: 42px;
+    background: #2a2a2a;
+    color: #ffffff;
+    border: 1px solid #444444;
+    border-radius: 6px;
+    font-size: 19px;
+    font-weight: 700;
+    font-family: 'Roboto', sans-serif !important;
     cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.08s ease, background-color 0.12s ease;
+}
+
+.bulk-numpad--compact .bulk-np-btn {
+    height: 38px;
+    font-size: 18px;
+}
+
+.bulk-np-btn:active {
+    transform: scale(0.96);
+    background: #3a3a3a;
+}
+
+.bulk-np-btn--action {
+    background: #333333;
+    color: #ff9800;
+}
+
+body.light-theme .bulk-np-btn {
+    background: #e4e4e7;
+    color: #18181b;
+    border-color: #d4d4d8;
+}
+
+body.light-theme .bulk-np-btn:active {
+    background: #d4d4d8;
+}
+
+body.light-theme .bulk-np-btn--action {
+    background: #d4d4d8;
+    color: #e65100;
 }
 
 .bulk-price-hint {
@@ -10996,7 +11074,7 @@ body.light-theme .i-stock.is-selected {
     line-height: 1.35;
     padding: 8px 10px;
     border-radius: 6px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .bulk-price-hint--err {
@@ -11011,44 +11089,79 @@ body.light-theme .i-stock.is-selected {
     border: 1px solid rgba(241, 196, 15, 0.45);
 }
 
-/* Модалка смены категории */
-.bulk-cat-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 44dvh;
-    overflow-y: auto;
-    margin-bottom: 12px;
-    padding-right: 2px;
+/* Модалка смены категории (<select> в едином стиле с переименованием) */
+.bulk-cat-select-wrap {
+    width: 100%;
+    margin-bottom: 18px;
 }
 
-.bulk-cat-opt {
+.bulk-cat-select {
     width: 100%;
-    text-align: left;
-    padding: 10px 12px;
-    border-radius: 6px;
-    border: 1px solid var(--border-light);
+    box-sizing: border-box;
+    padding: 12px 34px 12px 12px;
     background: var(--bg-card);
     color: var(--text-main);
-    font-size: 13.5px;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    font-size: 15px;
     font-weight: 700;
+    outline: none;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+                      linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
 }
 
-.bulk-cat-opt.is-active {
-    background: rgba(52, 152, 219, 0.18);
+.bulk-cat-select:focus {
     border-color: var(--accent-blue);
-    color: var(--accent-blue);
-}
-
-.bulk-cat-opt--new {
-    color: var(--accent-green);
-    border-style: dashed;
 }
 
 .bulk-cat-new-wrap {
-    margin-bottom: 12px;
+    display: flex;
+    gap: 6px;
+    width: 100%;
+}
+
+.bulk-cat-new-cancel {
+    background: #c62828;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 0 13px;
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+/* Заголовок модалки переименования категории (название категории строго с новой строки) */
+.rename-modal-title-main {
+    display: block;
+    line-height: 1.25;
+}
+
+.rename-modal-title-cat {
+    display: block;
+    margin-top: 5px;
+    color: var(--accent-yellow);
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.25;
+    word-break: break-word;
+}
+
+/* Акцентное выделение слова «резерв» в подсказке Kaspi */
+.bulk-kaspi-reserve-accent {
+    color: var(--accent-yellow);
+    font-weight: 900;
+}
+
+body.light-theme .bulk-kaspi-reserve-accent {
+    color: #c0392b;
 }
 
 /* Модалка управления Kaspi */

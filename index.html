@@ -2231,31 +2231,20 @@
           >
             ±
           </button>
-          <input
-            type="text"
-            inputmode="decimal"
-            id="catMarkupValue"
-            class="markup-val-input"
-            data-i18n-placeholder="markup_placeholder"
-            placeholder="Значение..."
-            oninput="if (typeof window.updateBulkPricePreview_ === 'function') window.updateBulkPricePreview_();"
-            onkeydown="if (event.key === 'Enter') applyCategoryMarkup();"
-          />
+          <div class="markup-val-wrap">
+            <input
+              type="text"
+              inputmode="none"
+              id="catMarkupValue"
+              class="markup-val-input"
+              data-i18n-placeholder="markup_placeholder"
+              placeholder="Значение..."
+              oninput="if (typeof window.updateBulkPricePreview_ === 'function') window.updateBulkPricePreview_();"
+              onkeydown="if (event.key === 'Enter') applyCategoryMarkup();"
+            />
+            <span id="markup-unit-badge" class="markup-unit-badge" aria-hidden="true">%</span>
+          </div>
         </div>
-
-        <label
-          id="bulk-price-round-wrap"
-          class="bulk-price-round-row"
-          style="display: none"
-        >
-          <input
-            type="checkbox"
-            id="bulkPriceRound100"
-            checked
-            onchange="if (typeof window.updateBulkPricePreview_ === 'function') window.updateBulkPricePreview_();"
-          />
-          <span data-i18n="bulk_price_round_100">Округлять до 100 ₸</span>
-        </label>
 
         <div
           id="bulk-price-hint"
@@ -2264,6 +2253,21 @@
           role="status"
           aria-live="polite"
         ></div>
+
+        <div id="markup-custom-numpad" class="bulk-numpad">
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('1', event)">1</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('2', event)">2</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('3', event)">3</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('4', event)">4</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('5', event)">5</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('6', event)">6</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('7', event)">7</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('8', event)">8</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('9', event)">9</button>
+          <button type="button" class="bulk-np-btn bulk-np-btn--action" onclick="window.markupNumpadInput_('C', event)">C</button>
+          <button type="button" class="bulk-np-btn" onclick="window.markupNumpadInput_('0', event)">0</button>
+          <button type="button" class="bulk-np-btn bulk-np-btn--action" onclick="window.markupNumpadInput_('DEL', event)">⌫</button>
+        </div>
 
         <button
           type="button"
@@ -2304,21 +2308,35 @@
         </div>
         <div id="bulk-cat-subtitle" class="bulk-modal-subtitle"></div>
 
-        <div id="bulk-cat-list" class="bulk-cat-list"></div>
+        <div class="bulk-cat-select-wrap">
+          <select
+            id="bulk-cat-select"
+            class="bulk-cat-select"
+            onchange="window.onBulkCategorySelectChange_(this.value)"
+          ></select>
 
-        <div
-          id="bulk-cat-new-wrap"
-          class="bulk-cat-new-wrap"
-          style="display: none"
-        >
-          <input
-            type="text"
-            id="bulk-cat-new-input"
-            class="bulk-modal-text-input"
-            data-i18n-placeholder="bulk_cat_new_placeholder"
-            placeholder="Название новой категории..."
-            onkeydown="if (event.key === 'Enter') window.applyBulkCategoryChange();"
-          />
+          <div
+            id="bulk-cat-new-wrap"
+            class="bulk-cat-new-wrap"
+            style="display: none"
+          >
+            <input
+              type="text"
+              id="bulk-cat-new-input"
+              class="bulk-modal-text-input"
+              data-i18n-placeholder="bulk_cat_new_placeholder"
+              placeholder="Название новой категории..."
+              onkeydown="if (event.key === 'Enter') window.applyBulkCategoryChange();"
+            />
+            <button
+              type="button"
+              class="bulk-cat-new-cancel"
+              onclick="window.cancelBulkNewCategory_()"
+              aria-label="Cancel"
+            >
+              ✖
+            </button>
+          </div>
         </div>
 
         <button
@@ -2398,8 +2416,8 @@
               >
               <span
                 class="bulk-kaspi-opt-hint"
-                data-i18n="bulk_kaspi_mode_reserve_hint"
-                >На Kaspi уйдёт: остаток − резерв (минимум 0)</span
+                data-i18n-html="bulk_kaspi_mode_reserve_hint"
+                >На Kaspi уйдёт: остаток − <strong class="bulk-kaspi-reserve-accent">резерв</strong> (минимум 0)</span
               >
             </span>
           </label>
@@ -2411,13 +2429,27 @@
           >
             <input
               type="text"
-              inputmode="numeric"
+              inputmode="none"
               id="bulk-kaspi-reserve-input"
               class="bulk-modal-text-input bulk-kaspi-reserve-input"
               data-i18n-placeholder="bulk_kaspi_reserve_ph"
               placeholder="Например, 2"
               onkeydown="if (event.key === 'Enter') window.applyBulkKaspiReserve();"
             />
+            <div id="bulk-kaspi-numpad" class="bulk-numpad bulk-numpad--compact">
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('1', event)">1</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('2', event)">2</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('3', event)">3</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('4', event)">4</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('5', event)">5</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('6', event)">6</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('7', event)">7</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('8', event)">8</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('9', event)">9</button>
+              <button type="button" class="bulk-np-btn bulk-np-btn--action" onclick="window.bulkKaspiNumpadInput_('C', event)">C</button>
+              <button type="button" class="bulk-np-btn" onclick="window.bulkKaspiNumpadInput_('0', event)">0</button>
+              <button type="button" class="bulk-np-btn bulk-np-btn--action" onclick="window.bulkKaspiNumpadInput_('DEL', event)">⌫</button>
+            </div>
           </div>
 
           <label class="bulk-kaspi-opt bulk-kaspi-opt--off" id="bulk-kaspi-opt-off">
