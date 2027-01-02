@@ -1294,7 +1294,7 @@
 
     <div id="cs" class="cart-sec">
       <div id="cart-list"></div>
-      <div class="footer">
+      <div class="footer" id="pos-pay-footer">
         <div class="total-box">
           <span id="tl" data-i18n="total_label_sale">ИТОГО:</span
           ><span id="ta">0 ₸</span>
@@ -1339,6 +1339,70 @@
           >
             <span class="pay-title" data-i18n="pay_trans_full">ПЕРЕВОД</span>
             <span class="pay-sum" id="sum-trans">0 ₸</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="bulk-action-bar"
+        class="bulk-action-bar"
+        style="display: none"
+        role="region"
+        aria-live="polite"
+      >
+        <div class="bulk-bar-top">
+          <span id="bulk-selected-counter" class="bulk-bar-counter">Выбрано: 0</span>
+          <div class="bulk-bar-top-actions">
+            <button
+              type="button"
+              id="btn-bulk-select-all"
+              class="bulk-bar-select-all"
+              onclick="window.toggleBulkSelectAllVisible()"
+              data-i18n="bulk_select_all"
+            >
+              Выбрать все
+            </button>
+            <button
+              type="button"
+              id="btn-bulk-close"
+              class="bulk-bar-close"
+              onclick="window.exitBulkSelectMode()"
+              data-i18n-aria="bulk_close_aria"
+              data-i18n-title="bulk_close_aria"
+              aria-label="Снять выбор"
+              title="Снять выбор"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+        <div class="bulk-bar-actions">
+          <button
+            type="button"
+            id="btn-bulk-category"
+            class="bulk-act-btn bulk-act-btn--cat"
+            onclick="window.openBulkCategoryModal()"
+          >
+            <span class="bulk-act-ico" aria-hidden="true">🏷️</span>
+            <span class="bulk-act-lbl" data-i18n="bulk_btn_category">Категория</span>
+          </button>
+          <button
+            type="button"
+            id="btn-bulk-price"
+            class="bulk-act-btn bulk-act-btn--price"
+            onclick="window.openBulkPriceModal()"
+          >
+            <span class="bulk-act-ico" aria-hidden="true">💰</span>
+            <span class="bulk-act-lbl" data-i18n="bulk_btn_price">Цена</span>
+          </button>
+          <button
+            type="button"
+            id="btn-bulk-kaspi"
+            class="bulk-act-btn bulk-act-btn--kaspi"
+            onclick="window.openBulkKaspiModal()"
+          >
+            <span class="bulk-act-ico" aria-hidden="true">🛒</span>
+            <span class="bulk-act-lbl" data-i18n="bulk_btn_kaspi">Kaspi</span>
           </button>
         </div>
       </div>
@@ -2052,9 +2116,14 @@
       </div>
     </div>
 
-    <div id="category-markup-modal" class="modal-overlay">
+    <div
+      id="category-markup-modal"
+      class="modal-overlay"
+      onclick="if (event.target === this) closeCategoryMarkup();"
+    >
       <div class="markup-box">
         <div
+          id="markup-modal-title"
           class="r-title"
           style="margin-bottom: 5px"
           data-i18n="markup_title"
@@ -2069,7 +2138,7 @@
             color: var(--accent-green);
             font-size: 12px;
             font-weight: bold;
-            margin-bottom: 20px;
+            margin-bottom: 14px;
             text-transform: uppercase;
           "
         >
@@ -2083,6 +2152,7 @@
             name="catMarkupType"
             value="percent"
             checked
+            onchange="if (typeof window.onMarkupModeChange_ === 'function') window.onMarkupModeChange_();"
           />
           <label for="catTypePercent" data-i18n="markup_type_perc"
             >% Процент</label
@@ -2093,56 +2163,299 @@
             id="catTypeFix"
             name="catMarkupType"
             value="fix"
+            onchange="if (typeof window.onMarkupModeChange_ === 'function') window.onMarkupModeChange_();"
           />
           <label for="catTypeFix" data-i18n="markup_type_fix">₸ Сумма</label>
+
+          <input
+            type="radio"
+            id="catTypeSet"
+            name="catMarkupType"
+            value="set"
+            onchange="if (typeof window.onMarkupModeChange_ === 'function') window.onMarkupModeChange_();"
+          />
+          <label
+            for="catTypeSet"
+            id="catTypeSetLabel"
+            style="display: none"
+            data-i18n="bulk_price_type_set"
+            >Новая цена</label
+          >
         </div>
 
-        <input
-          type="text"
-          inputmode="decimal"
-          id="catMarkupValue"
-          data-i18n-placeholder="markup_placeholder"
-          placeholder="Значение..."
-          onkeydown="if (event.key === 'Enter') applyCategoryMarkup();"
-          style="
-            width: 100%;
-            box-sizing: border-box;
-            padding: 15px;
-            background: var(--bg-card);
-            border: 1px solid var(--border-focus);
-            color: var(--text-main);
-            border-radius: 6px;
-            font-size: 18px;
-            margin-bottom: 20px;
-            outline: none;
-            text-align: center;
-            font-weight: bold;
-          "
-        />
+        <div
+          id="bulk-price-base-wrap"
+          class="bulk-price-base-wrap"
+          style="display: none"
+        >
+          <div class="bulk-price-base-label" data-i18n="bulk_price_base_label">
+            Считать от:
+          </div>
+          <div class="m-toggle m-toggle--compact">
+            <input
+              type="radio"
+              id="bulkPriceBasePrice"
+              name="bulkPriceBase"
+              value="price"
+              checked
+              onchange="if (typeof window.updateBulkPricePreview_ === 'function') window.updateBulkPricePreview_();"
+            />
+            <label for="bulkPriceBasePrice" data-i18n="bulk_price_base_price"
+              >Текущей цены</label
+            >
+
+            <input
+              type="radio"
+              id="bulkPriceBaseCost"
+              name="bulkPriceBase"
+              value="cost"
+              onchange="if (typeof window.updateBulkPricePreview_ === 'function') window.updateBulkPricePreview_();"
+            />
+            <label for="bulkPriceBaseCost" data-i18n="bulk_price_base_cost"
+              >Себестоимости</label
+            >
+          </div>
+        </div>
+
+        <div class="markup-input-row">
+          <button
+            type="button"
+            id="btn-markup-sign"
+            class="markup-sign-btn"
+            style="display: none"
+            onclick="if (typeof window.toggleMarkupInputSign_ === 'function') window.toggleMarkupInputSign_();"
+            data-i18n-aria="bulk_price_sign_aria"
+            data-i18n-title="bulk_price_sign_aria"
+            aria-label="Сменить знак +/−"
+            title="Сменить знак +/−"
+          >
+            ±
+          </button>
+          <input
+            type="text"
+            inputmode="decimal"
+            id="catMarkupValue"
+            class="markup-val-input"
+            data-i18n-placeholder="markup_placeholder"
+            placeholder="Значение..."
+            oninput="if (typeof window.updateBulkPricePreview_ === 'function') window.updateBulkPricePreview_();"
+            onkeydown="if (event.key === 'Enter') applyCategoryMarkup();"
+          />
+        </div>
+
+        <label
+          id="bulk-price-round-wrap"
+          class="bulk-price-round-row"
+          style="display: none"
+        >
+          <input
+            type="checkbox"
+            id="bulkPriceRound100"
+            checked
+            onchange="if (typeof window.updateBulkPricePreview_ === 'function') window.updateBulkPricePreview_();"
+          />
+          <span data-i18n="bulk_price_round_100">Округлять до 100 ₸</span>
+        </label>
+
+        <div
+          id="bulk-price-hint"
+          class="bulk-price-hint"
+          style="display: none"
+          role="status"
+          aria-live="polite"
+        ></div>
 
         <button
+          type="button"
+          id="btn-markup-apply"
           onclick="applyCategoryMarkup()"
-          style="
-            width: 100%;
-            padding: 15px;
-            font-size: 14px;
-            background-color: var(--accent-green);
-            color: var(--text-dark);
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: bold;
-            text-transform: uppercase;
-            margin-bottom: 10px;
-          "
+          class="bulk-modal-apply-btn"
           data-i18n="markup_apply"
         >
           ПРИМЕНИТЬ
         </button>
         <button
+          type="button"
+          id="btn-markup-cancel"
           class="cancel-btn"
           style="width: 100%"
           onclick="closeCategoryMarkup()"
+          data-i18n="btn_cancel"
+        >
+          ОТМЕНА
+        </button>
+      </div>
+    </div>
+
+    <!-- Модалка массовой смены категории выбранных товаров -->
+    <div
+      id="bulk-category-modal"
+      class="modal-overlay"
+      style="display: none"
+      onclick="if (event.target === this) window.closeBulkCategoryModal();"
+    >
+      <div class="markup-box bulk-modal-box">
+        <div
+          class="r-title"
+          style="margin-bottom: 4px"
+          data-i18n="bulk_cat_modal_title"
+        >
+          СМЕНА КАТЕГОРИИ
+        </div>
+        <div id="bulk-cat-subtitle" class="bulk-modal-subtitle"></div>
+
+        <div id="bulk-cat-list" class="bulk-cat-list"></div>
+
+        <div
+          id="bulk-cat-new-wrap"
+          class="bulk-cat-new-wrap"
+          style="display: none"
+        >
+          <input
+            type="text"
+            id="bulk-cat-new-input"
+            class="bulk-modal-text-input"
+            data-i18n-placeholder="bulk_cat_new_placeholder"
+            placeholder="Название новой категории..."
+            onkeydown="if (event.key === 'Enter') window.applyBulkCategoryChange();"
+          />
+        </div>
+
+        <button
+          type="button"
+          id="btn-bulk-cat-apply"
+          onclick="window.applyBulkCategoryChange()"
+          class="bulk-modal-apply-btn"
+          data-i18n="markup_apply"
+        >
+          ПРИМЕНИТЬ
+        </button>
+        <button
+          type="button"
+          id="btn-bulk-cat-cancel"
+          class="cancel-btn"
+          style="width: 100%"
+          onclick="window.closeBulkCategoryModal()"
+          data-i18n="btn_cancel"
+        >
+          ОТМЕНА
+        </button>
+      </div>
+    </div>
+
+    <!-- Модалка массового управления выгрузкой/резервом Kaspi -->
+    <div
+      id="bulk-kaspi-modal"
+      class="modal-overlay"
+      style="display: none"
+      onclick="if (event.target === this) window.closeBulkKaspiModal();"
+    >
+      <div class="markup-box bulk-modal-box">
+        <div
+          class="r-title"
+          style="margin-bottom: 4px"
+          data-i18n="bulk_kaspi_modal_title"
+        >
+          УПРАВЛЕНИЕ KASPI
+        </div>
+        <div id="bulk-kaspi-subtitle" class="bulk-modal-subtitle"></div>
+
+        <div class="bulk-kaspi-options">
+          <label class="bulk-kaspi-opt" id="bulk-kaspi-opt-all">
+            <input
+              type="radio"
+              name="bulkKaspiMode"
+              id="bulkKaspiModeAll"
+              value="all"
+              checked
+              onchange="window.onBulkKaspiModeChange_()"
+            />
+            <span class="bulk-kaspi-opt-body">
+              <span class="bulk-kaspi-opt-title" data-i18n="bulk_kaspi_mode_all"
+                >Выгружать весь остаток</span
+              >
+              <span
+                class="bulk-kaspi-opt-hint"
+                data-i18n="bulk_kaspi_mode_all_hint"
+                >На витрину Kaspi уходит полный доступный остаток</span
+              >
+            </span>
+          </label>
+
+          <label class="bulk-kaspi-opt" id="bulk-kaspi-opt-reserve">
+            <input
+              type="radio"
+              name="bulkKaspiMode"
+              id="bulkKaspiModeReserve"
+              value="reserve"
+              onchange="window.onBulkKaspiModeChange_()"
+            />
+            <span class="bulk-kaspi-opt-body">
+              <span
+                class="bulk-kaspi-opt-title"
+                data-i18n="bulk_kaspi_mode_reserve"
+                >Задать резерв (шт.)</span
+              >
+              <span
+                class="bulk-kaspi-opt-hint"
+                data-i18n="bulk_kaspi_mode_reserve_hint"
+                >На Kaspi уйдёт: остаток − резерв (минимум 0)</span
+              >
+            </span>
+          </label>
+
+          <div
+            id="bulk-kaspi-reserve-wrap"
+            class="bulk-kaspi-reserve-wrap"
+            style="display: none"
+          >
+            <input
+              type="text"
+              inputmode="numeric"
+              id="bulk-kaspi-reserve-input"
+              class="bulk-modal-text-input bulk-kaspi-reserve-input"
+              data-i18n-placeholder="bulk_kaspi_reserve_ph"
+              placeholder="Например, 2"
+              onkeydown="if (event.key === 'Enter') window.applyBulkKaspiReserve();"
+            />
+          </div>
+
+          <label class="bulk-kaspi-opt bulk-kaspi-opt--off" id="bulk-kaspi-opt-off">
+            <input
+              type="radio"
+              name="bulkKaspiMode"
+              id="bulkKaspiModeOff"
+              value="off"
+              onchange="window.onBulkKaspiModeChange_()"
+            />
+            <span class="bulk-kaspi-opt-body">
+              <span class="bulk-kaspi-opt-title" data-i18n="bulk_kaspi_mode_off"
+                >Отключить от Kaspi (OFF)</span
+              >
+              <span
+                class="bulk-kaspi-opt-hint"
+                data-i18n="bulk_kaspi_mode_off_hint"
+                >На витрине Kaspi станет 0 (нет в наличии), склад и FIFO не меняются</span
+              >
+            </span>
+          </label>
+        </div>
+
+        <button
+          type="button"
+          id="btn-bulk-kaspi-apply"
+          onclick="window.applyBulkKaspiReserve()"
+          class="bulk-modal-apply-btn"
+          data-i18n="markup_apply"
+        >
+          ПРИМЕНИТЬ
+        </button>
+        <button
+          type="button"
+          id="btn-bulk-kaspi-cancel"
+          class="cancel-btn"
+          style="width: 100%"
+          onclick="window.closeBulkKaspiModal()"
           data-i18n="btn_cancel"
         >
           ОТМЕНА

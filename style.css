@@ -10560,3 +10560,587 @@ body.light-theme .gperms-btn-cancel {
         padding-top: 6px;
     }
 }
+
+/* =========================================================
+   МУЛЬТИВЫБОР ТОВАРОВ, БЕЙДЖИ ПЛОЩАДОК И МАССОВЫЕ ОПЕРАЦИИ
+   ========================================================= */
+
+/* Вертикальная колонка текста в карточке (строго в пределах высоты 28px иконки фото) */
+.i-text-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 28px;
+}
+
+.i-title-line {
+    line-height: 15px;
+    min-height: 15px;
+}
+
+/* Компактный горизонтальный контейнер микро-бейджей площадок под началом названия */
+.item-channel-badges {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 12px;
+    margin-top: 1px;
+    line-height: 1;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.ch-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 12px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 9.5px;
+    font-weight: 800;
+    font-family: 'Roboto', sans-serif !important;
+    letter-spacing: 0.1px;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+/* 1. Активен на Kaspi (не OFF, эффективный остаток > 0) */
+.ch-badge--kaspi-on {
+    background: rgba(231, 76, 60, 0.22);
+    color: #ff6b6b;
+    border: 1px solid rgba(231, 76, 60, 0.65);
+}
+
+/* 2. Включён, но эффективный остаток = 0 */
+.ch-badge--kaspi-zero {
+    background: rgba(142, 142, 147, 0.16);
+    color: #98989d;
+    border: 1px solid rgba(142, 142, 147, 0.42);
+}
+
+/* 3. Временно отключён вручную (Kaspi_Reserve === "OFF"): перечёркнутый K с тонкой пунктирной рамкой */
+.ch-badge--kaspi-off {
+    background: rgba(142, 142, 147, 0.08);
+    color: #7c7c82;
+    border: 1px dashed rgba(142, 142, 147, 0.48);
+    text-decoration: line-through;
+    text-decoration-thickness: 1.2px;
+}
+
+body.light-theme .ch-badge--kaspi-on {
+    background: rgba(220, 38, 38, 0.11);
+    color: #c0392b;
+    border-color: rgba(192, 57, 43, 0.48);
+}
+
+body.light-theme .ch-badge--kaspi-zero {
+    background: rgba(100, 116, 139, 0.12);
+    color: #64748b;
+    border-color: rgba(100, 116, 139, 0.38);
+}
+
+body.light-theme .ch-badge--kaspi-off {
+    background: rgba(100, 116, 139, 0.06);
+    color: #8e8e93;
+    border-color: rgba(142, 142, 147, 0.5);
+}
+
+/* Капсула остатка в режиме готовности к мультивыбору (manager + пустая корзина) */
+#catalog.bulk-capsule-ready .i-stock {
+    touch-action: none;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
+}
+
+/* Выделенная карточка товара и капсула остатка */
+.c-item.is-bulk-selected {
+    background: rgba(52, 152, 219, 0.16) !important;
+    border-color: var(--accent-blue) !important;
+}
+
+.c-item.is-bulk-selected .i-stock,
+.i-stock.is-selected {
+    background: var(--accent-blue) !important;
+    color: #ffffff !important;
+    border-color: var(--accent-blue) !important;
+    box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.32);
+}
+
+body.light-theme .c-item.is-bulk-selected {
+    background: rgba(0, 123, 255, 0.11) !important;
+    border-color: #007bff !important;
+}
+
+body.light-theme .c-item.is-bulk-selected .i-stock,
+body.light-theme .i-stock.is-selected {
+    background: #007bff !important;
+    color: #ffffff !important;
+    border-color: #007bff !important;
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+}
+
+/* Динамическая нижняя панель мультивыбора (подмена стандартной панели оплаты) */
+#cs.is-bulk-mode {
+    border-top-color: var(--accent-blue);
+}
+
+.bulk-action-bar {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border-main);
+    box-sizing: border-box;
+    width: 100%;
+    animation: bulkBarSlideIn 0.16s ease-out;
+}
+
+@keyframes bulkBarSlideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.bulk-bar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 2px;
+    min-width: 0;
+}
+
+.bulk-bar-counter {
+    font-size: 13.5px;
+    font-weight: 900;
+    color: var(--accent-blue);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.bulk-bar-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.bulk-bar-select-all {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-focus);
+    background: var(--bg-hover);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.bulk-bar-select-all.is-all-selected {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.bulk-bar-close {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    border-radius: 6px;
+    border: 1px solid rgba(231, 76, 60, 0.55);
+    background: var(--bg-danger-dim);
+    color: var(--accent-red);
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    touch-action: manipulation;
+}
+
+.bulk-bar-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+}
+
+.bulk-act-btn {
+    height: 46px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 6px;
+    font-size: 12.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.2px;
+    color: #ffffff;
+    cursor: pointer;
+    min-width: 0;
+    touch-action: manipulation;
+    transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.bulk-act-btn:active {
+    transform: scale(0.97);
+}
+
+.bulk-act-ico {
+    font-size: 14px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.bulk-act-lbl {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bulk-act-btn--cat {
+    background: #2980b9;
+}
+
+.bulk-act-btn--price {
+    background: #27ae60;
+}
+
+.bulk-act-btn--kaspi {
+    background: #e74c3c;
+}
+
+@media (max-width: 390px) {
+    .bulk-act-btn {
+        font-size: 11.5px;
+        gap: 4px;
+        padding: 0 4px;
+    }
+    .bulk-act-ico {
+        font-size: 13px;
+    }
+    .bulk-bar-select-all {
+        padding: 0 8px;
+        font-size: 11.5px;
+    }
+}
+
+/* --- ОБЩИЕ СТИЛИ МОДАЛОК МАССОВЫХ ОПЕРАЦИЙ --- */
+.bulk-modal-box {
+    max-width: 360px;
+    max-height: 88dvh;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.bulk-modal-subtitle {
+    text-align: center;
+    color: var(--accent-blue);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+}
+
+.bulk-modal-apply-btn {
+    width: 100%;
+    padding: 14px;
+    font-size: 14px;
+    background-color: var(--accent-green);
+    color: var(--text-dark);
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    transition: opacity 0.15s ease;
+}
+
+.bulk-modal-apply-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.bulk-modal-text-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-focus);
+    color: var(--text-main);
+    border-radius: 6px;
+    font-size: 15px;
+    outline: none;
+}
+
+.bulk-modal-text-input:focus {
+    border-color: var(--accent-blue);
+}
+
+/* Модалка цены (расширение #category-markup-modal) */
+#category-markup-modal .m-toggle label {
+    padding: 9px 4px;
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+.m-toggle--compact {
+    margin-bottom: 12px;
+    padding: 3px;
+}
+
+.m-toggle--compact label {
+    padding: 7px 6px;
+    font-size: 12.5px;
+}
+
+.bulk-price-base-wrap {
+    margin-bottom: 4px;
+}
+
+.bulk-price-base-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+
+.markup-input-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.markup-sign-btn {
+    width: 48px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    border: 1px solid var(--border-focus);
+    background: var(--bg-hover);
+    color: var(--accent-yellow);
+    font-size: 20px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.markup-sign-btn:active {
+    transform: scale(0.95);
+}
+
+.markup-val-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 14px 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-focus);
+    color: var(--text-main);
+    border-radius: 6px;
+    font-size: 18px;
+    outline: none;
+    text-align: center;
+    font-weight: bold;
+}
+
+.markup-val-input:focus {
+    border-color: var(--accent-green);
+}
+
+.bulk-price-round-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    color: var(--text-main);
+    cursor: pointer;
+    user-select: none;
+}
+
+.bulk-price-round-row input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--accent-green);
+    cursor: pointer;
+}
+
+.bulk-price-hint {
+    font-size: 12px;
+    line-height: 1.35;
+    padding: 8px 10px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+}
+
+.bulk-price-hint--err {
+    background: var(--bg-danger-dim);
+    color: var(--accent-red);
+    border: 1px solid rgba(231, 76, 60, 0.55);
+}
+
+.bulk-price-hint--warn {
+    background: rgba(241, 196, 15, 0.14);
+    color: var(--accent-yellow);
+    border: 1px solid rgba(241, 196, 15, 0.45);
+}
+
+/* Модалка смены категории */
+.bulk-cat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 44dvh;
+    overflow-y: auto;
+    margin-bottom: 12px;
+    padding-right: 2px;
+}
+
+.bulk-cat-opt {
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.bulk-cat-opt.is-active {
+    background: rgba(52, 152, 219, 0.18);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.bulk-cat-opt--new {
+    color: var(--accent-green);
+    border-style: dashed;
+}
+
+.bulk-cat-new-wrap {
+    margin-bottom: 12px;
+}
+
+/* Модалка управления Kaspi */
+.bulk-kaspi-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.bulk-kaspi-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.bulk-kaspi-opt input[type="radio"] {
+    margin-top: 2px;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    accent-color: var(--accent-blue);
+    cursor: pointer;
+}
+
+.bulk-kaspi-opt.is-active {
+    border-color: var(--accent-blue);
+    background: rgba(52, 152, 219, 0.12);
+}
+
+.bulk-kaspi-opt--off.is-active {
+    border-color: var(--accent-red);
+    background: var(--bg-danger-dim);
+}
+
+.bulk-kaspi-opt--off input[type="radio"] {
+    accent-color: var(--accent-red);
+}
+
+.bulk-kaspi-opt-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.bulk-kaspi-opt-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.25;
+}
+
+.bulk-kaspi-opt-hint {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    line-height: 1.3;
+    font-weight: 400;
+}
+
+.bulk-kaspi-reserve-wrap {
+    padding: 0 2px;
+}
+
+.bulk-kaspi-reserve-input {
+    text-align: center;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+body.light-theme .bulk-cat-opt.is-active {
+    background: rgba(0, 123, 255, 0.1);
+    border-color: #007bff;
+    color: #0056b3;
+}
+
+body.light-theme .bulk-kaspi-opt.is-active {
+    background: rgba(0, 123, 255, 0.08);
+    border-color: #007bff;
+}
+
+body.light-theme .bulk-kaspi-opt--off.is-active {
+    background: var(--bg-danger-dim);
+    border-color: var(--accent-red);
+}
+
+body.light-theme .bulk-modal-apply-btn {
+    color: #ffffff;
+}

@@ -977,6 +977,8 @@ function closeAllPosModalsForSessionReset_() {
     "category-action-menu-modal",
     "category-markup-modal",
     "category-rename-modal",
+    "bulk-category-modal",
+    "bulk-kaspi-modal",
     "custom-prompt-modal",
     "supplier-fullscreen-modal",
     "modal-quick-edit",
@@ -1043,6 +1045,11 @@ function resetPosSessionWorkspace_() {
   }
   if (typeof currentCategory !== "undefined") {
     currentCategory = "all";
+  }
+  if (typeof window.exitBulkSelectMode === "function") {
+    try {
+      window.exitBulkSelectMode(true);
+    } catch (e) {}
   }
   clearPosCartDraftStorage_();
   closeAllPosModalsForSessionReset_();
@@ -1528,6 +1535,7 @@ window.smartFetch = async function (url, payload, cacheKey, maxRetries = 3) {
     "batch_sync",
     "update_bulk_prices",
     "bulk_markup",
+    "batch_update_items",
     "rename_category",
     "saveKaspiTemplate",
     "deleteKaspiTemplate",
@@ -2771,6 +2779,22 @@ function resetItemLongPressState_() {
 }
 
 window.startItemHold = function (id, event) {
+  if (
+    typeof isBulkSelectActive_ === "function" &&
+    isBulkSelectActive_()
+  ) {
+    return;
+  }
+  if (
+    event &&
+    event.target &&
+    event.target.closest &&
+    event.target.closest(".i-stock") &&
+    typeof canUseBulkSelect_ === "function" &&
+    canUseBulkSelect_()
+  ) {
+    return;
+  }
   if (window.itemHoldTimer) {
     clearTimeout(window.itemHoldTimer);
     window.itemHoldTimer = null;
@@ -2790,6 +2814,33 @@ window.cancelItemHold = function () {
 };
 
 window.handleItemClick = function (id, event) {
+  if (
+    typeof window._bulkSuppressRowClickUntil === "number" &&
+    Date.now() < window._bulkSuppressRowClickUntil &&
+    (!window._bulkSuppressClickItemId ||
+      window._bulkSuppressClickItemId === String(id))
+  ) {
+    window._bulkSuppressRowClickUntil = 0;
+    window._bulkSuppressClickItemId = "";
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    return false;
+  }
+  if (
+    typeof isBulkSelectActive_ === "function" &&
+    isBulkSelectActive_()
+  ) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (typeof toggleBulkItemSelection_ === "function") {
+      toggleBulkItemSelection_(id);
+    }
+    return false;
+  }
   if (window.isItemLongPress) {
     event.preventDefault();
     return false;
@@ -4234,6 +4285,9 @@ function applyLanguage(lang, opts) {
   if (typeof renderAndroidPwaProgressModal_ === "function") {
     renderAndroidPwaProgressModal_();
   }
+  if (typeof syncBulkSelectUI_ === "function") {
+    syncBulkSelectUI_();
+  }
 
   sm(mode, { skipCartUpdate: Boolean(opts && opts.fromObserver) });
 }
@@ -5629,14 +5683,39 @@ function render() {
     }
   }
   if (!db || db.length === 0) {
+    if (typeof bulkSelectedIds !== "undefined" && bulkSelectedIds.size > 0) {
+      bulkSelectedIds.clear();
+    }
     catalog.innerHTML = `<div data-i18n="loading_items" style="color:var(--text-muted); padding:20px; text-align:center;">${translations[currentLang].loading_items}</div>`;
     renderCategories();
+    if (typeof syncBulkSelectUI_ === "function") syncBulkSelectUI_();
     return;
   }
+
+  // Удаляем из выделения несуществующие ID (если товар удалили в таблице)
+  if (typeof bulkSelectedIds !== "undefined" && bulkSelectedIds.size > 0) {
+    const existingIdSet = new Set(db.map((it) => String(it.id)));
+    bulkSelectedIds.forEach((selId) => {
+      if (!existingIdSet.has(String(selId))) bulkSelectedIds.delete(selId);
+    });
+  }
+
+  const hasAnyKaspiSkuInDb = db.some(
+    (x) => x && String(x.kaspi_sku || "").trim() !== "",
+  );
+  const kaspiEnabledNow = isKaspiIntegrationEnabled_();
+  const canBulkNow =
+    typeof canUseBulkSelect_ === "function" && canUseBulkSelect_();
+
   catalog.innerHTML = db
     .map((i) => {
+      const idStr = String(i.id);
+      const isSelected =
+        canBulkNow &&
+        typeof bulkSelectedIds !== "undefined" &&
+        bulkSelectedIds.has(idStr);
       const hasPhoto =
-        photoRamCache.has(String(i.id)) ||
+        photoRamCache.has(idStr) ||
         (i.img && i.img.toString().length > 10);
       const safeId = window.escapeHtml(i.id);
       const safeBarcode = window.escapeHtml(i.barcode || "");
@@ -5645,9 +5724,14 @@ function render() {
       // Компактная иконка вместо слова ФОТО с правильным курсором
       const photoBadge = `<span data-item-id="${safeId}" onclick="openItemMenu(this.dataset.itemId); event.stopPropagation();" style="display:flex; align-items:center; justify-content:center; width: 28px; height: 28px; background-color: ${hasPhoto ? "var(--accent-yellow)" : "var(--bg-hover)"}; color: ${hasPhoto ? "#000" : "var(--text-muted)"}; font-size: 15px; border-radius: 4px; margin-right: 8px; border: 1px solid ${hasPhoto ? "var(--accent-yellow)" : "var(--border-focus)"}; flex-shrink: 0; cursor: pointer; user-select: none;">📷</span>`;
 
+      const channelBadgesHtml =
+        typeof buildItemChannelBadgesHtml_ === "function"
+          ? buildItemChannelBadgesHtml_(i, kaspiEnabledNow, hasAnyKaspiSkuInDb)
+          : "";
+
       const roundedPrice = Math.round(Number(i.price) || 0);
 
-      return `<div class="c-item" 
+      return `<div class="c-item${isSelected ? " is-bulk-selected" : ""}" 
                     data-item-id="${safeId}"
                     data-barcode="${safeBarcode}"
                     onmousedown="window.startItemHold(this.dataset.itemId, event)" 
@@ -5662,22 +5746,26 @@ function render() {
                     <div class="i-name" style="display:flex; align-items:center; flex: 1; min-width: 0;">
                         ${photoBadge} 
                         
-                        <div class="hscroll-text hscroll-text--flex">
-                            <span style="color: var(--text-main); font-size: 13px;">${safeName}</span>
-                            <span style="color: var(--text-muted); font-size: 11px; font-family: 'Roboto', sans-serif; font-weight: normal;">#${safeId}</span>
+                        <div class="i-text-col">
+                            <div class="hscroll-text hscroll-text--flex i-title-line">
+                                <span style="color: var(--text-main); font-size: 13px;">${safeName}</span>
+                                <span style="color: var(--text-muted); font-size: 11px; font-family: 'Roboto', sans-serif; font-weight: normal;">#${safeId}</span>
+                            </div>
+                            ${channelBadgesHtml}
                         </div>
                         
                     </div>
                     
                     <div class="i-price" style="width: auto; min-width: 60px; white-space: nowrap; flex-shrink: 0; margin-left: 6px;">${roundedPrice.toLocaleString("ru-RU")} ₸</div>
                     
-                    <div class="i-stock" style="flex-shrink: 0; margin-left: 6px;">${Number(i.stock) || 0}</div>
+                    <div class="i-stock${isSelected ? " is-selected" : ""}" style="flex-shrink: 0; margin-left: 6px;">${Number(i.stock) || 0}</div>
                 </div>`;
     })
     .join("");
 
   renderCategories();
   filter();
+  if (typeof syncBulkSelectUI_ === "function") syncBulkSelectUI_();
 }
 
 function filter() {
@@ -5771,6 +5859,9 @@ function filter() {
   });
   if (typeof window.scheduleHScrollRefresh === "function") {
     window.scheduleHScrollRefresh(document.getElementById("catalog"));
+  }
+  if (typeof syncBulkSelectUI_ === "function") {
+    syncBulkSelectUI_();
   }
 }
 window.filter = filter;
@@ -6423,6 +6514,16 @@ function update() {
     })
     .join("");
   total();
+  if (
+    cart.length > 0 &&
+    typeof bulkSelectedIds !== "undefined" &&
+    bulkSelectedIds.size > 0 &&
+    typeof window.exitBulkSelectMode === "function"
+  ) {
+    window.exitBulkSelectMode(true);
+  } else if (typeof syncBulkSelectUI_ === "function") {
+    syncBulkSelectUI_();
+  }
   if (typeof window.scheduleHScrollRefresh === "function") {
     window.scheduleHScrollRefresh(document.getElementById("cart-list"));
   }
@@ -13008,6 +13109,12 @@ function refreshItemModalIfOpen(itemKey) {
 function openItemMenu(id) {
   const targetId = id && typeof id === "object" ? id.id : id;
   const itemKey = String(targetId || "");
+  if (typeof isBulkSelectActive_ === "function" && isBulkSelectActive_()) {
+    if (typeof toggleBulkItemSelection_ === "function") {
+      toggleBulkItemSelection_(itemKey);
+    }
+    return;
+  }
   selectedItemId = targetId;
   tempBase64 = null;
   const item = db.find((x) => String(x.id) === itemKey);
@@ -13955,8 +14062,14 @@ function handleCatClick(catName) {
 }
 
 function openCategoryMarkup(catName) {
+  window._bulkMarkupActive = false;
   targetMarkupCategory = catName;
   const dict = translations[currentLang] || translations.ru || {};
+  const titleEl = document.getElementById("markup-modal-title");
+  if (titleEl) {
+    titleEl.setAttribute("data-i18n", "markup_title");
+    titleEl.innerText = dict.markup_title || "НАЦЕНКА КАТЕГОРИИ";
+  }
   const markupNameEl = document.getElementById("markup-category-name");
   if (markupNameEl) {
     markupNameEl.innerText =
@@ -13967,7 +14080,31 @@ function openCategoryMarkup(catName) {
           : catName;
     markupNameEl.scrollLeft = 0;
   }
-  document.getElementById("catMarkupValue").value = "";
+
+  const pctRadio = document.getElementById("catTypePercent");
+  if (pctRadio) pctRadio.checked = true;
+  const setLabel = document.getElementById("catTypeSetLabel");
+  if (setLabel) setLabel.style.display = "none";
+  const baseWrap = document.getElementById("bulk-price-base-wrap");
+  if (baseWrap) baseWrap.style.display = "none";
+  const signBtn = document.getElementById("btn-markup-sign");
+  if (signBtn) signBtn.style.display = "none";
+  const roundWrap = document.getElementById("bulk-price-round-wrap");
+  if (roundWrap) roundWrap.style.display = "none";
+  const hintEl = document.getElementById("bulk-price-hint");
+  if (hintEl) {
+    hintEl.style.display = "none";
+    hintEl.textContent = "";
+  }
+  const valInput = document.getElementById("catMarkupValue");
+  if (valInput) {
+    valInput.value = "";
+    valInput.setAttribute("data-i18n-placeholder", "markup_placeholder");
+    valInput.placeholder = dict.markup_placeholder || "Значение...";
+  }
+  const applyBtn = document.getElementById("btn-markup-apply");
+  if (applyBtn) applyBtn.disabled = false;
+
   const markupModal = document.getElementById("category-markup-modal");
   if (markupModal) {
     markupModal.style.display = "flex";
@@ -13978,11 +14115,19 @@ function openCategoryMarkup(catName) {
 }
 
 function closeCategoryMarkup() {
-  document.getElementById("category-markup-modal").style.display = "none";
+  const modal = document.getElementById("category-markup-modal");
+  if (modal) modal.style.display = "none";
   targetMarkupCategory = null;
+  window._bulkMarkupActive = false;
 }
 
 function applyCategoryMarkup() {
+  if (window._bulkMarkupActive === true) {
+    if (typeof window.applyBulkPriceChange === "function") {
+      window.applyBulkPriceChange();
+    }
+    return;
+  }
   const isPercent = document.getElementById("catTypePercent").checked;
   const rawValue = document.getElementById("catMarkupValue").value;
   // Умный парсинг: если ввели запятую, меняем ее на точку
@@ -14043,6 +14188,1180 @@ function applyCategoryMarkup() {
     alert(translations[currentLang].markup_no_cost);
   }
 }
+
+// ========================================================
+// МУЛЬТИВЫБОР ТОВАРОВ, БЕЙДЖИ ПЛОЩАДОК И МАССОВЫЕ ОПЕРАЦИИ
+// ========================================================
+const bulkSelectedIds = new Set();
+window._bulkSelectMode = false;
+window._bulkOpInFlight = false;
+window._bulkMarkupActive = false;
+window._bulkSuppressRowClickUntil = 0;
+window._bulkCategoryChoice = "";
+
+function getBulkDict_() {
+  const lang =
+    (typeof currentLang !== "undefined" && currentLang) ||
+    localStorage.getItem("pos_lang") ||
+    "ru";
+  if (typeof translations !== "undefined" && translations) {
+    return translations[lang] || translations.ru || {};
+  }
+  return {};
+}
+
+function canUseBulkSelect_() {
+  const isMgr =
+    typeof isCurrentUserManager === "function" ? isCurrentUserManager() : false;
+  if (!isMgr) return false;
+  if (typeof cart !== "undefined" && Array.isArray(cart) && cart.length > 0) {
+    return false;
+  }
+  return true;
+}
+
+function isBulkSelectActive_() {
+  return bulkSelectedIds.size > 0 && canUseBulkSelect_();
+}
+
+function normalizeKaspiReserveClient_(rawVal) {
+  if (rawVal === null || rawVal === undefined) return "";
+  const str = String(rawVal).trim();
+  if (!str) return "";
+  if (str.toUpperCase() === "OFF") return "OFF";
+  const cleaned = str.replace(/[\s\u00A0]+/g, "").replace(",", ".");
+  const num = parseFloat(cleaned);
+  if (Number.isFinite(num) && Math.floor(num) >= 1) {
+    return Math.floor(num);
+  }
+  return "";
+}
+
+function buildItemChannelBadgesHtml_(item, kaspiEnabledNow, hasAnyKaspiSkuInDb) {
+  if (!item) return "";
+  const badges = [];
+
+  // Бейдж Kaspi (Вариант Б: только товары isItemLinkedToKaspi_ при kaspi_enabled && price > 0)
+  const itemPrice = Number(item.price) || 0;
+  const isLinked = hasAnyKaspiSkuInDb
+    ? String(item.kaspi_sku || "").trim() !== ""
+    : true;
+
+  if (kaspiEnabledNow && itemPrice > 0 && isLinked) {
+    const tr = getBulkDict_();
+    const resNorm = normalizeKaspiReserveClient_(item.kaspi_reserve);
+    const rawStock = Math.max(0, Math.floor(Number(item.stock) || 0));
+
+    if (resNorm === "OFF") {
+      const offTitle =
+        tr.bulk_kaspi_badge_off_title || "Временно отключён от Kaspi (OFF)";
+      badges.push(
+        `<span class="ch-badge ch-badge--kaspi-off" title="${window.escapeHtml(offTitle)}">K</span>`,
+      );
+    } else {
+      const reserveNum = typeof resNorm === "number" && resNorm > 0 ? resNorm : 0;
+      const effectiveQty = Math.max(0, rawStock - reserveNum);
+      if (effectiveQty > 0) {
+        const label = reserveNum > 0 ? `K·${reserveNum}` : "K";
+        const tipTpl =
+          reserveNum > 0
+            ? tr.bulk_kaspi_badge_reserve_title ||
+              "Kaspi: резерв {reserve} шт., на витрине {qty} шт."
+            : tr.bulk_kaspi_badge_active_title ||
+              "Активен на Kaspi (остаток: {qty})";
+        const tip = String(tipTpl)
+          .replace("{reserve}", String(reserveNum))
+          .replace("{qty}", String(effectiveQty));
+        badges.push(
+          `<span class="ch-badge ch-badge--kaspi-on" title="${window.escapeHtml(tip)}">${label}</span>`,
+        );
+      } else {
+        const zeroTitle =
+          tr.bulk_kaspi_badge_zero_title || "Kaspi: на витрине 0 шт.";
+        badges.push(
+          `<span class="ch-badge ch-badge--kaspi-zero" title="${window.escapeHtml(zeroTitle)}">K·0</span>`,
+        );
+      }
+    }
+  }
+
+  if (badges.length === 0) return "";
+  return `<div class="item-channel-badges">${badges.join("")}</div>`;
+}
+
+function getVisibleCatalogItemRows_() {
+  const catalog = document.getElementById("catalog");
+  if (!catalog) return [];
+  return Array.from(
+    catalog.querySelectorAll(".c-item:not(.is-filtered-out)"),
+  );
+}
+
+function updateRowBulkSelectedDom_(itemId, isSelected) {
+  const catalog = document.getElementById("catalog");
+  if (!catalog) return;
+  const targetId = String(itemId);
+  const rows = catalog.querySelectorAll(".c-item");
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i].getAttribute("data-item-id")) === targetId) {
+      rows[i].classList.toggle("is-bulk-selected", isSelected);
+      const cap = rows[i].querySelector(".i-stock");
+      if (cap) cap.classList.toggle("is-selected", isSelected);
+      break;
+    }
+  }
+}
+
+function syncBulkSelectUI_() {
+  const canUse = canUseBulkSelect_();
+  if (!canUse && bulkSelectedIds.size > 0) {
+    bulkSelectedIds.clear();
+  }
+
+  const active = canUse && bulkSelectedIds.size > 0;
+  window._bulkSelectMode = active;
+
+  if (document.body) {
+    document.body.classList.toggle("bulk-select-active", active);
+  }
+  const catalogEl = document.getElementById("catalog");
+  if (catalogEl) {
+    catalogEl.classList.toggle("bulk-capsule-ready", canUse);
+  }
+  const csEl = document.getElementById("cs");
+  if (csEl) {
+    csEl.classList.toggle("is-bulk-mode", active);
+  }
+  const payFooter = document.getElementById("pos-pay-footer");
+  const bulkBar = document.getElementById("bulk-action-bar");
+  if (payFooter) {
+    payFooter.style.display = active ? "none" : "";
+  }
+  if (bulkBar) {
+    bulkBar.style.display = active ? "flex" : "none";
+  }
+
+  const tr = getBulkDict_();
+  const counterEl = document.getElementById("bulk-selected-counter");
+  if (counterEl) {
+    counterEl.textContent = String(
+      tr.bulk_selected_count || "Выбрано: {count}",
+    ).replace("{count}", String(bulkSelectedIds.size));
+  }
+
+  const selectAllBtn = document.getElementById("btn-bulk-select-all");
+  if (selectAllBtn) {
+    const visibleRows = getVisibleCatalogItemRows_();
+    const allVisibleSelected =
+      visibleRows.length > 0 &&
+      visibleRows.every((row) =>
+        bulkSelectedIds.has(String(row.getAttribute("data-item-id") || "")),
+      );
+    const lblKey = allVisibleSelected ? "bulk_unselect_all" : "bulk_select_all";
+    selectAllBtn.setAttribute("data-i18n", lblKey);
+    selectAllBtn.textContent =
+      tr[lblKey] || (allVisibleSelected ? "Снять все" : "Выбрать все");
+    selectAllBtn.classList.toggle("is-all-selected", allVisibleSelected);
+  }
+
+  if (!active && catalogEl) {
+    catalogEl.querySelectorAll(".c-item.is-bulk-selected").forEach((el) => {
+      el.classList.remove("is-bulk-selected");
+      const cap = el.querySelector(".i-stock");
+      if (cap) cap.classList.remove("is-selected");
+    });
+  }
+}
+
+function setBulkItemSelected_(itemId, shouldSelect, rowElHint) {
+  if (!canUseBulkSelect_()) return false;
+  const key = String(itemId || "").trim();
+  if (!key) return false;
+
+  const had = bulkSelectedIds.has(key);
+  if (shouldSelect === had) return false;
+
+  if (shouldSelect) {
+    bulkSelectedIds.add(key);
+  } else {
+    bulkSelectedIds.delete(key);
+  }
+
+  if (rowElHint) {
+    rowElHint.classList.toggle("is-bulk-selected", shouldSelect);
+    const cap = rowElHint.querySelector(".i-stock");
+    if (cap) cap.classList.toggle("is-selected", shouldSelect);
+  } else {
+    updateRowBulkSelectedDom_(key, shouldSelect);
+  }
+
+  syncBulkSelectUI_();
+  return true;
+}
+
+function toggleBulkItemSelection_(itemId, rowElHint) {
+  if (!canUseBulkSelect_()) return;
+  const key = String(itemId || "").trim();
+  if (!key) return;
+  const nextState = !bulkSelectedIds.has(key);
+  setBulkItemSelected_(key, nextState, rowElHint);
+  if (navigator.vibrate) {
+    try {
+      navigator.vibrate(15);
+    } catch (e) {}
+  }
+}
+
+window.toggleBulkSelectAllVisible = function () {
+  if (!canUseBulkSelect_()) return;
+  const visibleRows = getVisibleCatalogItemRows_();
+  if (visibleRows.length === 0) return;
+
+  const allSelected = visibleRows.every((row) =>
+    bulkSelectedIds.has(String(row.getAttribute("data-item-id") || "")),
+  );
+
+  visibleRows.forEach((row) => {
+    const idStr = String(row.getAttribute("data-item-id") || "").trim();
+    if (!idStr) return;
+    if (allSelected) {
+      bulkSelectedIds.delete(idStr);
+    } else {
+      bulkSelectedIds.add(idStr);
+    }
+    row.classList.toggle("is-bulk-selected", !allSelected);
+    const cap = row.querySelector(".i-stock");
+    if (cap) cap.classList.toggle("is-selected", !allSelected);
+  });
+
+  syncBulkSelectUI_();
+};
+
+window.exitBulkSelectMode = function (silent) {
+  if (bulkSelectedIds.size > 0) {
+    bulkSelectedIds.clear();
+  }
+  const catalogEl = document.getElementById("catalog");
+  if (catalogEl) {
+    catalogEl.querySelectorAll(".c-item.is-bulk-selected").forEach((el) => {
+      el.classList.remove("is-bulk-selected");
+      const cap = el.querySelector(".i-stock");
+      if (cap) cap.classList.remove("is-selected");
+    });
+  }
+  syncBulkSelectUI_();
+  if (!silent && navigator.vibrate) {
+    try {
+      navigator.vibrate(12);
+    } catch (e) {}
+  }
+};
+
+// --- POINTER EVENTS: ТАП И ПРОТЯЖКА ПО КОЛОНКЕ КАПСУЛ ОСТАТКА С АВТОСКРОЛЛОМ ---
+(function initBulkSelectPointerHandlers_() {
+  if (window._bulkPointerHandlersBound) return;
+  window._bulkPointerHandlersBound = true;
+
+  let drag = null;
+  let autoScrollRaf = 0;
+
+  const EDGE_ZONE_PX = 54;
+  const MAX_SCROLL_STEP = 13;
+
+  const stopAutoScroll = () => {
+    if (autoScrollRaf) {
+      cancelAnimationFrame(autoScrollRaf);
+      autoScrollRaf = 0;
+    }
+  };
+
+  const applyRangeToIndex = (targetIdx) => {
+    if (!drag || targetIdx < 0 || targetIdx >= drag.rows.length) return;
+    const fromIdx = Math.min(drag.lastIndex, targetIdx);
+    const toIdx = Math.max(drag.lastIndex, targetIdx);
+    const wantSelect = drag.action === "select";
+    let anyChanged = false;
+
+    for (let i = fromIdx; i <= toIdx; i++) {
+      const row = drag.rows[i];
+      if (!row) continue;
+      const idStr = String(row.getAttribute("data-item-id") || "").trim();
+      if (!idStr) continue;
+      const had = bulkSelectedIds.has(idStr);
+      if (had !== wantSelect) {
+        if (wantSelect) bulkSelectedIds.add(idStr);
+        else bulkSelectedIds.delete(idStr);
+        row.classList.toggle("is-bulk-selected", wantSelect);
+        const cap = row.querySelector(".i-stock");
+        if (cap) cap.classList.toggle("is-selected", wantSelect);
+        anyChanged = true;
+      }
+    }
+    drag.lastIndex = targetIdx;
+    if (anyChanged) {
+      syncBulkSelectUI_();
+    }
+  };
+
+  const findRowIndexAtPoint = (clientX, clientY) => {
+    if (!drag || !drag.rows.length) return -1;
+    // Проверяем, что палец остаётся в зоне правой колонки капсул остатка (с небольшим допуском 28px влево)
+    if (clientX < drag.capsuleMinX) return -1;
+
+    for (let i = 0; i < drag.rows.length; i++) {
+      const rect = drag.rows[i].getBoundingClientRect();
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        return i;
+      }
+    }
+    return -1;
+  };
+
+  const runAutoScrollTick = () => {
+    autoScrollRaf = 0;
+    if (!drag || !drag.active || !drag.catalogEl) return;
+
+    const catRect = drag.catalogEl.getBoundingClientRect();
+    let delta = 0;
+
+    if (drag.clientY < catRect.top + EDGE_ZONE_PX) {
+      const ratio = Math.min(
+        1,
+        Math.max(0, (catRect.top + EDGE_ZONE_PX - drag.clientY) / EDGE_ZONE_PX),
+      );
+      delta = -Math.max(2, Math.round(ratio * MAX_SCROLL_STEP));
+    } else if (drag.clientY > catRect.bottom - EDGE_ZONE_PX) {
+      const ratio = Math.min(
+        1,
+        Math.max(
+          0,
+          (drag.clientY - (catRect.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX,
+        ),
+      );
+      delta = Math.max(2, Math.round(ratio * MAX_SCROLL_STEP));
+    }
+
+    if (delta !== 0) {
+      const prevTop = drag.catalogEl.scrollTop;
+      drag.catalogEl.scrollTop = prevTop + delta;
+      if (drag.catalogEl.scrollTop !== prevTop) {
+        const clampedY = Math.min(
+          catRect.bottom - 4,
+          Math.max(catRect.top + 4, drag.clientY),
+        );
+        const hitIdx = findRowIndexAtPoint(drag.clientX, clampedY);
+        if (hitIdx !== -1 && hitIdx !== drag.lastIndex) {
+          applyRangeToIndex(hitIdx);
+        }
+        autoScrollRaf = requestAnimationFrame(runAutoScrollTick);
+      }
+    }
+  };
+
+  const finishDrag = (e) => {
+    if (!drag) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId) {
+      return;
+    }
+    stopAutoScroll();
+    if (drag.catalogEl && drag.pointerId !== undefined) {
+      try {
+        if (drag.catalogEl.hasPointerCapture(drag.pointerId)) {
+          drag.catalogEl.releasePointerCapture(drag.pointerId);
+        }
+      } catch (_) {}
+    }
+    window._bulkSuppressRowClickUntil = Date.now() + 360;
+    window._bulkSuppressClickItemId = drag.startItemId || "";
+    drag = null;
+  };
+
+  const bindCatalogPointerEvents = () => {
+    const catalogEl = document.getElementById("catalog");
+    if (!catalogEl || catalogEl._bulkPointerBound) return;
+    catalogEl._bulkPointerBound = true;
+
+    catalogEl.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (!canUseBulkSelect_()) return;
+      const cap =
+        e.target && e.target.closest ? e.target.closest(".i-stock") : null;
+      if (!cap || !catalogEl.contains(cap)) return;
+      const rowEl = cap.closest(".c-item");
+      if (!rowEl) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (typeof window.cancelItemHold === "function") {
+        window.cancelItemHold();
+      }
+      window.isItemLongPress = false;
+
+      const itemId = String(rowEl.getAttribute("data-item-id") || "").trim();
+      if (!itemId) return;
+
+      const visibleRows = getVisibleCatalogItemRows_();
+      const startIndex = visibleRows.indexOf(rowEl);
+      if (startIndex === -1) return;
+
+      const capRect = cap.getBoundingClientRect();
+      const action = bulkSelectedIds.has(itemId) ? "deselect" : "select";
+
+      setBulkItemSelected_(itemId, action === "select", rowEl);
+      if (navigator.vibrate) {
+        try {
+          navigator.vibrate(18);
+        } catch (_) {}
+      }
+
+      drag = {
+        active: true,
+        pointerId: e.pointerId,
+        action: action,
+        startItemId: itemId,
+        rows: visibleRows,
+        lastIndex: startIndex,
+        catalogEl: catalogEl,
+        capsuleMinX: capRect.left - 28,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      };
+      window._bulkSuppressRowClickUntil = Date.now() + 500;
+      window._bulkSuppressClickItemId = itemId;
+
+      try {
+        catalogEl.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+
+    catalogEl.addEventListener("pointermove", (e) => {
+      if (!drag || !drag.active || e.pointerId !== drag.pointerId) return;
+      e.preventDefault();
+      drag.clientX = e.clientX;
+      drag.clientY = e.clientY;
+
+      const hitIdx = findRowIndexAtPoint(e.clientX, e.clientY);
+      if (hitIdx !== -1 && hitIdx !== drag.lastIndex) {
+        applyRangeToIndex(hitIdx);
+      }
+
+      const catRect = catalogEl.getBoundingClientRect();
+      const nearEdge =
+        e.clientY < catRect.top + EDGE_ZONE_PX ||
+        e.clientY > catRect.bottom - EDGE_ZONE_PX;
+      if (nearEdge && !autoScrollRaf) {
+        autoScrollRaf = requestAnimationFrame(runAutoScrollTick);
+      } else if (!nearEdge && autoScrollRaf) {
+        stopAutoScroll();
+      }
+    });
+
+    catalogEl.addEventListener("pointerup", finishDrag);
+    catalogEl.addEventListener("pointercancel", finishDrag);
+    window.addEventListener("blur", () => finishDrag(null));
+  };
+
+  // Закрытие модалок и сброс мультивыбора по клавише Escape на десктопе
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const bulkCatModal = document.getElementById("bulk-category-modal");
+    if (bulkCatModal && bulkCatModal.style.display === "flex") {
+      window.closeBulkCategoryModal();
+      return;
+    }
+    const bulkKaspiModal = document.getElementById("bulk-kaspi-modal");
+    if (bulkKaspiModal && bulkKaspiModal.style.display === "flex") {
+      window.closeBulkKaspiModal();
+      return;
+    }
+    const markupModal = document.getElementById("category-markup-modal");
+    if (
+      markupModal &&
+      markupModal.style.display === "flex" &&
+      window._bulkMarkupActive === true
+    ) {
+      closeCategoryMarkup();
+      return;
+    }
+    if (isBulkSelectActive_()) {
+      window.exitBulkSelectMode();
+    }
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindCatalogPointerEvents, {
+      once: true,
+    });
+  } else {
+    bindCatalogPointerEvents();
+  }
+})();
+
+function showBulkToast_(icon, text) {
+  if (!text) return;
+  if (typeof Swal !== "undefined" && Swal && typeof Swal.fire === "function") {
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon: icon || "info",
+      title: text,
+      showConfirmButton: false,
+      timer: icon === "error" || icon === "warning" ? 4500 : 2800,
+      timerProgressBar: true,
+      background: "var(--bg-modal)",
+      color: "var(--text-main)",
+      didOpen: (toastEl) => {
+        const container = toastEl && toastEl.closest(".swal2-container");
+        if (container) container.style.zIndex = "2147483640";
+      },
+    });
+  } else {
+    alert(text);
+  }
+}
+
+function setBulkModalBusy_(modalId, isBusy) {
+  const modal = document.getElementById(modalId);
+  if (!modal) return;
+  modal.querySelectorAll("button, input").forEach((el) => {
+    if (isBusy) {
+      el.dataset.prevDisabled = el.disabled ? "1" : "0";
+      el.disabled = true;
+    } else {
+      if (el.dataset.prevDisabled === "0") {
+        el.disabled = false;
+      }
+      delete el.dataset.prevDisabled;
+    }
+  });
+}
+
+async function executeBulkUpdateRequest_(operation, params, modalId) {
+  const tr = getBulkDict_();
+  if (window._bulkOpInFlight) return null;
+  if (!canUseBulkSelect_() || bulkSelectedIds.size === 0) return null;
+
+  if (!navigator.onLine) {
+    showBulkToast_(
+      "warning",
+      tr.bulk_err_offline ||
+        "Для массовых изменений требуется подключение к интернету",
+    );
+    return null;
+  }
+
+  const skus = Array.from(bulkSelectedIds);
+  window._bulkOpInFlight = true;
+  if (modalId) setBulkModalBusy_(modalId, true);
+  if (typeof window.showLoading === "function") {
+    window.showLoading(tr.bulk_saving || "Применяем изменения...", "bulk_saving");
+  }
+
+  try {
+    const res = await window.smartFetch(
+      GATEWAY_URL,
+      {
+        action: "batch_update_items",
+        api_key: CLIENT_API_KEY,
+        skus: skus,
+        operation: operation,
+        params: params,
+      },
+      null,
+      1,
+    );
+
+    if (!res) {
+      showBulkToast_(
+        "error",
+        tr.err_network || tr.bulk_err_server || "Ошибка сети",
+      );
+      return null;
+    }
+
+    if (
+      res.error === "STAFF_KEY_REVOKED" ||
+      res.error === "AUTH_EXPIRED" ||
+      res.error === "INVALID_API_KEY"
+    ) {
+      return null;
+    }
+
+    if (!res.success) {
+      let errMsg = res.message || res.error || tr.bulk_err_server;
+      if (res.error === "PRICE_NON_POSITIVE") {
+        const sampleStr = Array.isArray(res.sample_names) && res.sample_names.length > 0
+          ? res.sample_names.join(", ")
+          : "—";
+        errMsg = String(
+          tr.bulk_price_err_non_positive ||
+            "Нельзя применить: у {count} поз. итоговая цена станет ≤ 0 (напр.: {samples})",
+        )
+          .replace("{count}", String(res.invalid_count || 1))
+          .replace("{samples}", sampleStr);
+      }
+      showBulkToast_("error", errMsg);
+      return null;
+    }
+
+    // Немедленно обновляем db и db_cache из ответа сервера
+    if (Array.isArray(res.updated_items) && res.updated_items.length > 0) {
+      const byId = new Map(db.map((it) => [String(it.id), it]));
+      res.updated_items.forEach((upd) => {
+        const target = byId.get(String(upd.id));
+        if (!target) return;
+        if (upd.category !== undefined) target.category = upd.category;
+        if (upd.price !== undefined) target.price = upd.price;
+        if (upd.kaspi_reserve !== undefined) {
+          target.kaspi_reserve = upd.kaspi_reserve;
+        }
+      });
+      window.safeLocalStorageSet("db_cache", JSON.stringify(db));
+    }
+
+    if (res.updated_at) {
+      window.safeLocalStorageSet("db_timestamp", String(res.updated_at));
+    }
+
+    // Если при активном фильтре категории товары перенесли в другую категорию —
+    // снимаем с них выделение, чтобы не держать скрытые товары выделенными
+    if (
+      operation === "category" &&
+      currentCategory !== "all" &&
+      params &&
+      normalizeCategory(params.category) !== normalizeCategory(currentCategory)
+    ) {
+      skus.forEach((id) => bulkSelectedIds.delete(String(id)));
+    }
+
+    render();
+
+    const updatedCount = Number(res.updated_count) || 0;
+    const skippedNoCost = Number(res.skipped_no_cost) || 0;
+    if (skippedNoCost > 0) {
+      const msg = String(
+        tr.bulk_done_updated_skipped_cost ||
+          "Обновлено: {count} (пропущено без себестоимости: {skipped})",
+      )
+        .replace("{count}", String(updatedCount))
+        .replace("{skipped}", String(skippedNoCost));
+      showBulkToast_(updatedCount > 0 ? "success" : "warning", msg);
+    } else {
+      const msg = String(
+        tr.bulk_done_updated || "Обновлено товаров: {count}",
+      ).replace("{count}", String(updatedCount));
+      showBulkToast_("success", msg);
+    }
+
+    if (navigator.vibrate) {
+      try {
+        navigator.vibrate([25, 40, 25]);
+      } catch (_) {}
+    }
+
+    return res;
+  } catch (err) {
+    console.error("executeBulkUpdateRequest_ error:", err);
+    showBulkToast_(
+      "error",
+      (tr.bulk_err_server || "Не удалось применить изменения") +
+        (err && err.message ? `: ${err.message}` : ""),
+    );
+    return null;
+  } finally {
+    window._bulkOpInFlight = false;
+    if (modalId) setBulkModalBusy_(modalId, false);
+    if (typeof window.hideLoading === "function") {
+      window.hideLoading();
+    }
+  }
+}
+
+// --- 1. МАССОВАЯ СМЕНА КАТЕГОРИИ ---
+window.openBulkCategoryModal = function () {
+  if (!isBulkSelectActive_()) return;
+  const tr = getBulkDict_();
+  const modal = document.getElementById("bulk-category-modal");
+  const subEl = document.getElementById("bulk-cat-subtitle");
+  const listEl = document.getElementById("bulk-cat-list");
+  const newWrap = document.getElementById("bulk-cat-new-wrap");
+  const newInput = document.getElementById("bulk-cat-new-input");
+  if (!modal || !listEl) return;
+
+  if (subEl) {
+    subEl.textContent = String(
+      tr.bulk_selected_count || "Выбрано: {count}",
+    ).replace("{count}", String(bulkSelectedIds.size));
+  }
+
+  // Проверяем, есть ли у всех выбранных товаров одна общая категория
+  const selectedItems = db.filter((it) => bulkSelectedIds.has(String(it.id)));
+  const selectedCats = new Set(
+    selectedItems.map((it) => normalizeCategory(it.category)),
+  );
+  const preselectedCat =
+    selectedCats.size === 1 ? Array.from(selectedCats)[0] : "";
+  window._bulkCategoryChoice = preselectedCat;
+
+  const uniqueCats = Array.from(
+    new Set(
+      db
+        .map((it) => normalizeCategory(it.category))
+        .filter((c) => c && c !== "Без категории"),
+    ),
+  ).sort((a, b) => a.localeCompare(b, "ru"));
+
+  listEl.innerHTML = "";
+
+  const appendOption = (val, label, isNew) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bulk-cat-opt" + (isNew ? " bulk-cat-opt--new" : "");
+    btn.dataset.val = val;
+    if (val === preselectedCat) btn.classList.add("is-active");
+    btn.textContent = label;
+    btn.addEventListener("click", () => {
+      window._bulkCategoryChoice = val;
+      listEl
+        .querySelectorAll(".bulk-cat-opt")
+        .forEach((b) => b.classList.toggle("is-active", b === btn));
+      if (newWrap) {
+        newWrap.style.display = isNew ? "block" : "none";
+      }
+      if (isNew && newInput) {
+        newInput.value = "";
+        newInput.focus();
+      }
+    });
+    listEl.appendChild(btn);
+  };
+
+  appendOption(
+    "Без категории",
+    tr.cat_uncategorized || "Без категории",
+    false,
+  );
+  uniqueCats.forEach((cat) => appendOption(cat, cat, false));
+  appendOption(
+    "__new__",
+    tr.cat_rename_new_btn || tr.qe_new_category || "+ Новая категория",
+    true,
+  );
+
+  if (newWrap) newWrap.style.display = "none";
+  if (newInput) newInput.value = "";
+
+  modal.style.display = "flex";
+};
+
+window.closeBulkCategoryModal = function () {
+  const modal = document.getElementById("bulk-category-modal");
+  if (modal) modal.style.display = "none";
+};
+
+window.applyBulkCategoryChange = async function () {
+  if (!isBulkSelectActive_() || window._bulkOpInFlight) return;
+  const tr = getBulkDict_();
+  let chosen = String(window._bulkCategoryChoice || "").trim();
+  if (chosen === "__new__") {
+    const inp = document.getElementById("bulk-cat-new-input");
+    chosen = inp ? String(inp.value || "").trim() : "";
+  }
+  if (!chosen) {
+    showBulkToast_(
+      "warning",
+      tr.bulk_cat_err_empty || "Выберите категорию или введите название новой",
+    );
+    return;
+  }
+
+  const res = await executeBulkUpdateRequest_(
+    "category",
+    { category: normalizeCategory(chosen) },
+    "bulk-category-modal",
+  );
+  if (res && res.success) {
+    window.closeBulkCategoryModal();
+  }
+};
+
+// --- 2. МАССОВОЕ ИЗМЕНЕНИЕ ЦЕНЫ (ПЕРЕИСПОЛЬЗОВАНИЕ #category-markup-modal) ---
+function getSelectedBulkPriceMode_() {
+  const setR = document.getElementById("catTypeSet");
+  const fixR = document.getElementById("catTypeFix");
+  if (setR && setR.checked) return "set";
+  if (fixR && fixR.checked) return "fix";
+  return "percent";
+}
+
+function getSelectedBulkPriceBase_() {
+  const costR = document.getElementById("bulkPriceBaseCost");
+  return costR && costR.checked ? "cost" : "price";
+}
+
+window.onMarkupModeChange_ = function () {
+  if (window._bulkMarkupActive !== true) return;
+  const tr = getBulkDict_();
+  const priceMode = getSelectedBulkPriceMode_();
+  const isSet = priceMode === "set";
+
+  const baseWrap = document.getElementById("bulk-price-base-wrap");
+  if (baseWrap) baseWrap.style.display = isSet ? "none" : "block";
+
+  const signBtn = document.getElementById("btn-markup-sign");
+  if (signBtn) signBtn.style.display = isSet ? "none" : "flex";
+
+  const valInput = document.getElementById("catMarkupValue");
+  if (valInput) {
+    const phKey = isSet ? "bulk_price_ph_set" : "bulk_price_ph_delta";
+    valInput.setAttribute("data-i18n-placeholder", phKey);
+    valInput.placeholder =
+      tr[phKey] || (isSet ? "Новая цена в ₸" : "Напр. -10 или 500");
+    if (isSet && valInput.value.trim().startsWith("-")) {
+      valInput.value = valInput.value.trim().replace(/^-+/, "");
+    }
+  }
+
+  window.updateBulkPricePreview_();
+};
+
+window.toggleMarkupInputSign_ = function () {
+  const valInput = document.getElementById("catMarkupValue");
+  if (!valInput) return;
+  const raw = String(valInput.value || "").trim();
+  if (!raw) {
+    valInput.value = "-";
+  } else if (raw.startsWith("-")) {
+    valInput.value = raw.slice(1);
+  } else {
+    valInput.value = "-" + raw.replace(/^\+/, "");
+  }
+  valInput.focus();
+  window.updateBulkPricePreview_();
+};
+
+function computeBulkPriceValidation_() {
+  const priceMode = getSelectedBulkPriceMode_();
+  const baseType = getSelectedBulkPriceBase_();
+  const roundCb = document.getElementById("bulkPriceRound100");
+  const roundTo100 = roundCb ? Boolean(roundCb.checked) : true;
+  const valInput = document.getElementById("catMarkupValue");
+  const rawStr = valInput
+    ? String(valInput.value || "").replace(/[\s\u00A0]+/g, "").replace(",", ".")
+    : "";
+  const hasVal = rawStr !== "" && rawStr !== "-" && rawStr !== "+";
+  const numVal = hasVal ? parseFloat(rawStr) : NaN;
+
+  const selectedItems = db.filter((it) => bulkSelectedIds.has(String(it.id)));
+  let noCostCount = 0;
+  let eligibleCount = 0;
+  const invalidNames = [];
+
+  for (let i = 0; i < selectedItems.length; i++) {
+    const it = selectedItems[i];
+    if (priceMode !== "set" && baseType === "cost") {
+      const cVal = Number(it.cost) || 0;
+      if (cVal <= 0) {
+        noCostCount++;
+        continue;
+      }
+    }
+    eligibleCount++;
+    if (!Number.isFinite(numVal)) continue;
+
+    let rawNew = 0;
+    if (priceMode === "set") {
+      rawNew = numVal;
+    } else {
+      const baseVal =
+        baseType === "cost" ? Number(it.cost) || 0 : Number(it.price) || 0;
+      rawNew =
+        priceMode === "percent"
+          ? baseVal + baseVal * (numVal / 100)
+          : baseVal + numVal;
+    }
+
+    if (!Number.isFinite(rawNew) || rawNew <= 0) {
+      invalidNames.push(it.name || String(it.id));
+      continue;
+    }
+    const finalP = roundTo100
+      ? Math.ceil(rawNew / 100) * 100
+      : Math.round(rawNew);
+    if (!Number.isFinite(finalP) || finalP <= 0) {
+      invalidNames.push(it.name || String(it.id));
+    }
+  }
+
+  return {
+    priceMode,
+    baseType,
+    roundTo100,
+    hasVal,
+    numVal,
+    selectedCount: selectedItems.length,
+    noCostCount,
+    eligibleCount,
+    invalidNames,
+  };
+}
+
+window.updateBulkPricePreview_ = function () {
+  if (window._bulkMarkupActive !== true) return;
+  const tr = getBulkDict_();
+  const hintEl = document.getElementById("bulk-price-hint");
+  const applyBtn = document.getElementById("btn-markup-apply");
+  if (!hintEl) return;
+
+  const st = computeBulkPriceValidation_();
+  hintEl.className = "bulk-price-hint";
+  hintEl.style.display = "none";
+  hintEl.textContent = "";
+  let blockApply = false;
+
+  if (st.priceMode !== "set" && st.baseType === "cost" && st.eligibleCount === 0) {
+    hintEl.classList.add("bulk-price-hint--err");
+    hintEl.textContent =
+      tr.bulk_price_err_all_no_cost ||
+      "Ни у одного выбранного товара не указана себестоимость";
+    hintEl.style.display = "block";
+    blockApply = true;
+  } else if (st.hasVal && (!Number.isFinite(st.numVal) || (st.priceMode === "set" && st.numVal <= 0))) {
+    hintEl.classList.add("bulk-price-hint--err");
+    hintEl.textContent =
+      st.priceMode === "set"
+        ? tr.bulk_price_err_set_positive || "Новая цена должна быть больше 0"
+        : tr.bulk_price_err_val || "Введите корректное числовое значение";
+    hintEl.style.display = "block";
+    blockApply = true;
+  } else if (st.hasVal && st.invalidNames.length > 0) {
+    hintEl.classList.add("bulk-price-hint--err");
+    hintEl.textContent = String(
+      tr.bulk_price_err_non_positive ||
+        "Нельзя применить: у {count} поз. итоговая цена станет ≤ 0 (напр.: {samples})",
+    )
+      .replace("{count}", String(st.invalidNames.length))
+      .replace("{samples}", st.invalidNames.slice(0, 3).join(", "));
+    hintEl.style.display = "block";
+    blockApply = true;
+  } else if (st.priceMode !== "set" && st.baseType === "cost" && st.noCostCount > 0) {
+    hintEl.classList.add("bulk-price-hint--warn");
+    hintEl.textContent = String(
+      tr.bulk_price_warn_no_cost ||
+        "У {count} из выбранных товаров нет себестоимости — они будут пропущены",
+    ).replace("{count}", String(st.noCostCount));
+    hintEl.style.display = "block";
+  }
+
+  if (applyBtn && !window._bulkOpInFlight) {
+    applyBtn.disabled = blockApply;
+  }
+};
+
+window.openBulkPriceModal = function () {
+  if (!isBulkSelectActive_()) return;
+  window._bulkMarkupActive = true;
+  targetMarkupCategory = null;
+
+  const tr = getBulkDict_();
+  const titleEl = document.getElementById("markup-modal-title");
+  if (titleEl) {
+    titleEl.setAttribute("data-i18n", "bulk_price_title");
+    titleEl.innerText = tr.bulk_price_title || "ИЗМЕНЕНИЕ ЦЕНЫ";
+  }
+  const subEl = document.getElementById("markup-category-name");
+  if (subEl) {
+    subEl.innerText = String(
+      tr.bulk_selected_count || "Выбрано: {count}",
+    ).replace("{count}", String(bulkSelectedIds.size));
+    subEl.scrollLeft = 0;
+  }
+
+  const pctRadio = document.getElementById("catTypePercent");
+  if (pctRadio) pctRadio.checked = true;
+  const setLabel = document.getElementById("catTypeSetLabel");
+  if (setLabel) setLabel.style.display = "";
+  const basePriceRadio = document.getElementById("bulkPriceBasePrice");
+  if (basePriceRadio) basePriceRadio.checked = true;
+  const roundWrap = document.getElementById("bulk-price-round-wrap");
+  if (roundWrap) roundWrap.style.display = "flex";
+  const roundCb = document.getElementById("bulkPriceRound100");
+  if (roundCb) roundCb.checked = true;
+  const valInput = document.getElementById("catMarkupValue");
+  if (valInput) valInput.value = "";
+
+  window.onMarkupModeChange_();
+
+  const markupModal = document.getElementById("category-markup-modal");
+  if (markupModal) {
+    markupModal.style.display = "flex";
+    if (typeof window.scheduleHScrollRefresh === "function") {
+      window.scheduleHScrollRefresh(markupModal);
+    }
+  }
+};
+
+window.applyBulkPriceChange = async function () {
+  if (!isBulkSelectActive_() || window._bulkOpInFlight) return;
+  const tr = getBulkDict_();
+  const st = computeBulkPriceValidation_();
+
+  if (st.priceMode !== "set" && st.baseType === "cost" && st.eligibleCount === 0) {
+    showBulkToast_(
+      "warning",
+      tr.bulk_price_err_all_no_cost ||
+        "Ни у одного выбранного товара не указана себестоимость",
+    );
+    return;
+  }
+  if (!st.hasVal || !Number.isFinite(st.numVal)) {
+    showBulkToast_(
+      "warning",
+      tr.bulk_price_err_val || "Введите корректное числовое значение",
+    );
+    return;
+  }
+  if (st.priceMode === "set" && st.numVal <= 0) {
+    showBulkToast_(
+      "warning",
+      tr.bulk_price_err_set_positive || "Новая цена должна быть больше 0",
+    );
+    return;
+  }
+  if (st.invalidNames.length > 0) {
+    window.updateBulkPricePreview_();
+    return;
+  }
+
+  const res = await executeBulkUpdateRequest_(
+    "price",
+    {
+      mode: st.priceMode,
+      base: st.baseType,
+      value: st.numVal,
+      roundTo100: st.roundTo100,
+    },
+    "category-markup-modal",
+  );
+  if (res && res.success) {
+    closeCategoryMarkup();
+  }
+};
+
+// --- 3. МАССОВОЕ УПРАВЛЕНИЕ KASPI (РЕЗЕРВ / OFF / ВЕСЬ ОСТАТОК) ---
+window.onBulkKaspiModeChange_ = function () {
+  const modeRes = document.getElementById("bulkKaspiModeReserve");
+  const modeOff = document.getElementById("bulkKaspiModeOff");
+  const modeAll = document.getElementById("bulkKaspiModeAll");
+  const wrap = document.getElementById("bulk-kaspi-reserve-wrap");
+  const inp = document.getElementById("bulk-kaspi-reserve-input");
+
+  const isReserve = Boolean(modeRes && modeRes.checked);
+  if (wrap) wrap.style.display = isReserve ? "block" : "none";
+
+  const optAll = document.getElementById("bulk-kaspi-opt-all");
+  const optRes = document.getElementById("bulk-kaspi-opt-reserve");
+  const optOff = document.getElementById("bulk-kaspi-opt-off");
+  if (optAll) optAll.classList.toggle("is-active", Boolean(modeAll && modeAll.checked));
+  if (optRes) optRes.classList.toggle("is-active", isReserve);
+  if (optOff) optOff.classList.toggle("is-active", Boolean(modeOff && modeOff.checked));
+
+  if (isReserve && inp) {
+    setTimeout(() => {
+      try {
+        inp.focus();
+      } catch (_) {}
+    }, 30);
+  }
+};
+
+window.openBulkKaspiModal = function () {
+  if (!isBulkSelectActive_()) return;
+  const tr = getBulkDict_();
+  const modal = document.getElementById("bulk-kaspi-modal");
+  const subEl = document.getElementById("bulk-kaspi-subtitle");
+  const inp = document.getElementById("bulk-kaspi-reserve-input");
+  if (!modal) return;
+
+  if (subEl) {
+    subEl.textContent = String(
+      tr.bulk_selected_count || "Выбрано: {count}",
+    ).replace("{count}", String(bulkSelectedIds.size));
+  }
+
+  // Если у всех выбранных товаров одинаковое текущее значение Kaspi_Reserve — подставляем его
+  const selectedItems = db.filter((it) => bulkSelectedIds.has(String(it.id)));
+  const normVals = new Set(
+    selectedItems.map((it) => normalizeKaspiReserveClient_(it.kaspi_reserve)),
+  );
+  const commonVal = normVals.size === 1 ? Array.from(normVals)[0] : "";
+
+  const rAll = document.getElementById("bulkKaspiModeAll");
+  const rRes = document.getElementById("bulkKaspiModeReserve");
+  const rOff = document.getElementById("bulkKaspiModeOff");
+
+  if (commonVal === "OFF" && rOff) {
+    rOff.checked = true;
+    if (inp) inp.value = "";
+  } else if (typeof commonVal === "number" && commonVal >= 1 && rRes) {
+    rRes.checked = true;
+    if (inp) inp.value = String(commonVal);
+  } else if (rAll) {
+    rAll.checked = true;
+    if (inp) inp.value = "";
+  }
+
+  window.onBulkKaspiModeChange_();
+  modal.style.display = "flex";
+};
+
+window.closeBulkKaspiModal = function () {
+  const modal = document.getElementById("bulk-kaspi-modal");
+  if (modal) modal.style.display = "none";
+};
+
+window.applyBulkKaspiReserve = async function () {
+  if (!isBulkSelectActive_() || window._bulkOpInFlight) return;
+  const tr = getBulkDict_();
+  const rRes = document.getElementById("bulkKaspiModeReserve");
+  const rOff = document.getElementById("bulkKaspiModeOff");
+
+  let modeVal = "all";
+  let reserveVal = 0;
+
+  if (rOff && rOff.checked) {
+    modeVal = "off";
+  } else if (rRes && rRes.checked) {
+    modeVal = "reserve";
+    const inp = document.getElementById("bulk-kaspi-reserve-input");
+    const rawStr = inp ? String(inp.value || "").replace(/[\s\u00A0]+/g, "") : "";
+    if (!/^\d+$/.test(rawStr)) {
+      showBulkToast_(
+        "warning",
+        tr.bulk_kaspi_err_reserve || "Введите целое число резерва от 1 и выше",
+      );
+      return;
+    }
+    reserveVal = parseInt(rawStr, 10);
+    if (!Number.isFinite(reserveVal) || reserveVal < 1) {
+      showBulkToast_(
+        "warning",
+        tr.bulk_kaspi_err_reserve || "Введите целое число резерва от 1 и выше",
+      );
+      return;
+    }
+  }
+
+  const res = await executeBulkUpdateRequest_(
+    "kaspiReserve",
+    { mode: modeVal, value: reserveVal },
+    "bulk-kaspi-modal",
+  );
+  if (res && res.success) {
+    window.closeBulkKaspiModal();
+  }
+};
 
 // === НОВЫЙ БЛОК ЛОГИКИ МЕНЮ ДЕЙСТВИЙ ===
 let actionMenuTargetCategory = "";
