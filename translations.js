@@ -1250,10 +1250,14 @@ const translations = {
     bulk_kaspi_mode_off: "Отключить от Kaspi (OFF)",
     bulk_kaspi_mode_off_hint:
       "На витрине Kaspi станет 0 (нет в наличии), склад и FIFO не меняются",
+    bulk_kaspi_off_delay_note:
+      "⏱ Товар снимется с витрины в течение ~1 часа — при следующем опросе прайса Kaspi.",
     bulk_kaspi_err_reserve: "Введите целое число резерва от 1 и выше",
     bulk_saving: "Применяем изменения...",
     bulk_err_offline: "Для массовых изменений требуется подключение к интернету",
     bulk_err_server: "Не удалось применить изменения",
+    bulk_err_protected_sheet:
+      "Нет прав на изменение защищённой области таблицы. Обратитесь к владельцу таблицы.",
     bulk_done_updated: "Обновлено товаров: {count}",
     bulk_done_updated_skipped_cost:
       "Обновлено: {count} (пропущено без себестоимости: {skipped})",
@@ -2516,10 +2520,14 @@ const translations = {
     bulk_kaspi_mode_off: "Kaspi-ден өшіру (OFF)",
     bulk_kaspi_mode_off_hint:
       "Kaspi витринасында 0 болады (жоқ), қойма мен FIFO өзгермейді",
+    bulk_kaspi_off_delay_note:
+      "⏱ Тауар витринадан ~1 сағат ішінде алынады — Kaspi прайсты келесі рет жаңартқанда.",
     bulk_kaspi_err_reserve: "1 және одан жоғары бүтін сан енгізіңіз",
     bulk_saving: "Өзгерістер сақталуда...",
     bulk_err_offline: "Жаппай өзгертулер үшін интернет байланысы қажет",
     bulk_err_server: "Өзгерістерді сақтау сәтсіз аяқталды",
+    bulk_err_protected_sheet:
+      "Кестенің қорғалған аймағын өзгертуге құқық жоқ. Кесте иесіне хабарласыңыз.",
     bulk_done_updated: "Жаңартылған тауарлар: {count}",
     bulk_done_updated_skipped_cost:
       "Жаңартылды: {count} (өзіндік құны жоқ өткізілгені: {skipped})",

@@ -14740,6 +14740,22 @@ function setBulkModalBusy_(modalId, isBusy) {
   });
 }
 
+function isProtectedSheetErrorText_(rawText) {
+  const s = String(rawText || "");
+  return /защищен|protected/i.test(s);
+}
+
+function formatBulkServerErrorMessage_(rawText, tr) {
+  const dict = tr || getBulkDict_();
+  if (isProtectedSheetErrorText_(rawText)) {
+    return (
+      dict.bulk_err_protected_sheet ||
+      "Нет прав на изменение защищённой области таблицы. Обратитесь к владельцу таблицы."
+    );
+  }
+  return String(rawText || "").trim() || dict.bulk_err_server || "Не удалось применить изменения";
+}
+
 async function executeBulkUpdateRequest_(operation, params, modalId) {
   const tr = getBulkDict_();
   if (window._bulkOpInFlight) return null;
@@ -14792,7 +14808,10 @@ async function executeBulkUpdateRequest_(operation, params, modalId) {
     }
 
     if (!res.success) {
-      let errMsg = res.message || res.error || tr.bulk_err_server;
+      let errMsg = formatBulkServerErrorMessage_(
+        res.message || res.error || "",
+        tr,
+      );
       if (res.error === "PRICE_NON_POSITIVE") {
         const sampleStr = Array.isArray(res.sample_names) && res.sample_names.length > 0
           ? res.sample_names.join(", ")
@@ -14866,11 +14885,12 @@ async function executeBulkUpdateRequest_(operation, params, modalId) {
     return res;
   } catch (err) {
     console.error("executeBulkUpdateRequest_ error:", err);
-    showBulkToast_(
-      "error",
-      (tr.bulk_err_server || "Не удалось применить изменения") +
-        (err && err.message ? `: ${err.message}` : ""),
-    );
+    const rawErrMsg = err && err.message ? String(err.message) : "";
+    const toastMsg = isProtectedSheetErrorText_(rawErrMsg)
+      ? formatBulkServerErrorMessage_(rawErrMsg, tr)
+      : (tr.bulk_err_server || "Не удалось применить изменения") +
+        (rawErrMsg ? `: ${rawErrMsg}` : "");
+    showBulkToast_("error", toastMsg);
     return null;
   } finally {
     window._bulkOpInFlight = false;
@@ -14964,8 +14984,12 @@ window.onBulkCategorySelectChange_ = function (val) {
     newInput.value = "";
     setTimeout(() => {
       try {
-        newInput.focus();
-      } catch (_) {}
+        newInput.focus({ preventScroll: true });
+      } catch (_) {
+        try {
+          newInput.focus();
+        } catch (__) {}
+      }
     }, 30);
   }
 };
@@ -15408,14 +15432,18 @@ window.onBulkKaspiModeChange_ = function () {
   const inp = document.getElementById("bulk-kaspi-reserve-input");
 
   const isReserve = Boolean(modeRes && modeRes.checked);
+  const isOff = Boolean(modeOff && modeOff.checked);
   if (wrap) wrap.style.display = isReserve ? "block" : "none";
+
+  const offDelayNote = document.getElementById("bulk-kaspi-off-delay-note");
+  if (offDelayNote) offDelayNote.style.display = isOff ? "block" : "none";
 
   const optAll = document.getElementById("bulk-kaspi-opt-all");
   const optRes = document.getElementById("bulk-kaspi-opt-reserve");
   const optOff = document.getElementById("bulk-kaspi-opt-off");
   if (optAll) optAll.classList.toggle("is-active", Boolean(modeAll && modeAll.checked));
   if (optRes) optRes.classList.toggle("is-active", isReserve);
-  if (optOff) optOff.classList.toggle("is-active", Boolean(modeOff && modeOff.checked));
+  if (optOff) optOff.classList.toggle("is-active", isOff);
 
   if (isReserve && inp) {
     inp.readOnly = window.matchMedia("(pointer: coarse)").matches;
@@ -15707,7 +15735,11 @@ window.handleRenameCatClick = function(elem) {
         inputEl.value = "";
     }
     
-    inputEl.focus(); // Сразу ставим курсор для редактирования
+    try {
+        inputEl.focus({ preventScroll: true }); // Сразу ставим курсор для редактирования без прыжка экрана
+    } catch (_) {
+        inputEl.focus();
+    }
 };
 
 window.cancelRenameNewCategory = function() {
@@ -15773,10 +15805,20 @@ window.confirmCategoryRename = async function() {
             if (typeof render === 'function') render();
             
         } else {
-            alert((t.cat_rename_fail || "Ошибка:") + " " + (res.error || res.message));
+            const rawRenameErr = (res && (res.error || res.message)) || "";
+            if (typeof isProtectedSheetErrorText_ === "function" && isProtectedSheetErrorText_(rawRenameErr)) {
+                alert(formatBulkServerErrorMessage_(rawRenameErr, t));
+            } else {
+                alert((t.cat_rename_fail || "Ошибка:") + " " + rawRenameErr);
+            }
         }
     } catch(e) {
-        alert((t.cat_rename_fail || "Ошибка:") + " " + e.message);
+        const rawCatchErr = (e && e.message) ? e.message : String(e || "");
+        if (typeof isProtectedSheetErrorText_ === "function" && isProtectedSheetErrorText_(rawCatchErr)) {
+            alert(formatBulkServerErrorMessage_(rawCatchErr, t));
+        } else {
+            alert((t.cat_rename_fail || "Ошибка:") + " " + rawCatchErr);
+        }
     } finally {
         window.hideLoading();
     }

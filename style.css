@@ -11164,6 +11164,47 @@ body.light-theme .bulk-kaspi-reserve-accent {
     color: #c0392b;
 }
 
+/* Позиционирование модалок категорий ближе к верху экрана (удобно для <select> и клавиатуры iOS) */
+#bulk-category-modal,
+#category-rename-modal {
+    justify-content: flex-start;
+    align-items: center;
+    padding-top: calc(11vh + env(safe-area-inset-top, 0px));
+    padding-top: calc(11dvh + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+#category-rename-modal .modal-content {
+    margin: 0 !important;
+    width: 100%;
+    max-width: 350px;
+}
+
+body.keyboard-open #bulk-category-modal,
+body.keyboard-open #category-rename-modal {
+    padding-top: calc(4dvh + env(safe-area-inset-top, 0px));
+}
+
+/* Компактная плашка про задержку снятия товара при OFF в #bulk-kaspi-modal */
+.bulk-kaspi-off-delay-note {
+    font-size: 11.5px;
+    line-height: 1.35;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgba(241, 196, 15, 0.12);
+    border: 1px solid rgba(241, 196, 15, 0.42);
+    color: var(--accent-yellow);
+    font-weight: 600;
+}
+
+body.light-theme .bulk-kaspi-off-delay-note {
+    background: #fff8e1;
+    border-color: #f0c36d;
+    color: #7a5200;
+}
+
 /* Модалка управления Kaspi */
 .bulk-kaspi-options {
     display: flex;
